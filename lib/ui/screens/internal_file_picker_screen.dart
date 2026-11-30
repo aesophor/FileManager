@@ -317,60 +317,6 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                         ),
                       );
                     }),
-                    Card(
-                      margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                      color: _activeRootPath == '/' ? theme.colorScheme.primaryContainer.withOpacity(0.4) : theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: _activeRootPath == '/' ? theme.colorScheme.primary : Colors.transparent,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                        leading: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: _activeRootPath == '/' ? theme.colorScheme.primary : theme.colorScheme.primary.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            Icons.memory,
-                            color: _activeRootPath == '/' ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
-                            size: 24,
-                          ),
-                        ),
-                        title: Text(
-                          'System Root',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '/',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: theme.colorScheme.onSurface.withOpacity(0.5),
-                          ),
-                        ),
-                        trailing: _activeRootPath == '/' 
-                            ? Icon(Icons.check_circle, color: theme.colorScheme.primary, size: 24)
-                            : null,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          setState(() {
-                            _activeRootPath = '/';
-                            _selectedPaths.clear();
-                          });
-                          _loadDirectory('/');
-                        },
-                      ),
-                    ),
                   ],
                 ),
               ),

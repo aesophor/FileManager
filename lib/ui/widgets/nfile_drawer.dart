@@ -105,18 +105,6 @@ class NFileDrawer extends StatelessWidget {
                       ),
                     _buildDrawerTile(
                       context,
-                      icon: Icons.memory,
-                      title: 'System Root',
-                      isSelected: fileManager.rootPath == '/',
-                      onTap: () {
-                        Navigator.pop(context);
-                        fileManager.setRootPath('/');
-                        fileManager.loadDirectory('/');
-                        onNavigateTab?.call(1);
-                      },
-                    ),
-                    _buildDrawerTile(
-                      context,
                       icon: Icons.delete_outline,
                       title: 'Recycle Bin',
                       onTap: () {

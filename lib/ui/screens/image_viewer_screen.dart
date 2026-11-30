@@ -6,7 +6,13 @@ import 'package:photo_view/photo_view_gallery.dart';
 import 'package:mime/mime.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:flutter_avif/flutter_avif.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
+import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
+import 'internal_file_picker_screen.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -44,6 +50,10 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   int _currentIndex = 0;
   bool _showUI = true;
   bool _isZoomed = false;
+  late List<dynamic>? _siblingItems = widget.siblingItems?.toList();
+  late List<AssetEntity>? _siblingAssets = widget.siblingAssets?.toList();
+
+  static const _nativeChannel = MethodChannel('dev.aesophor.filemanager/root_shizuku');
 
   @override
   void initState() {
@@ -54,8 +64,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   }
 
   void _findSiblings() {
-    if (widget.siblingItems != null && widget.siblingItems!.isNotEmpty) {
-      _currentIndex = widget.siblingItems!.indexWhere((e) {
+    if (_siblingItems != null && _siblingItems!.isNotEmpty) {
+      _currentIndex = _siblingItems!.indexWhere((e) {
         if (e is AssetEntity) return e.id == widget.initialAssetId;
         if (e is FileSystemEntity) return e.path == widget.imagePath;
         return false;
@@ -64,14 +74,14 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       return;
     }
 
-    if (widget.siblingAssets != null && widget.siblingAssets!.isNotEmpty) {
-      _currentIndex = widget.siblingAssets!.indexWhere((e) => e.id == widget.initialAssetId);
+    if (_siblingAssets != null && _siblingAssets!.isNotEmpty) {
+      _currentIndex = _siblingAssets!.indexWhere((e) => e.id == widget.initialAssetId);
       if (_currentIndex == -1) _currentIndex = 0;
       return;
     }
 
     if (widget.siblingPaths != null && widget.siblingPaths!.isNotEmpty) {
-      _imageList = widget.siblingPaths!;
+      _imageList = widget.siblingPaths!.toList();
       _currentIndex = _imageList.indexOf(widget.imagePath);
       if (_currentIndex == -1) _currentIndex = 0;
       return;
@@ -104,21 +114,21 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   }
 
   void _preloadAdjacent(int index) {
-    if (widget.siblingItems == null && widget.siblingAssets == null) return;
+    if (_siblingItems == null && _siblingAssets == null) return;
     _loadAssetFile(index);
     _loadAssetFile(index - 1);
     _loadAssetFile(index + 1);
   }
 
   Future<void> _loadAssetFile(int index) async {
-    final length = widget.siblingItems != null
-        ? widget.siblingItems!.length
-        : (widget.siblingAssets != null ? widget.siblingAssets!.length : 0);
+    final length = _siblingItems != null
+        ? _siblingItems!.length
+        : (_siblingAssets != null ? _siblingAssets!.length : 0);
     if (index < 0 || index >= length) return;
     if (_fileCache.containsKey(index) && _fileCache[index] != null) return;
 
-    if (widget.siblingItems != null) {
-      final item = widget.siblingItems![index];
+    if (_siblingItems != null) {
+      final item = _siblingItems![index];
       if (item is AssetEntity) {
         final file = await item.file;
         if (mounted && file != null) {
@@ -131,14 +141,153 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           _fileCache[index] = File(item.path);
         });
       }
-    } else if (widget.siblingAssets != null) {
-      final asset = widget.siblingAssets![index];
+    } else if (_siblingAssets != null) {
+      final asset = _siblingAssets![index];
       final file = await asset.file;
       if (mounted && file != null) {
         setState(() {
           _fileCache[index] = file;
         });
       }
+    }
+  }
+
+  // ── Viewer actions (modelled on the Files by Google image viewer) ──
+
+  /// Filesystem path of the image currently on screen, if known.
+  String? _currentPath() {
+    if (_siblingItems != null) {
+      if (_currentIndex >= _siblingItems!.length) return null;
+      final item = _siblingItems![_currentIndex];
+      if (item is FileSystemEntity) return item.path;
+      return _fileCache[_currentIndex]?.path;
+    }
+    if (_siblingAssets != null) return _fileCache[_currentIndex]?.path;
+    if (_currentIndex < _imageList.length) return _imageList[_currentIndex];
+    return null;
+  }
+
+  void _toast(String msg) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+  }
+
+  /// Drops the current image from the viewer (after delete / move); closes when none are left.
+  void _removeCurrent() {
+    final length = _siblingItems?.length ?? _siblingAssets?.length ?? _imageList.length;
+    if (length <= 1) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      if (_siblingItems != null) {
+        _siblingItems!.removeAt(_currentIndex);
+      } else if (_siblingAssets != null) {
+        _siblingAssets!.removeAt(_currentIndex);
+      } else {
+        _imageList.removeAt(_currentIndex);
+      }
+      _fileCache.clear(); // indices shifted
+      if (_currentIndex >= length - 1) _currentIndex = length - 2;
+    });
+    _pageController.jumpToPage(_currentIndex);
+    _preloadAdjacent(_currentIndex);
+  }
+
+  Future<void> _share() async {
+    final path = _currentPath();
+    if (path == null) return;
+    await Share.shareXFiles([XFile(path)]);
+  }
+
+  Future<void> _delete() async {
+    final path = _currentPath();
+    if (path == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this image?'),
+        content: Text(p.basename(path)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // Honours the recycle bin setting
+    await context.read<FileManagerProvider>().deleteFile(path);
+    if (!mounted) return;
+    _toast('Deleted ${p.basename(path)}');
+    _removeCurrent();
+  }
+
+  Future<void> _nativeIntent(String action) async {
+    final path = _currentPath();
+    if (path == null) return;
+    try {
+      await _nativeChannel.invokeMethod('imageIntent', {'path': path, 'action': action});
+    } catch (e) {
+      _toast('No app available for this action');
+    }
+  }
+
+  /// Copy or move the current image into a folder chosen with the built-in picker.
+  Future<void> _copyOrMove({required bool move}) async {
+    final path = _currentPath();
+    if (path == null) return;
+    final picked = await InternalFilePickerScreen.show(context, rootPath: '/storage/emulated/0', pickDirectory: true);
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final destDir = picked.first;
+    if (p.dirname(path) == destDir) {
+      _toast('Already in this folder');
+      return;
+    }
+    // Avoid overwriting: name.jpg -> name (1).jpg ...
+    var dest = p.join(destDir, p.basename(path));
+    for (var i = 1; File(dest).existsSync(); i++) {
+      dest = p.join(destDir, '${p.basenameWithoutExtension(path)} ($i)${p.extension(path)}');
+    }
+    try {
+      if (move) {
+        try {
+          await File(path).rename(dest);
+        } on FileSystemException {
+          // Different volume (e.g. internal -> SD card): copy, then delete
+          await File(path).copy(dest);
+          await File(path).delete();
+        }
+      } else {
+        await File(path).copy(dest);
+      }
+    } catch (e) {
+      _toast('${move ? 'Move' : 'Copy'} failed: $e');
+      return;
+    }
+    if (!mounted) return;
+    final provider = context.read<FileManagerProvider>();
+    provider.loadDirectory(provider.currentPath, showLoading: false, clearCache: true);
+    _toast('${move ? 'Moved' : 'Copied'} to ${p.basename(destDir)}');
+    if (move) _removeCurrent();
+  }
+
+  void _showInfo() {
+    final path = _currentPath();
+    if (path == null) return;
+    showDialog(
+      context: context,
+      builder: (_) => PropertiesModalDialog(selectedPaths: [path], provider: context.read<FileManagerProvider>()),
+    );
+  }
+
+  void _onMenu(String value) {
+    switch (value) {
+      case 'use_as': _nativeIntent('attach'); break;
+      case 'open_with': _nativeIntent('view'); break;
+      case 'move': _copyOrMove(move: true); break;
+      case 'copy': _copyOrMove(move: false); break;
+      case 'info': _showInfo(); break;
     }
   }
 
@@ -150,19 +299,19 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final int totalCount = widget.siblingItems != null
-        ? widget.siblingItems!.length
-        : (widget.siblingAssets != null ? widget.siblingAssets!.length : _imageList.length);
+    final int totalCount = _siblingItems != null
+        ? _siblingItems!.length
+        : (_siblingAssets != null ? _siblingAssets!.length : _imageList.length);
     String currentTitle = 'Image';
-    if (widget.siblingItems != null && _currentIndex < widget.siblingItems!.length) {
-      final item = widget.siblingItems![_currentIndex];
+    if (_siblingItems != null && _currentIndex < _siblingItems!.length) {
+      final item = _siblingItems![_currentIndex];
       if (item is AssetEntity) {
         currentTitle = item.title ?? 'Image';
       } else if (item is FileSystemEntity) {
         currentTitle = item.path.split('/').last.split('\\').last;
       }
-    } else if (widget.siblingAssets != null && _currentIndex < widget.siblingAssets!.length) {
-      currentTitle = widget.siblingAssets![_currentIndex].title ?? 'Image';
+    } else if (_siblingAssets != null && _currentIndex < _siblingAssets!.length) {
+      currentTitle = _siblingAssets![_currentIndex].title ?? 'Image';
     } else if (_imageList.isNotEmpty && _currentIndex < _imageList.length) {
       currentTitle = _imageList[_currentIndex].split('/').last.split('\\').last;
     }
@@ -208,6 +357,39 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     ),
                   ],
                 ),
+                actions: [
+                  IconButton(
+                    tooltip: 'Share',
+                    icon: const Icon(Icons.share_outlined, color: Colors.white),
+                    onPressed: _share,
+                  ),
+                  IconButton(
+                    tooltip: 'Delete',
+                    icon: const Icon(Icons.delete_outline, color: Colors.white),
+                    onPressed: _delete,
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    icon: const Icon(Icons.more_vert, color: Colors.white),
+                    onSelected: _onMenu,
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'use_as', child: Text('Use as')),
+                      PopupMenuItem(value: 'open_with', child: Text('Open with')),
+                      PopupMenuItem(value: 'move', child: Text('Move to')),
+                      PopupMenuItem(value: 'copy', child: Text('Copy to')),
+                      PopupMenuItem(value: 'info', child: Text('File info')),
+                    ],
+                  ),
+                ],
+              )
+            : null,
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: _showUI
+            ? FloatingActionButton(
+                tooltip: 'Edit',
+                shape: const CircleBorder(),
+                onPressed: () => _nativeIntent('edit'),
+                child: const Icon(Icons.edit_outlined),
               )
             : null,
         body: Dismissible(
@@ -244,8 +426,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 Uint8List? thumbData;
                 String tagKey = 'img_$index';
 
-                if (widget.siblingItems != null) {
-                  final item = widget.siblingItems![index];
+                if (_siblingItems != null) {
+                  final item = _siblingItems![index];
                   if (item is AssetEntity) {
                     tagKey = item.id;
                     imgFile = _fileCache[index];
@@ -254,8 +436,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     tagKey = item.path;
                     imgFile = File(item.path);
                   }
-                } else if (widget.siblingAssets != null) {
-                  final asset = widget.siblingAssets![index];
+                } else if (_siblingAssets != null) {
+                  final asset = _siblingAssets![index];
                   tagKey = asset.id;
                   imgFile = _fileCache[index];
                   thumbData = ThumbnailCache.getCached(asset.id);

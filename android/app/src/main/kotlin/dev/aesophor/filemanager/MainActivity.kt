@@ -336,6 +336,40 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                     }
                 }
+                "imageIntent" -> {
+                    // Image viewer actions: "attach" (Use as), "edit", "view" (Open with).
+                    // Resolve a MediaStore content:// URI so other apps can read the file.
+                    val path = call.argument<String>("path") ?: ""
+                    val kind = call.argument<String>("action") ?: "view"
+                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                        File(path).extension.lowercase()
+                    ) ?: "image/*"
+                    android.media.MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
+                        runOnUiThread {
+                            if (uri == null) {
+                                result.error("NO_URI", "Could not resolve a content URI for $path", null)
+                                return@runOnUiThread
+                            }
+                            try {
+                                val (action, title) = when (kind) {
+                                    "attach" -> Intent.ACTION_ATTACH_DATA to "Use as"
+                                    "edit" -> Intent.ACTION_EDIT to "Edit with"
+                                    else -> Intent.ACTION_VIEW to "Open with"
+                                }
+                                val intent = Intent(action).apply {
+                                    setDataAndType(uri, mime)
+                                    putExtra("mimeType", mime)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    if (kind == "edit") addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(intent, title))
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("INTENT_ERROR", e.message, null)
+                            }
+                        }
+                    }
+                }
                 "launchApp" -> {
                     val packageName = call.argument<String>("packageName") ?: ""
                     executor.execute {

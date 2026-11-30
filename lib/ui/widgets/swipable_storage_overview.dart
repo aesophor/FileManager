@@ -15,15 +15,6 @@ class SwipableStorageOverview extends StatefulWidget {
 }
 
 class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
-  final PageController _pageController = PageController();
-  int _currentPage = 0;
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
   Widget _buildSkeletonCard(BuildContext context, {required bool isMultiVolume}) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -95,253 +86,236 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
-    final theme = Theme.of(context);
-    final bool isDark = theme.brightness == Brightness.dark;
-    final double pageViewHeight = volumes.length > 1 ? 176.0 : 152.0;
+    // Lay volumes out side by side (two per row) instead of a swipeable carousel
+    final bool compact = volumes.length > 1;
+    final rows = <Widget>[];
+    for (var i = 0; i < volumes.length; i += 2) {
+      final pair = volumes.sublist(i, i + 2 > volumes.length ? volumes.length : i + 2);
+      rows.add(Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: compact ? 8.0 : 4.0),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < pair.length; j++) ...[
+                if (j > 0) const SizedBox(width: 12),
+                Expanded(child: _buildVolumeCard(context, provider, pair[j], compact)),
+              ],
+              if (compact && pair.length == 1) ...[
+                const SizedBox(width: 12),
+                const Expanded(child: SizedBox()),
+              ],
+            ],
+          ),
+        ),
+      ));
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: pageViewHeight,
-          child: PageView.builder(
-            controller: _pageController,
-            onPageChanged: (index) {
-              setState(() {
-                _currentPage = index;
-              });
-            },
-            itemCount: volumes.length,
-            physics: const BouncingScrollPhysics(),
-            itemBuilder: (context, index) {
-              final vol = volumes[index];
+      children: rows,
+    );
+  }
 
-              int totalBytes;
-              int usedBytes;
+  Widget _buildVolumeCard(BuildContext context, FileManagerProvider provider, StorageVolume vol, bool compact) {
+    final theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
 
+
+    int totalBytes;
+    int usedBytes;
+
+    if (vol.isInternal) {
+      // Use marketing-rounded capacity (e.g. 128 GB) and adjusted used bytes
+      totalBytes = provider.totalStorageBytes > 0 
+          ? provider.totalStorageBytes 
+          : 128 * 1024 * 1024 * 1024;
+      
+      usedBytes = provider.usedStorageBytes > 0 
+          ? provider.usedStorageBytes 
+          : 84 * 1024 * 1024 * 1024;
+    } else {
+      // Use raw capacity for external storage (SD Card / USB)
+      totalBytes = vol.totalBytes > 0 
+          ? vol.totalBytes 
+          : 32 * 1024 * 1024 * 1024;
+      
+      usedBytes = vol.usedBytes > 0 
+          ? vol.usedBytes 
+          : 0;
+    }
+
+    final int freeBytes = totalBytes - usedBytes;
+    final double usedPercentage = totalBytes > 0 ? (usedBytes / totalBytes) : 0.0;
+
+    // Format with 2 decimals to display precise storage e.g. 6.22 GB free / 128.00 GB total
+    final String totalStorageStr = FileUtils.formatBytes(totalBytes, compact ? 1 : 2);
+    final String freeStorageStr = FileUtils.formatBytes(freeBytes, compact ? 1 : 2);
+
+    // Gradients & Colors tailored by storage type
+    List<Color> gradientColors;
+    IconData iconData;
+    Color accentColor;
+
+    if (vol.isInternal) {
+      gradientColors = isDark
+          ? [
+              Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.15), const Color(0xFF181818)),
+              Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.05), const Color(0xFF0C0C0C)),
+            ]
+          : [theme.colorScheme.primary, theme.colorScheme.primary.withOpacity(0.82)];
+      iconData = Broken.folder_2;
+      accentColor = isDark ? theme.colorScheme.primary : Colors.white;
+    } else if (vol.name.toLowerCase().contains('sd')) {
+      gradientColors = isDark
+          ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
+          : const [Color(0xFF4F46E5), Color(0xFF4338CA)];
+      iconData = Icons.sd_storage_rounded;
+      accentColor = isDark ? const Color(0xFF818CF8) : Colors.white;
+    } else {
+      gradientColors = isDark
+          ? const [Color(0xFF115E59), Color(0xFF0F4C46)]
+          : const [Color(0xFF0D9488), Color(0xFF0F766E)];
+      iconData = Icons.usb_rounded;
+      accentColor = isDark ? const Color(0xFF2DD4BF) : Colors.white;
+    }
+
+    final iconBgColor = isDark ? accentColor.withOpacity(0.15) : Colors.white.withOpacity(0.25);
+    final iconBorderColor = isDark ? accentColor.withOpacity(0.3) : Colors.white.withOpacity(0.4);
+    final shadowColor = isDark ? Colors.black.withOpacity(0.2) : Colors.black.withOpacity(0.06);
+    final progressBgColor = isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.3);
+
+    return Padding(
+      padding: EdgeInsets.zero,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: gradientColors,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: [
+            BoxShadow(
+              color: shadowColor,
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+          border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(24),
+          child: InkWell(
+            onTap: () => widget.onBrowseVolume(vol.path),
+            onLongPress: () {
               if (vol.isInternal) {
-                // Use marketing-rounded capacity (e.g. 128 GB) and adjusted used bytes
-                totalBytes = provider.totalStorageBytes > 0 
-                    ? provider.totalStorageBytes 
-                    : 128 * 1024 * 1024 * 1024;
-                
-                usedBytes = provider.usedStorageBytes > 0 
-                    ? provider.usedStorageBytes 
-                    : 84 * 1024 * 1024 * 1024;
-              } else {
-                // Use raw capacity for external storage (SD Card / USB)
-                totalBytes = vol.totalBytes > 0 
-                    ? vol.totalBytes 
-                    : 32 * 1024 * 1024 * 1024;
-                
-                usedBytes = vol.usedBytes > 0 
-                    ? vol.usedBytes 
-                    : 0;
-              }
-
-              final int freeBytes = totalBytes - usedBytes;
-              final double usedPercentage = totalBytes > 0 ? (usedBytes / totalBytes) : 0.0;
-
-              // Format with 2 decimals to display precise storage e.g. 6.22 GB free / 128.00 GB total
-              final String totalStorageStr = FileUtils.formatBytes(totalBytes, 2);
-              final String freeStorageStr = FileUtils.formatBytes(freeBytes, 2);
-
-              // Gradients & Colors tailored by storage type
-              List<Color> gradientColors;
-              IconData iconData;
-              Color accentColor;
-
-              if (vol.isInternal) {
-                gradientColors = isDark
-                    ? [
-                        Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.15), const Color(0xFF181818)),
-                        Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.05), const Color(0xFF0C0C0C)),
-                      ]
-                    : [theme.colorScheme.primary, theme.colorScheme.primary.withOpacity(0.82)];
-                iconData = Broken.folder_2;
-                accentColor = isDark ? theme.colorScheme.primary : Colors.white;
-              } else if (vol.name.toLowerCase().contains('sd')) {
-                gradientColors = isDark
-                    ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
-                    : const [Color(0xFF4F46E5), Color(0xFF4338CA)];
-                iconData = Icons.sd_storage_rounded;
-                accentColor = isDark ? const Color(0xFF818CF8) : Colors.white;
-              } else {
-                gradientColors = isDark
-                    ? const [Color(0xFF115E59), Color(0xFF0F4C46)]
-                    : const [Color(0xFF0D9488), Color(0xFF0F766E)];
-                iconData = Icons.usb_rounded;
-                accentColor = isDark ? const Color(0xFF2DD4BF) : Colors.white;
-              }
-
-              final iconBgColor = isDark ? accentColor.withOpacity(0.15) : Colors.white.withOpacity(0.25);
-              final iconBorderColor = isDark ? accentColor.withOpacity(0.3) : Colors.white.withOpacity(0.4);
-              final shadowColor = isDark ? Colors.black.withOpacity(0.2) : Colors.black.withOpacity(0.06);
-              final progressBgColor = isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.3);
-
-              return Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: volumes.length > 1 ? 8.0 : 4.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: gradientColors,
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StorageAnalyzerScreen(
+                      initialVolumePath: vol.path,
                     ),
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: shadowColor,
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                    border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
                   ),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(24),
-                    child: InkWell(
-                      onTap: () => widget.onBrowseVolume(vol.path),
-                      onLongPress: () {
-                        if (vol.isInternal) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => StorageAnalyzerScreen(
-                                initialVolumePath: vol.path,
-                              ),
-                            ),
-                          );
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(24),
-                      splashColor: Colors.white.withOpacity(0.15),
-                      highlightColor: Colors.white.withOpacity(0.08),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
+                );
+              }
+            },
+            borderRadius: BorderRadius.circular(24),
+            splashColor: Colors.white.withOpacity(0.15),
+            highlightColor: Colors.white.withOpacity(0.08),
+            child: Padding(
+              padding: EdgeInsets.all(compact ? 14.0 : 16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: EdgeInsets.all(compact ? 8 : 12),
+                        decoration: BoxDecoration(
+                          color: iconBgColor,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: iconBorderColor, width: 1),
+                        ),
+                        child: Icon(iconData, color: accentColor, size: compact ? 22 : 26),
+                      ),
+                      SizedBox(width: compact ? 10 : 12),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: iconBgColor,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: iconBorderColor, width: 1),
-                                  ),
-                                  child: Icon(iconData, color: accentColor, size: 26),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        vol.name,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 0.2,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        vol.path,
-                                        style: TextStyle(
-                                          color: Colors.white.withOpacity(0.8),
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                // const SizedBox(width: 8),
-                                // Container(
-                                //   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                //   decoration: BoxDecoration(
-                                //     color: Colors.white.withOpacity(0.15),
-                                //     borderRadius: BorderRadius.circular(14),
-                                //     border: Border.all(color: Colors.white.withOpacity(0.25), width: 1),
-                                //   ),
-                                //   child: const Row(
-                                //     mainAxisSize: MainAxisSize.min,
-                                //     children: [
-                                //       Text(
-                                //         'Browse',
-                                //         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11.5),
-                                //       ),
-                                //       SizedBox(width: 4),
-                                //       Icon(Broken.arrow_right_3, color: Colors.white, size: 14),
-                                //     ],
-                                //   ),
-                                // ),
-                              ],
-                            ),
-                            SizedBox(height: volumes.length > 1 ? 16.0 : 12.0),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
-                                value: usedPercentage,
-                                backgroundColor: progressBgColor,
-                                valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                                minHeight: 8,
+                            Text(
+                              vol.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 0.2,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            SizedBox(height: volumes.length > 1 ? 10.0 : 8.0),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '$freeStorageStr free',
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5),
-                                ),
-                                Text(
-                                  '$totalStorageStr total',
-                                  style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
-                                ),
-                              ],
+                            if (!compact) const SizedBox(height: 2),
+                            if (!compact) Text(
+                              vol.path,
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
+                    ],
+                  ),
+                  SizedBox(height: compact ? 14.0 : 12.0),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: usedPercentage,
+                      backgroundColor: progressBgColor,
+                      valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                      minHeight: 8,
                     ),
                   ),
-                ),
-              );
-            },
-          ),
-        ),
-        if (volumes.length > 1) ...[
-          const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(
-              volumes.length,
-              (index) => AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                height: 6,
-                width: _currentPage == index ? 18 : 6,
-                decoration: BoxDecoration(
-                  color: _currentPage == index
-                      ? (isDark ? theme.colorScheme.primary : theme.colorScheme.primary)
-                      : (isDark ? Colors.white30 : Colors.black12),
-                  borderRadius: BorderRadius.circular(3),
-                ),
+                  const SizedBox(height: 8.0),
+                  // free / total on one line; half-width cards drop the word "total",
+                  // and each value scales down rather than overflowing
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '$freeStorageStr free',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            compact ? totalStorageStr : '$totalStorageStr total',
+                            style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }

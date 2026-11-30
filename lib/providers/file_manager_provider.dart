@@ -2739,8 +2739,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) return true;
     if (docExts.contains(ext)) return true;
     if (ApkInstallerService.isApk(path)) return true;
-    // Fallback: any other file can be viewed as text/code in our built-in editor
-    return true;
+    // Unrecognized types (e.g. .jar, .iso) have no built-in viewer; they go to "Open with"
+    return false;
   }
 
   // ── Built-in viewer toggles (Settings > File Actions & Viewers) ──
@@ -2858,17 +2858,10 @@ class FileManagerProvider extends ChangeNotifier {
       Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentViewerScreen(filePath: path)));
     } else if (ApkInstallerService.isApk(path)) {
       await ApkInstallerService.installApk(context, path);
-    } else if (!isBuiltInViewerEnabled('text')) {
-      // Unrecognized file and the built-in text editor is off
-      await OpenWithService.open(context, path);
     } else {
-      // Fallback for unrecognized files: Open in the built-in TextEditorScreen
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => TextEditorScreen(filePath: path),
-        ),
-      );
+      // Unrecognized file type (e.g. .jar): let the user pick an app instead of
+      // showing binary data in the text editor
+      await OpenWithService.open(context, path);
     }
   }
 

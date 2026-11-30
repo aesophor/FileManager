@@ -157,9 +157,14 @@ class FileGridItem extends StatelessWidget {
               ),
             if (!isSelected && !context.select<FileManagerProvider, bool>((p) => p.hideActionMenuButtons))
               Positioned(
-                top: 4,
-                right: 4,
-                child: PopupMenuButton<String>(
+                top: 2,
+                right: 0,
+                // Compact corner slot so the dots don't overlap the centered icon
+                child: SizedBox(
+                  width: 28,
+                  height: 36,
+                  child: PopupMenuButton<String>(
+                  padding: EdgeInsets.zero,
                   icon: const NfileIcon(Icons.more_vert, size: 20),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   position: PopupMenuPosition.under,
@@ -181,6 +186,7 @@ class FileGridItem extends StatelessWidget {
                   },
                 ),
               ),
+                ),
           ],
         ),
       ),

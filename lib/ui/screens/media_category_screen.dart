@@ -18,6 +18,7 @@ import 'document_viewer_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/batch_rename_dialog.dart';
+import '../../services/open_with_service.dart';
 
 enum MediaType { images, videos, audios, documents, archives, downloads, apks, screenshots }
 
@@ -811,6 +812,14 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
     }
   }
 
+  /// Opens [path] with Android's "Open with" chooser when its built-in viewer
+  /// is turned off in settings. Returns true if it did.
+  bool _openedExternally(String path) {
+    if (!context.read<FileManagerProvider>().shouldOpenExternally(path)) return false;
+    OpenWithService.open(context, path);
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1247,6 +1256,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               } else {
                 final file = await item.file;
                 if (file != null && mounted) {
+                  if (_openedExternally(file.path)) return;
                   Navigator.push(context, _slideRoute(ImageViewerScreen(
                     imagePath: file.path,
                     siblingItems: images,
@@ -1263,6 +1273,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               if (_isSelectionMode) {
                 _toggleSelection(path, null);
               } else {
+                if (_openedExternally(path)) return;
                 Navigator.push(context, _slideRoute(ImageViewerScreen(
                   imagePath: path,
                   siblingItems: images,
@@ -1412,6 +1423,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               } else {
                 final file = await item.file;
                 if (file != null && mounted) {
+                  if (_openedExternally(file.path)) return;
                   Navigator.push(
                     context,
                     _slideRoute(
@@ -1433,6 +1445,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               if (_isSelectionMode) {
                 _toggleSelection(path, null);
               } else {
+                if (_openedExternally(path)) return;
                 Navigator.push(
                   context,
                   _slideRoute(
@@ -1586,6 +1599,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
         if (_isSelectionMode) {
           _toggleSelection(path, null);
         } else {
+          if (_openedExternally(path)) return;
           Navigator.push(
             context,
             PageRouteBuilder(
@@ -1709,6 +1723,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
         if (_isSelectionMode) {
           _toggleSelection(path, null);
         } else {
+          if (_openedExternally(path)) return;
           Navigator.push(context, _slideRoute(DocumentViewerScreen(filePath: path)));
         }
       },

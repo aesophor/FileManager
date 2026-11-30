@@ -348,6 +348,16 @@ class PreferencesService {
     await _prefs?.setBool(_keySkipOpenWithDialog, val);
   }
 
+  /// Built-in viewer toggles: kind is 'text', 'pdf', 'image', 'audio' or 'video'.
+  /// When off, files of that kind open in Android's "Open with" chooser instead.
+  static bool getBuiltInViewerEnabled(String kind) {
+    return _prefs?.getBool('builtin_viewer_$kind') ?? true;
+  }
+
+  static Future<void> saveBuiltInViewerEnabled(String kind, bool enabled) async {
+    await _prefs?.setBool('builtin_viewer_$kind', enabled);
+  }
+
   static String? getDefaultOpenAction(String ext) {
     final sanitizedExt = ext.toLowerCase().replaceAll('.', '');
     return _prefs?.getString('$_keyDefaultOpenActionPrefix$sanitizedExt');

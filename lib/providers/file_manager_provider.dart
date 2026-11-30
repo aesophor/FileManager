@@ -40,6 +40,7 @@ import '../services/remote/webdav_client.dart';
 import '../services/remote/lan_client.dart';
 import '../services/remote/saf_client.dart';
 import 'media_provider.dart';
+import '../services/open_with_service.dart';
 
 enum FileSortType {
   nameAsc,
@@ -2742,7 +2743,37 @@ class FileManagerProvider extends ChangeNotifier {
     return true;
   }
 
+  // ── Built-in viewer toggles (Settings > File Actions & Viewers) ──
+
+  /// Which built-in viewer handles [path]: 'text', 'pdf', 'image', 'audio', 'video', or null.
+  String? viewerKindFor(String path) {
+    final mimeType = lookupMimeType(path) ?? '';
+    if (mimeType.startsWith('image/')) return 'image';
+    if (mimeType.startsWith('video/') || FileUtils.isVideo(path)) return 'video';
+    if (mimeType.startsWith('audio/')) return 'audio';
+    if (p.extension(path).toLowerCase() == '.pdf') return 'pdf';
+    if (FileUtils.isTextOrCode(path)) return 'text';
+    return null;
+  }
+
+  bool isBuiltInViewerEnabled(String kind) => PreferencesService.getBuiltInViewerEnabled(kind);
+
+  void setBuiltInViewerEnabled(String kind, bool enabled) {
+    PreferencesService.saveBuiltInViewerEnabled(kind, enabled);
+    notifyListeners();
+  }
+
+  /// True if [path] should skip the built-in viewer (its toggle is off).
+  bool shouldOpenExternally(String path) {
+    final kind = viewerKindFor(path);
+    return kind != null && !isBuiltInViewerEnabled(kind);
+  }
+
   Future<void> openFileNatively(BuildContext context, String path) async {
+    if (shouldOpenExternally(path)) {
+      await OpenWithService.open(context, path);
+      return;
+    }
     final mimeType = lookupMimeType(path) ?? '';
     final ext = p.extension(path).toLowerCase();
     const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'];
@@ -2827,6 +2858,9 @@ class FileManagerProvider extends ChangeNotifier {
       Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentViewerScreen(filePath: path)));
     } else if (ApkInstallerService.isApk(path)) {
       await ApkInstallerService.installApk(context, path);
+    } else if (!isBuiltInViewerEnabled('text')) {
+      // Unrecognized file and the built-in text editor is off
+      await OpenWithService.open(context, path);
     } else {
       // Fallback for unrecognized files: Open in the built-in TextEditorScreen
       Navigator.push(
@@ -2869,6 +2903,12 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (forceOpenWith) {
       await OpenFilex.open(targetPath);
+      return;
+    }
+
+    // Built-in viewer for this file type turned off: go straight to "Open with"
+    if (shouldOpenExternally(targetPath)) {
+      if (context.mounted) await OpenWithService.open(context, targetPath);
       return;
     }
 

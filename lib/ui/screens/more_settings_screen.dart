@@ -1656,6 +1656,30 @@ class ActionsSettingsScreen extends StatelessWidget {
               ),
               onTap: () => fileManager.toggleSkipOpenWithDialog(),
             ),
+            // Built-in viewer toggles: when off, files open in the "Open with" chooser
+            for (final v in const [
+              ('text', Icons.text_snippet_outlined, 'Built-in Text Editor', 'Text and code files'),
+              ('pdf', Icons.picture_as_pdf_outlined, 'Built-in PDF Viewer', 'PDF documents'),
+              ('image', Icons.image_outlined, 'Built-in Photo Viewer', 'Images and photos'),
+              ('audio', Icons.music_note_outlined, 'Built-in Audio Player', 'Music and audio files'),
+              ('video', Icons.movie_outlined, 'Built-in Video Player', 'Video files'),
+            ])
+              SettingsTile(
+                icon: v.$2,
+                title: v.$3,
+                subtitle: fileManager.isBuiltInViewerEnabled(v.$1)
+                    ? '${v.$4} open in File Manager'
+                    : '${v.$4} open with another app ("Open with")',
+                trailing: Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: fileManager.isBuiltInViewerEnabled(v.$1),
+                    activeColor: theme.colorScheme.primary,
+                    onChanged: (val) => fileManager.setBuiltInViewerEnabled(v.$1, val),
+                  ),
+                ),
+                onTap: () => fileManager.setBuiltInViewerEnabled(v.$1, !fileManager.isBuiltInViewerEnabled(v.$1)),
+              ),
             SettingsTile(
               icon: Icons.refresh,
               title: 'Reset Default File Viewers',

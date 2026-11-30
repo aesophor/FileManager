@@ -132,7 +132,7 @@ class NFileDrawer extends StatelessWidget {
                             _buildDrawerTile(
                               context,
                               icon: Icons.lock_outline,
-                              title: 'Private Wallet',
+                              title: 'Secure Vault',
                               onTap: () {
                                 Navigator.pop(context);
                                 Navigator.push(context, MaterialPageRoute(builder: (_) => const VaultLockScreen()));

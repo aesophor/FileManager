@@ -49,7 +49,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
       setState(() {
         _isPasswordSet = isSet;
         _checkingPasswordStatus = false;
-        _message = isSet ? 'Enter PIN to Unlock Wallet' : 'Set your 4-digit Wallet PIN';
+        _message = isSet ? 'Enter PIN to unlock the vault' : 'Set your 4-digit vault PIN';
       });
     }
   }
@@ -165,6 +165,89 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
       );
     }
 
+    final compact = MediaQuery.of(context).size.height < 640;
+
+    final header = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: EdgeInsets.all(compact ? 14 : 20),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withOpacity(0.12),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: theme.colorScheme.primary.withOpacity(0.08),
+                  blurRadius: 24,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Icon(
+              Icons.lock_outline,
+              size: compact ? 36 : 48,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          SizedBox(height: compact ? 12 : 20),
+          Text(
+            'Secure Vault',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _message,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: _isError 
+                  ? theme.colorScheme.error 
+                  : theme.colorScheme.onSurface.withOpacity(0.6),
+            ),
+          ),
+        ],
+      );
+
+    final pinDots = ShakeWidget(
+        controller: _shakeController,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(4, (index) {
+            final isFilled = index < _inputBuffer.length;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              margin: const EdgeInsets.symmetric(horizontal: 12),
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isFilled 
+                    ? theme.colorScheme.primary 
+                    : Colors.transparent,
+                border: Border.all(
+                  color: isFilled 
+                      ? theme.colorScheme.primary 
+                      : theme.colorScheme.onSurface.withOpacity(0.24),
+                  width: 2,
+                ),
+                boxShadow: isFilled
+                    ? [
+                        BoxShadow(
+                          color: theme.colorScheme.primary.withOpacity(0.4),
+                          blurRadius: 10,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+            );
+          }),
+        ),
+      );
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
@@ -177,152 +260,98 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
           ),
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              // Header Back Button
-              Align(
-                alignment: Alignment.topLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 12.0, top: 12.0),
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back, size: 26),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ),
-              ),
-              const Spacer(),
-
-              // Logo & Title
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.12),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: theme.colorScheme.primary.withOpacity(0.08),
-                          blurRadius: 24,
-                          spreadRadius: 2,
+          child: compact
+              // Short / square screens: info on the left, keypad on the right
+              ? Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12.0, top: 12.0),
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_back, size: 26),
+                          onPressed: () => Navigator.pop(context),
                         ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.lock_outline,
-                      size: 48,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Private Wallet',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _message,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w600,
-                      color: _isError 
-                          ? theme.colorScheme.error 
-                          : theme.colorScheme.onSurface.withOpacity(0.6),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 36),
-
-              // PIN Indicators
-              ShakeWidget(
-                controller: _shakeController,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(4, (index) {
-                    final isFilled = index < _inputBuffer.length;
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      margin: const EdgeInsets.symmetric(horizontal: 12),
-                      width: 16,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isFilled 
-                            ? theme.colorScheme.primary 
-                            : Colors.transparent,
-                        border: Border.all(
-                          color: isFilled 
-                              ? theme.colorScheme.primary 
-                              : theme.colorScheme.onSurface.withOpacity(0.24),
-                          width: 2,
-                        ),
-                        boxShadow: isFilled
-                            ? [
-                                BoxShadow(
-                                  color: theme.colorScheme.primary.withOpacity(0.4),
-                                  blurRadius: 10,
-                                  spreadRadius: 1,
-                                ),
-                              ]
-                            : null,
                       ),
-                    );
-                  }),
+                    ),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                header,
+                                const SizedBox(height: 24),
+                                pinDots,
+                              ],
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(right: 24, bottom: 16),
+                            child: _buildKeypad(theme, compact: true),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 12.0, top: 12.0),
+                        child: IconButton(
+                          icon: const Icon(Icons.arrow_back, size: 26),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    header,
+                    const SizedBox(height: 36),
+                    pinDots,
+                    const Spacer(flex: 2),
+                    _buildKeypad(theme),
+                    const SizedBox(height: 24),
+                  ],
                 ),
-              ),
-
-              const Spacer(flex: 2),
-
-              // Keypad Widget
-              _buildKeypad(theme),
-              const SizedBox(height: 24),
-            ],
-          ),
         ),
       ),
     );
   }
 
-  Widget _buildKeypad(ThemeData theme) {
+  Widget _buildKeypad(ThemeData theme, {bool compact = false}) {
+    // Compact: rows sized to the keys with fixed gaps (no full-width stretch)
+    Widget row(List<Widget> keys) => compact
+        ? Row(mainAxisSize: MainAxisSize.min, children: [keys[0], const SizedBox(width: 20), keys[1], const SizedBox(width: 20), keys[2]])
+        : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: keys);
+    final gap = SizedBox(height: compact ? 10 : 16);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 48.0),
+      padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 48.0),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+          row([
               _buildKeyButton('1'),
               _buildKeyButton('2'),
               _buildKeyButton('3'),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+          ]),
+          gap,
+          row([
               _buildKeyButton('4'),
               _buildKeyButton('5'),
               _buildKeyButton('6'),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+          ]),
+          gap,
+          row([
               _buildKeyButton('7'),
               _buildKeyButton('8'),
               _buildKeyButton('9'),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+          ]),
+          gap,
+          row([
               _buildActionKeyButton(
                 icon: Icons.clear_rounded,
                 onPressed: _onClear,
@@ -334,8 +363,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
                 onPressed: _onDelete,
                 tooltip: 'Backspace',
               ),
-            ],
-          ),
+          ]),
         ],
       ),
     );

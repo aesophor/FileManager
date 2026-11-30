@@ -172,7 +172,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'File Manager',
+                      'Home',
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontSize: 22, // same size as the drawer title

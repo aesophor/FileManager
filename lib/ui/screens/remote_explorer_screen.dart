@@ -839,7 +839,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                 ),
               ),
               Text(
-                '${widget.connection.type} Server',
+                '${widget.connection.type == 'LAN/SMB' ? 'SMB' : widget.connection.type} Server',
                 style: TextStyle(
                   fontSize: 11.5,
                   color: theme.colorScheme.primary,

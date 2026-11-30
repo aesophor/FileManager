@@ -22,6 +22,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   // Connection parameters
   String _selectedType = '';
+
+  /// Display name for a connection type. 'LAN/SMB' stays the stored type key
+  /// (saved connections depend on it) but is shown as "SMB".
+  static String _typeLabel(String type) => type == 'LAN/SMB' ? 'SMB' : type;
   final _nameController = TextEditingController();
   final _hostController = TextEditingController();
   final _portController = TextEditingController();
@@ -87,7 +91,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     }
     setState(() {
       _selectedType = protocol;
-      _nameController.text = '$protocol Connection';
+      _nameController.text = '${_typeLabel(protocol)} Connection';
 
       // Set default ports
       if (protocol == 'FTP') {
@@ -400,7 +404,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   // --- Step 1: Protocol Grid Selection ---
   Widget _buildProtocolSelectionStep(ThemeData theme) {
     final protocols = [
-      {'name': 'LAN/SMB', 'desc': 'Local Area Network & SMB NAS Share', 'color': const Color(0xFF5B21B6)},
+      {'name': 'LAN/SMB', 'desc': 'SMB / Windows file share or NAS', 'color': const Color(0xFF5B21B6)},
       {'name': 'FTP', 'desc': 'Standard File Transfer Protocol', 'color': const Color(0xFFF97316)},
       {'name': 'SFTP', 'desc': 'SSH Secure File Transfer Server', 'color': const Color(0xFF0D9488)},
       {'name': 'WebDav', 'desc': 'HTTP Web Distributed Authoring', 'color': const Color(0xFFE11D48)},
@@ -478,7 +482,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                name,
+                                _typeLabel(name),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -528,7 +532,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$_selectedType Settings',
+                      '${_typeLabel(_selectedType)} Settings',
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
@@ -700,7 +704,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           ),
           const SizedBox(height: 8),
           Text(
-            'Please wait while we establish a reliable pathway to the $_selectedType server.',
+            'Please wait while we establish a reliable pathway to the ${_typeLabel(_selectedType)} server.',
             style: TextStyle(
               fontSize: 12.5,
               color: theme.colorScheme.onSurface.withOpacity(0.5),

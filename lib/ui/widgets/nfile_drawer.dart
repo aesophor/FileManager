@@ -327,58 +327,17 @@ class NFileDrawer extends StatelessWidget {
   }
 
   Widget _buildDrawerHeader(BuildContext context, ThemeData theme, bool isDark) {
+    // Plain app-name title, like Google Calendar's drawer
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-      padding: const EdgeInsets.all(16.0),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [
-                  Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.15), const Color(0xFF0F172A)),
-                  Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.05), const Color(0xFF1E293B)),
-                ]
-              : [theme.colorScheme.primary.withOpacity(0.85), theme.colorScheme.primary],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(28, 18, 16, 10),
+      child: Text(
+        'File Manager',
+        style: TextStyle(
+          color: theme.colorScheme.onSurface,
+          fontSize: 22,
+          fontWeight: FontWeight.w400,
         ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.primary.withOpacity(0.25),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              shape: BoxShape.circle,
-            ),
-            child: const NfileIcon(Broken.folder, color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'File Manager',
-                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 0.5),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Beautiful Media Suite',
-                  style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12.5, fontWeight: FontWeight.w500),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

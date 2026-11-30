@@ -387,6 +387,21 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     }
   }
 
+  /// Icon for the storage volume containing the current path.
+  IconData _volumeIcon(FileManagerProvider provider) {
+    final path = provider.currentPath;
+    StorageVolume? vol;
+    for (final v in provider.storageVolumes) {
+      if (path == v.path || path.startsWith('${v.path}/')) {
+        if (vol == null || v.path.length > vol.path.length) vol = v;
+      }
+    }
+    if (vol == null) return Icons.folder_outlined;
+    if (vol.isInternal) return Icons.phone_android_outlined;
+    if (vol.name.toLowerCase().contains('sd')) return Icons.sd_card_outlined;
+    return Icons.usb_rounded;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -428,10 +443,12 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
         ),
         child: Row(
           children: [
-            // Left Edit/Breadcrumb Action Toggle
+            // Left toggle: shows the current volume (same icons as the Home storage
+            // cards); tap to type a path, arrow to cancel while typing
             IconButton(
+              tooltip: _isEditing ? 'Cancel' : 'Edit path',
               icon: Icon(
-                _isEditing ? Icons.arrow_back : Icons.edit_outlined,
+                _isEditing ? Icons.arrow_back : _volumeIcon(provider),
                 size: 20,
                 color: theme.colorScheme.onSurface.withOpacity(0.6),
               ),

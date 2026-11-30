@@ -26,7 +26,6 @@ class PreferencesService {
   static const String _keyMenuIconStyle = 'menu_icon_style';
   static const String _keyRememberLastFolder = 'remember_last_folder';
   static const String _keyTrailingInfoType = 'trailing_info_type';
-  static const String _keyUseMaterialIcons = 'use_material_icons';
   static const String _keyExitOption = 'exit_option';
 
   static SharedPreferences? _prefs;
@@ -313,7 +312,7 @@ class PreferencesService {
   static const String _keyFolderIconStyle = 'folder_icon_style';
 
   static String getFolderIconStyle() {
-    return _prefs?.getString(_keyFolderIconStyle) ?? 'broken';
+    return _prefs?.getString(_keyFolderIconStyle) ?? 'solid';
   }
 
   static Future<void> saveFolderIconStyle(String val) async {
@@ -328,13 +327,6 @@ class PreferencesService {
     await _prefs?.setString(_keyMenuIconStyle, val);
   }
 
-  static bool getUseMaterialIcons() {
-    return _prefs?.getBool(_keyUseMaterialIcons) ?? false;
-  }
-
-  static Future<void> saveUseMaterialIcons(bool val) async {
-    await _prefs?.setBool(_keyUseMaterialIcons, val);
-  }
 
   // --- Preferred Media Category default view & Open With preferences ---
   static const String _keyPreferFoldersInMedia = 'prefer_folders_in_media';

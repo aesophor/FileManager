@@ -131,7 +131,6 @@ class FileManagerProvider extends ChangeNotifier {
     _hideActionText = PreferencesService.getHideActionText();
     _disableLeftBackGesture = PreferencesService.getDisableLeftBackGesture();
     _rememberLastFolder = PreferencesService.getRememberLastFolder();
-    _useMaterialIcons = PreferencesService.getUseMaterialIcons();
     _exitOption = PreferencesService.getExitOption();
 
     // One-time migration: reset PDF (and other documents) default open action to 'native' if it was set to 'external'
@@ -213,7 +212,6 @@ class FileManagerProvider extends ChangeNotifier {
     _hideActionText = PreferencesService.getHideActionText();
     _disableLeftBackGesture = PreferencesService.getDisableLeftBackGesture();
     _rememberLastFolder = PreferencesService.getRememberLastFolder();
-    _useMaterialIcons = PreferencesService.getUseMaterialIcons();
     _exitOption = PreferencesService.getExitOption();
     notifyListeners();
   }
@@ -319,7 +317,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _folderIconOption = 'broken';
+  String _folderIconOption = 'solid';
   String get folderIconOption => _folderIconOption;
 
   void setFolderIconOption(String val) {
@@ -606,16 +604,6 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleRememberLastFolder() {
     _rememberLastFolder = !_rememberLastFolder;
     PreferencesService.saveRememberLastFolder(_rememberLastFolder);
-    notifyListeners();
-  }
-
-  bool _useMaterialIcons = false;
-  bool get useMaterialIcons => _useMaterialIcons;
-
-  void setUseMaterialIcons(bool val) {
-    if (_useMaterialIcons == val) return;
-    _useMaterialIcons = val;
-    PreferencesService.saveUseMaterialIcons(val);
     notifyListeners();
   }
 

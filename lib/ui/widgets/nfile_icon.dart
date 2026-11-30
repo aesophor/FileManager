@@ -19,9 +19,8 @@ class NfileIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useMaterial = context.select<FileManagerProvider, bool>((p) => p.useMaterialIcons);
     return Icon(
-      FileUtils.getAdaptiveIcon(icon, useMaterial),
+      FileUtils.getAdaptiveIcon(icon),
       size: size,
       color: color,
       semanticLabel: semanticLabel,

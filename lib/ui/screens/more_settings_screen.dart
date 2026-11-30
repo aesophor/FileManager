@@ -1320,20 +1320,6 @@ class AppearanceSettingsScreen extends StatelessWidget {
               subtitle: _getFontFamilyLabel(fileManager.fontFamilyOption),
               onTap: () => _showFontFamilyPickerDialog(context, fileManager, theme),
             ),
-            SettingsTile(
-              icon: Broken.setting,
-              title: 'Use Expressive Material Icons',
-              subtitle: 'Replace custom Broken icons with standard Material Design icons',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.useMaterialIcons,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (val) => fileManager.setUseMaterialIcons(val),
-                ),
-              ),
-              onTap: () => fileManager.setUseMaterialIcons(!fileManager.useMaterialIcons),
-            ),
           ],
         ),
       ),
@@ -1844,14 +1830,13 @@ String _getAccentColorLabel(String option) {
 
 String _getFolderIconLabel(String option) {
   switch (option) {
-    case 'solid': return 'Classic Solid (Material)';
     case 'rounded': return 'Modern Rounded (Material)';
     case 'special': return 'Starred Special (Material)';
     case 'snippet': return 'Snippet Document (Material)';
     case 'outlined': return 'Minimal Outlined (Material)';
-    case 'broken':
+    case 'solid':
     default:
-      return 'NFile Broken Outline (Default)';
+      return 'Classic Solid (Material, Default)';
   }
 }
 
@@ -2166,9 +2151,8 @@ void _showFolderIconPickerDialog(BuildContext context, FileManagerProvider fileM
     builder: (ctx) {
       final current = fileManager.folderIconOption;
       final options = [
-        {'key': 'broken', 'name': 'NFile Broken Outline (Default)', 'icon': Broken.folder},
+        {'key': 'solid', 'name': 'Classic Solid (Material, Default)', 'icon': Icons.folder},
         {'key': 'rounded', 'name': 'Modern Rounded (Material)', 'icon': Icons.folder_rounded},
-        {'key': 'solid', 'name': 'Classic Solid (Material)', 'icon': Icons.folder},
         {'key': 'special', 'name': 'Starred Special (Material)', 'icon': Icons.folder_special_rounded},
         {'key': 'snippet', 'name': 'Snippet Document (Material)', 'icon': Icons.snippet_folder_rounded},
         {'key': 'outlined', 'name': 'Minimal Outlined (Material)', 'icon': Icons.folder_outlined},

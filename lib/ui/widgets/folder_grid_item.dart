@@ -37,7 +37,6 @@ class FolderGridItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final folderIconOption = context.select<FileManagerProvider, String>((p) => p.folderIconOption);
-    final useMaterialIcons = context.select<FileManagerProvider, bool>((p) => p.useMaterialIcons);
     final isHighlighted = context.select<FileManagerProvider, bool>(
       (p) => p.forceHighlightedPaths.contains(folder.path) || (p.enableFolderHighlight && p.highlightedPaths.contains(folder.path)),
     );
@@ -96,7 +95,7 @@ class FolderGridItem extends StatelessWidget {
                                           height: 38 * iconScale,
                                           fit: BoxFit.cover,
                                           errorBuilder: (_, __, ___) => Icon(
-                                            FileUtils.getFolderIcon(folderIconOption, useMaterial: useMaterialIcons),
+                                            FileUtils.getFolderIcon(folderIconOption),
                                             color: theme.colorScheme.primary,
                                             size: 28 * iconScale,
                                           ),
@@ -105,7 +104,7 @@ class FolderGridItem extends StatelessWidget {
                                     );
                                   }
                                   return Icon(
-                                    FileUtils.getFolderIcon(folderIconOption, useMaterial: useMaterialIcons),
+                                    FileUtils.getFolderIcon(folderIconOption),
                                     color: theme.colorScheme.primary,
                                     size: 28 * iconScale,
                                   );
@@ -114,7 +113,7 @@ class FolderGridItem extends StatelessWidget {
                             }
 
                             return Icon(
-                              isSelected ? FileUtils.getAdaptiveIcon(Broken.tick_circle, useMaterialIcons) : FileUtils.getFolderIcon(folderIconOption, useMaterial: useMaterialIcons),
+                              isSelected ? FileUtils.getAdaptiveIcon(Broken.tick_circle) : FileUtils.getFolderIcon(folderIconOption),
                               color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
                               size: 28 * iconScale,
                             );

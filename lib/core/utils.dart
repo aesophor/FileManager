@@ -114,7 +114,7 @@ class FileUtils {
     return lower.endsWith('.mp3') || lower.endsWith('.wav') || lower.endsWith('.m4a') || lower.endsWith('.ogg') || lower.endsWith('.flac') || lower.endsWith('.aac') || lower.endsWith('.wma') || lower.endsWith('.opus');
   }
 
-  static IconData getIconForFile(String path, {bool useMaterial = false}) {
+  static IconData getIconForFile(String path) {
     IconData icon;
     if (isArchive(path)) {
       icon = Broken.archive;
@@ -139,10 +139,7 @@ class FileUtils {
       }
     }
 
-    if (useMaterial) {
-      return getAdaptiveIcon(icon, true);
-    }
-    return icon;
+    return getAdaptiveIcon(icon);
   }
   
   static Color getColorForFile(String path, BuildContext context) {
@@ -160,25 +157,19 @@ class FileUtils {
     return Theme.of(context).colorScheme.primary;
   }
 
-  static IconData getFolderIcon(String option, {bool useMaterial = false}) {
-    if (useMaterial && option == 'broken') {
-      return Icons.folder;
-    }
+  static IconData getFolderIcon(String option) {
     switch (option) {
-      case 'solid': return Icons.folder;
       case 'rounded': return Icons.folder_rounded;
       case 'special': return Icons.folder_special_rounded;
       case 'snippet': return Icons.snippet_folder_rounded;
       case 'outlined': return Icons.folder_outlined;
-      case 'broken':
+      case 'solid':
       default:
-        return Broken.folder;
+        return Icons.folder;
     }
   }
 
-  static IconData getAdaptiveIcon(IconData icon, bool useMaterial) {
-    if (!useMaterial) return icon;
-
+  static IconData getAdaptiveIcon(IconData icon) {
     // Map of Broken IconData constants to Material Design equivalents
     if (icon == Broken.folder || icon == Broken.folder_2) return Icons.folder;
     if (icon == Broken.folder_open) return Icons.folder_open;

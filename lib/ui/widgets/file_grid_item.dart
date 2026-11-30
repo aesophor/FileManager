@@ -357,19 +357,18 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   @override
   Widget build(BuildContext context) {
     final showMediaPreviews = context.select<FileManagerProvider, bool>((p) => p.showMediaPreviews);
-    final useMaterialIcons = context.select<FileManagerProvider, bool>((p) => p.useMaterialIcons);
     final isImg = FileUtils.isImage(widget.file.path);
     final isVid = FileUtils.isVideo(widget.file.path);
     final isAud = FileUtils.isAudio(widget.file.path);
     final isApk = widget.file.path.toLowerCase().endsWith('.apk') || widget.file.path.toLowerCase().endsWith('.xapk') || widget.file.path.toLowerCase().endsWith('.apks') || widget.file.path.toLowerCase().endsWith('.apkm');
 
     if (widget.isSelected) {
-      return Icon(FileUtils.getAdaptiveIcon(Broken.tick_circle, useMaterialIcons), color: Theme.of(context).colorScheme.onPrimary, size: 28 * widget.iconScale);
+      return Icon(FileUtils.getAdaptiveIcon(Broken.tick_circle), color: Theme.of(context).colorScheme.onPrimary, size: 28 * widget.iconScale);
     }
 
     if (!showMediaPreviews) {
       return Icon(
-        FileUtils.getIconForFile(widget.file.path, useMaterial: useMaterialIcons),
+        FileUtils.getIconForFile(widget.file.path),
         color: widget.iconColor,
         size: 28 * widget.iconScale,
       );
@@ -381,7 +380,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.mobile, useMaterialIcons), color: widget.iconColor, size: 28 * widget.iconScale),
+        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.mobile), color: widget.iconColor, size: 28 * widget.iconScale),
       );
     }
 
@@ -393,7 +392,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
           width: double.infinity,
           height: double.infinity,
           cacheWidth: 160,
-          errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image, useMaterialIcons), color: widget.iconColor, size: 28 * widget.iconScale),
+          errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image), color: widget.iconColor, size: 28 * widget.iconScale),
         );
       }
       return Image.file(
@@ -402,7 +401,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         width: double.infinity,
         height: double.infinity,
         cacheWidth: 160,
-        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image, useMaterialIcons), color: widget.iconColor, size: 28 * widget.iconScale),
+        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image), color: widget.iconColor, size: 28 * widget.iconScale),
       );
     }
 
@@ -415,13 +414,13 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.video, useMaterialIcons), color: widget.iconColor, size: 28 * widget.iconScale),
+            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.video), color: widget.iconColor, size: 28 * widget.iconScale),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(FileUtils.getAdaptiveIcon(Broken.video, useMaterialIcons), color: Colors.white, size: 16 * widget.iconScale),
+              child: Icon(FileUtils.getAdaptiveIcon(Broken.video), color: Colors.white, size: 16 * widget.iconScale),
             ),
           ),
         ],
@@ -437,13 +436,13 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.music, useMaterialIcons), color: widget.iconColor, size: 28 * widget.iconScale),
+            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.music), color: widget.iconColor, size: 28 * widget.iconScale),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(FileUtils.getAdaptiveIcon(Broken.music, useMaterialIcons), color: Colors.white, size: 16 * widget.iconScale),
+              child: Icon(FileUtils.getAdaptiveIcon(Broken.music), color: Colors.white, size: 16 * widget.iconScale),
             ),
           ),
         ],
@@ -451,7 +450,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
     }
 
     return Icon(
-      FileUtils.getIconForFile(widget.file.path, useMaterial: useMaterialIcons),
+      FileUtils.getIconForFile(widget.file.path),
       color: widget.iconColor,
       size: 28 * widget.iconScale,
     );

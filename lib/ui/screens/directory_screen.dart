@@ -1435,8 +1435,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       builder: (context) => IconButton(
                         icon: Icon(
                           provider.menuIconStyle == 'category'
-                              ? Broken.category
-                              : Broken.menu,
+                              ? Icons.category
+                              : Icons.menu,
                         ),
                         onPressed: () => Scaffold.of(context).openDrawer(),
                       ),

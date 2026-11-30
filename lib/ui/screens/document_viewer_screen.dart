@@ -787,10 +787,10 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               icon: const Icon(Icons.more_vert),
               onSelected: _onPdfMenu,
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'find', child: Text('Find in file')),
-                PopupMenuItem(value: 'open_with', child: Text('Open with')),
-                PopupMenuItem(value: 'display', child: Text('Display settings')),
-                PopupMenuItem(value: 'info', child: Text('File info')),
+                PopupMenuItem(value: 'find', child: Row(children: [Icon(Icons.search, size: 20), SizedBox(width: 12), Text('Find in file')])),
+                PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with')])),
+                PopupMenuItem(value: 'display', child: Row(children: [Icon(Icons.tune, size: 20), SizedBox(width: 12), Text('Display settings')])),
+                PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('File info')])),
               ],
             ),
           ] else

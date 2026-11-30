@@ -583,10 +583,10 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                 icon: const Icon(Icons.file_download_outlined),
                 label: Text('Paste Here (${provider.clipboardPaths.length})'),
               )
-            : FloatingActionButton.extended(
+            : FloatingActionButton(
                 onPressed: _addNewFile,
-                icon: const Icon(Icons.add),
-                label: const Text('Add File'),
+                tooltip: 'Add File',
+                child: const Icon(Icons.add),
               ),
       ),
     );

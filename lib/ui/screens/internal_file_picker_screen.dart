@@ -381,15 +381,22 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                 : ListView.builder(
                     controller: _scrollController,
                     physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     itemCount: _items.length,
                     itemBuilder: (context, index) {
                       final item = _items[index];
+                      // Same sizing as the directory list (FileItem)
+                      final fm = context.read<FileManagerProvider>();
+                      final pad = fm.itemPaddingMultiplier;
+                      final scale = fm.iconScale;
                       final isSelected = _selectedPaths.contains(item.path);
                       final iconColor = item.isDirectory ? theme.colorScheme.primary : FileUtils.getColorForFile(item.name, context);
 
                       return Card(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        margin: EdgeInsets.symmetric(
+                          horizontal: (16 * pad).clamp(4.0, 32.0),
+                          vertical: (4 * pad).clamp(1.0, 16.0),
+                        ),
                         color: isSelected ? theme.colorScheme.primaryContainer.withOpacity(0.5) : theme.colorScheme.surface,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -410,14 +417,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                           onLongPress: () => _toggleSelect(item.path),
                           borderRadius: BorderRadius.circular(12),
                           child: Padding(
-                            padding: const EdgeInsets.all(12.0),
+                            padding: EdgeInsets.all((12.0 * pad).clamp(4.0, 24.0)),
                             child: Row(
                               children: [
                                 GestureDetector(
                                   onTap: () => _toggleSelect(item.path),
                                   child: Container(
-                                    width: 48,
-                                    height: 48,
+                                    width: 48 * scale,
+                                    height: 48 * scale,
                                     decoration: BoxDecoration(
                                       color: isSelected ? theme.colorScheme.primary : (item.isDirectory ? theme.colorScheme.primary.withOpacity(0.1) : iconColor.withOpacity(0.1)),
                                       borderRadius: BorderRadius.circular(12),
@@ -425,7 +432,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                                     child: Icon(
                                       isSelected ? Icons.check_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.read<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
                                       color: isSelected ? theme.colorScheme.onPrimary : iconColor,
-                                      size: 28,
+                                      size: 28 * scale,
                                     ),
                                   ),
                                 ),
@@ -438,15 +445,16 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                                         item.name,
                                         style: theme.textTheme.titleMedium?.copyWith(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 15,
+                                          fontSize: 15 * (1 + (scale - 1) * 0.3),
                                         ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
-                                      if (!item.isDirectory) ...[
+                                      // Second line for folders too, so all rows are the same height
+                                      ...[
                                         const SizedBox(height: 4),
                                         Text(
-                                          FileUtils.formatBytes(item.size, 2),
+                                          item.isDirectory ? 'Folder' : FileUtils.formatBytes(item.size, 2),
                                           style: theme.textTheme.bodySmall?.copyWith(
                                             color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
                                           ),

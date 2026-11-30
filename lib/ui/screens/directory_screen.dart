@@ -2819,6 +2819,17 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
     super.dispose();
   }
 
+  String _volumeTitle(FileManagerProvider provider) {
+    final path = provider.currentPath;
+    StorageVolume? vol;
+    for (final v in provider.storageVolumes) {
+      if (path == v.path || path.startsWith('${v.path}/')) {
+        if (vol == null || v.path.length > vol.path.length) vol = v;
+      }
+    }
+    return vol?.name ?? 'Files';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -2846,12 +2857,18 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Files',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 22,
-                      letterSpacing: -0.5,
+                  // Name of the storage volume being browsed ("Internal Storage",
+                  // "SD Card (F929-FA97)", ...); "Files" outside any volume
+                  Flexible(
+                    child: Text(
+                      _volumeTitle(context.watch<FileManagerProvider>()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 22,
+                        letterSpacing: -0.5,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),

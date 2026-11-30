@@ -180,7 +180,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: borderCol),
                     ),
                     child: Text(
-                      'NFile is a beautiful, fluid, and open-source file manager and offline media hub built with Flutter. Designed for extreme performance, clean glassmorphic aesthetics, and seamless user experiences.',
+                      'File Manager is a beautiful, fluid, and open-source file manager and offline media hub built with Flutter. Designed for extreme performance, clean glassmorphic aesthetics, and seamless user experiences.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.colorScheme.onSurface.withOpacity(0.85),
@@ -209,41 +209,24 @@ class AboutNFileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
 
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                    childAspectRatio: 1.3,
-                    children: [
-                      _buildFeatureTile(
-                        context,
-                        icon: Icons.flash_on,
-                        title: 'Extreme Speed',
-                        subtitle: 'Stateless caching & async scans',
+                  // Two columns sized to their content (the old square grid left lots of empty space)
+                  for (final pair in [
+                    [_buildFeatureTile(context, icon: Icons.flash_on, title: 'Extreme Speed', subtitle: 'Stateless caching & async scans'), _buildFeatureTile(context, icon: Icons.lock_outline, title: 'Vault Secure', subtitle: 'Encrypted safe workspace')],
+                    [_buildFeatureTile(context, icon: Icons.wifi, title: 'Servers Hub', subtitle: 'FTP, LAN, SFTP & WebDAV'), _buildFeatureTile(context, icon: Icons.auto_fix_high, title: 'Rich UI', subtitle: 'AMOLED Black & beautiful seeds')],
+                  ]) ...[
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: pair[0]),
+                          const SizedBox(width: 14),
+                          Expanded(child: pair[1]),
+                        ],
                       ),
-                      _buildFeatureTile(
-                        context,
-                        icon: Icons.lock_outline,
-                        title: 'Vault Secure',
-                        subtitle: 'Encrypted safe workspace',
-                      ),
-                      _buildFeatureTile(
-                        context,
-                        icon: Icons.wifi,
-                        title: 'Servers Hub',
-                        subtitle: 'FTP, LAN, SFTP & WebDAV',
-                      ),
-                      _buildFeatureTile(
-                        context,
-                        icon: Icons.auto_fix_high,
-                        title: 'Rich UI',
-                        subtitle: 'AMOLED Black & beautiful seeds',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 32),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  const SizedBox(height: 18),
 
                   // ── Socials / Actions Section ──
                   Align(
@@ -264,26 +247,12 @@ class AboutNFileScreen extends StatelessWidget {
 
                   _buildSocialAction(
                     context,
-                    icon: Icons.auto_awesome,
-                    label: 'Star on Repository',
-                    onTap: () => _launchUrl(context, 'https://github.com/Senzme/NFile'),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildSocialAction(
-                    context,
-                    icon: Icons.send_rounded,
-                    label: 'Join Telegram Channel',
-                    onTap: () => _launchUrl(context, 'https://t.me/NFiley'),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildSocialAction(
-                    context,
                     icon: Icons.send,
                     label: 'Share App with Friends',
                     onTap: () {
                       Share.share(
-                        'Check out NFile, a beautiful offline file manager and media hub: https://github.com/Senzme/NFile/releases',
-                        subject: 'NFile - Beautiful File Manager',
+                        'Check out File Manager, a beautiful offline file manager and media hub: https://github.com/aesophor/FileManager',
+                        subject: 'File Manager',
                       );
                     },
                   ),
@@ -292,7 +261,7 @@ class AboutNFileScreen extends StatelessWidget {
                     context,
                     icon: Icons.code_rounded,
                     label: 'Explore GitHub Source Code',
-                    onTap: () => _launchUrl(context, 'https://github.com/Senzme/NFile'),
+                    onTap: () => _launchUrl(context, 'https://github.com/aesophor/FileManager'),
                   ),
 
                   const SizedBox(height: 48),
@@ -308,7 +277,7 @@ class AboutNFileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Copyright © 2026 NFile. All rights reserved.',
+                    'Based on NFile. Copyright © 2026 NFile.\nLicensed under GPL-3.0.',
                     style: TextStyle(
                       fontSize: 11,
                       color: theme.colorScheme.onSurface.withOpacity(0.35),
@@ -348,7 +317,7 @@ class AboutNFileScreen extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, color: theme.colorScheme.primary, size: 24),
           const SizedBox(height: 10),

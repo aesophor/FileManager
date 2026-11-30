@@ -362,7 +362,13 @@ class MainActivity : AudioServiceFragmentActivity() {
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     if (kind == "edit") addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                                 }
-                                startActivity(Intent.createChooser(intent, title))
+                                if (kind == "view") {
+                                    // Plain intent: Android's resolver offers "Just once / Always",
+                                    // so a default app can be set per file type
+                                    startActivity(intent)
+                                } else {
+                                    startActivity(Intent.createChooser(intent, title))
+                                }
                                 result.success(true)
                             } catch (e: Exception) {
                                 result.error("INTENT_ERROR", e.message, null)

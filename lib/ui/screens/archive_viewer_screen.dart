@@ -474,7 +474,12 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                           final iconColor = item.isDirectory ? theme.colorScheme.primary : FileUtils.getColorForFile(item.name, context);
 
                           return Card(
-                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                            // Same sizing as the directory list (FileItem): follows the
+                            // item padding and icon size settings
+                            margin: EdgeInsets.symmetric(
+                              horizontal: (16 * provider.itemPaddingMultiplier).clamp(4.0, 32.0),
+                              vertical: (4 * provider.itemPaddingMultiplier).clamp(1.0, 16.0),
+                            ),
                             color: isSelected ? theme.colorScheme.primaryContainer.withOpacity(0.4) : theme.colorScheme.surface,
                             elevation: 0,
                             shape: RoundedRectangleBorder(
@@ -497,12 +502,12 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                               onLongPress: () => _toggleSelect(item),
                               borderRadius: BorderRadius.circular(12),
                               child: Padding(
-                                padding: const EdgeInsets.all(12.0),
+                                padding: EdgeInsets.all((12.0 * provider.itemPaddingMultiplier).clamp(4.0, 24.0)),
                                 child: Row(
                                   children: [
                                     Container(
-                                      width: 48,
-                                      height: 48,
+                                      width: 48 * provider.iconScale,
+                                      height: 48 * provider.iconScale,
                                       decoration: BoxDecoration(
                                         color: isSelected ? theme.colorScheme.primary : (item.isDirectory ? theme.colorScheme.primary.withOpacity(0.1) : iconColor.withOpacity(0.1)),
                                         borderRadius: BorderRadius.circular(12),
@@ -510,7 +515,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                       child: Icon(
                                         isSelected ? Icons.check_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.watch<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
                                         color: isSelected ? theme.colorScheme.onPrimary : iconColor,
-                                        size: 28,
+                                        size: 28 * provider.iconScale,
                                       ),
                                     ),
                                     const SizedBox(width: 16),
@@ -522,15 +527,16 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                             item.name,
                                             style: theme.textTheme.titleMedium?.copyWith(
                                               fontWeight: FontWeight.w600,
-                                              fontSize: 15,
+                                              fontSize: 15 * (1 + (provider.iconScale - 1) * 0.3),
                                             ),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                           ),
-                                          if (!item.isDirectory) ...[
+                                          // Second line for every row (folders too) so heights match
+                                          ...[
                                             const SizedBox(height: 4),
                                             Text(
-                                              FileUtils.formatBytes(item.size, 2),
+                                              item.isDirectory ? 'Folder' : FileUtils.formatBytes(item.size, 2),
                                               style: theme.textTheme.bodySmall?.copyWith(
                                                 color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
                                               ),

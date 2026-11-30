@@ -611,6 +611,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final accent = theme.colorScheme.primary;
+    // Short / square screens (e.g. 720x720): tighter spacing, smaller controls
+    final compact = MediaQuery.of(context).size.height < 700;
 
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -651,7 +653,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               children: [
                 // Premium Top Bar
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 0 : 8),
                   child: Row(
                     children: [
                       IconButton(
@@ -708,14 +710,24 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        // Large Premium Rounded Rectangular Artwork matching Screenshot 2
-                        AudioArtworkWidget(
-                          audioId: _currentId,
-                          audioPath: _currentPath,
-                          accentColor: accent,
-                          isPlaying: isPlaying,
-                          onDoubleTap: _showLyricsDialog,
-                          onLongPress: _showEqualizerDialog,
+                        // Artwork takes whatever height is left and scales down to fit,
+                        // so the controls always stay on screen (e.g. square displays)
+                        Expanded(
+                          child: Padding(
+                            // Bottom gap keeps the art from touching the title
+                            padding: EdgeInsets.fromLTRB(0, compact ? 4 : 12, 0, compact ? 20 : 16),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: AudioArtworkWidget(
+                                audioId: _currentId,
+                                audioPath: _currentPath,
+                                accentColor: accent,
+                                isPlaying: isPlaying,
+                                onDoubleTap: _showLyricsDialog,
+                                onLongPress: _showEqualizerDialog,
+                              ),
+                            ),
+                          ),
                         ),
                         // Title row with Favorite Heart icon on right matching Screenshot 2
                         Padding(
@@ -730,13 +742,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                                       _currentTitle,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.w800,
-                                        fontSize: 24,
+                                        fontSize: compact ? 20 : 24,
                                         letterSpacing: 0.2,
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
+                                    SizedBox(height: compact ? 2 : 6),
                                     Text(
                                       _currentArtist,
                                       maxLines: 1,
@@ -791,12 +803,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                           repeatMode: _repeatMode,
                           onToggleRepeat: () => setState(() => _repeatMode = (_repeatMode + 1) % 3),
                           accentColor: accent,
+                          compact: compact,
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: compact ? 4 : 12),
               ],
             ),
           ),

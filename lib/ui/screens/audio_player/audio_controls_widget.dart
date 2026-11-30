@@ -14,6 +14,8 @@ class AudioControlsWidget extends StatelessWidget {
   final int repeatMode; // 0=none, 1=one, 2=all
   final VoidCallback onToggleRepeat;
   final Color accentColor;
+  /// Smaller play button and spacing for short / square screens.
+  final bool compact;
 
   const AudioControlsWidget({
     super.key,
@@ -30,6 +32,7 @@ class AudioControlsWidget extends StatelessWidget {
     required this.repeatMode,
     required this.onToggleRepeat,
     required this.accentColor,
+    this.compact = false,
   });
 
   String _formatDuration(Duration d) {
@@ -79,8 +82,8 @@ class AudioControlsWidget extends StatelessWidget {
                     onTap: onPlayPause,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 250),
-                      width: 76,
-                      height: 76,
+                      width: compact ? 64 : 76,
+                      height: compact ? 64 : 76,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: Color.alphaBlend(accentColor.withOpacity(0.75), theme.colorScheme.surface),
@@ -104,7 +107,7 @@ class AudioControlsWidget extends StatelessWidget {
                             isPlaying ? Icons.pause : Icons.play_arrow,
                             key: ValueKey(isPlaying),
                             color: Colors.white,
-                            size: 38,
+                            size: compact ? 32 : 38,
                           ),
                         ),
                       ),
@@ -134,7 +137,7 @@ class AudioControlsWidget extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 32),
+        SizedBox(height: compact ? 8 : 32),
         // Bottom Utility Row (Quality badge on Left, Action Utilities on Right)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

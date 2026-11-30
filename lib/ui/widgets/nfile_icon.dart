@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 
 class NfileIcon extends StatelessWidget {

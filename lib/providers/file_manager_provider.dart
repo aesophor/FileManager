@@ -100,8 +100,6 @@ class FileManagerProvider extends ChangeNotifier {
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
     _showFolderFileCount = PreferencesService.getShowFolderFileCount();
     _showBottomActionBar = PreferencesService.getShowBottomActionBar();
-    _showHomeBrowseNav = PreferencesService.getShowHomeBrowseNav();
-    _hideNavLabels = PreferencesService.getHideNavLabels();
     _showMediaPreviews = PreferencesService.getShowMediaPreviews();
     _enableMultipleTabs = PreferencesService.getEnableMultipleTabs();
     _enableSplitScreen = PreferencesService.getEnableSplitScreen();
@@ -181,8 +179,6 @@ class FileManagerProvider extends ChangeNotifier {
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
     _showFolderFileCount = PreferencesService.getShowFolderFileCount();
     _showBottomActionBar = PreferencesService.getShowBottomActionBar();
-    _showHomeBrowseNav = PreferencesService.getShowHomeBrowseNav();
-    _hideNavLabels = PreferencesService.getHideNavLabels();
     _showMediaPreviews = PreferencesService.getShowMediaPreviews();
     _enableMultipleTabs = PreferencesService.getEnableMultipleTabs();
     _enableSplitScreen = PreferencesService.getEnableSplitScreen();
@@ -714,24 +710,6 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleBottomActionBar() {
     _showBottomActionBar = !_showBottomActionBar;
     PreferencesService.saveShowBottomActionBar(_showBottomActionBar);
-    notifyListeners();
-  }
-
-  bool _showHomeBrowseNav = true;
-  bool get showHomeBrowseNav => _showHomeBrowseNav;
-
-  void toggleShowHomeBrowseNav() {
-    _showHomeBrowseNav = !_showHomeBrowseNav;
-    PreferencesService.saveShowHomeBrowseNav(_showHomeBrowseNav);
-    notifyListeners();
-  }
-
-  bool _hideNavLabels = false;
-  bool get hideNavLabels => _hideNavLabels;
-
-  void toggleHideNavLabels() {
-    _hideNavLabels = !_hideNavLabels;
-    PreferencesService.saveHideNavLabels(_hideNavLabels);
     notifyListeners();
   }
 

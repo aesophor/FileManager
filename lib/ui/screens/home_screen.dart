@@ -21,7 +21,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _currentIndex = 0;
-  DateTime? _lastBrowseTapTime;
   DateTime? _lastPressedAt;
   late AnimationController _refreshIconController;
   bool _isRefreshing = false;
@@ -167,6 +166,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
     );
   }
 
+  void _switchTab(int index) {
+    if (index == 0) context.read<MediaProvider>().refreshMediaBackground();
+    setState(() => _currentIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
@@ -212,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
       child: Scaffold(
         drawer: NFileDrawer(
           toggleTheme: widget.toggleTheme,
-          onNavigateTab: (index) => setState(() => _currentIndex = index),
+          onNavigateTab: _switchTab,
         ),
         body: IndexedStack(
           index: _currentIndex,
@@ -220,43 +224,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
             _buildHomeTab(),
             DirectoryScreen(
               toggleTheme: widget.toggleTheme,
-              onNavigateTab: (index) => setState(() => _currentIndex = index),
+              onNavigateTab: _switchTab,
             ),
           ],
         ),
-        bottomNavigationBar: provider.showHomeBrowseNav
-            ? NavigationBar(
-                height: provider.hideNavLabels ? 58.0 : null,
-                labelBehavior: provider.hideNavLabels
-                    ? NavigationDestinationLabelBehavior.alwaysHide
-                    : null,
-                selectedIndex: _currentIndex,
-                onDestinationSelected: (index) {
-                  if (index == 1) {
-                    final now = DateTime.now();
-                    if (_currentIndex == 1 && _lastBrowseTapTime != null && now.difference(_lastBrowseTapTime!) < const Duration(milliseconds: 800)) {
-                      provider.loadDirectory(provider.rootPath);
-                    }
-                    _lastBrowseTapTime = now;
-                  } else if (index == 0) {
-                    context.read<MediaProvider>().refreshMediaBackground();
-                  }
-                  setState(() => _currentIndex = index);
-                },
-                destinations: const [
-                  NavigationDestination(
-                    icon: NfileIcon(Broken.home),
-                    selectedIcon: NfileIcon(Broken.home_1),
-                    label: 'Home',
-                  ),
-                  NavigationDestination(
-                    icon: NfileIcon(Broken.folder),
-                    selectedIcon: NfileIcon(Broken.folder_open),
-                    label: 'Browse',
-                  ),
-                ],
-              )
-            : null,
       ),
     );
   }
@@ -270,14 +241,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              padding: const EdgeInsets.fromLTRB(4.0, 8.0, 16.0, 8.0),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'My Files',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Builder(
+                    builder: (context) => IconButton(
+                      icon: Icon(
+                        context.select<FileManagerProvider, String>((p) => p.menuIconStyle) == 'category'
+                            ? Icons.category
+                            : Icons.menu,
+                      ),
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'File Manager',
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontSize: 22, // same size as the drawer title
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   Row(
@@ -289,13 +274,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                         icon: RotationTransition(
                           turns: _refreshIconController,
                           child: const NfileIcon(Broken.refresh),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: widget.toggleTheme,
-                        icon: NfileIcon(
-                          theme.brightness == Brightness.dark ? Broken.sun_1 : Broken.moon,
-                          color: theme.colorScheme.onSurface,
                         ),
                       ),
                     ],
@@ -312,11 +290,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
             ),
             const SizedBox(height: 8),
             QuickCategoriesGrid(
-              onNavigateTab: (index) => setState(() => _currentIndex = index),
+              onNavigateTab: _switchTab,
             ),
             const SizedBox(height: 8),
             RecentFilesSection(
-              onNavigateTab: (index) => setState(() => _currentIndex = index),
+              onNavigateTab: _switchTab,
             ),
             const SizedBox(height: 24),
           ],

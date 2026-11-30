@@ -272,23 +272,8 @@ class NFileDrawer extends StatelessWidget {
                     _buildSectionTitle(context, 'Customization & Settings'),
                     _buildDrawerTile(
                       context,
-                      icon: isDark ? Broken.sun_1 : Broken.moon,
-                      title: isDark ? 'Light Mode' : 'Dark Mode',
-                      trailing: Transform.scale(
-                        scale: 0.85,
-                        child: Switch(
-                          value: isDark,
-                          activeColor: theme.colorScheme.primary,
-                          onChanged: (_) => toggleTheme(),
-                        ),
-                      ),
-                      onTap: toggleTheme,
-                    ),
-
-                    _buildDrawerTile(
-                      context,
                       icon: Broken.setting_2,
-                      title: 'More Settings',
+                      title: 'Settings',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const MoreSettingsScreen()));
@@ -336,7 +321,7 @@ class NFileDrawer extends StatelessWidget {
         style: TextStyle(
           color: theme.colorScheme.onSurface,
           fontSize: 22,
-          fontWeight: FontWeight.w400,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );

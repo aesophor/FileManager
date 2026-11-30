@@ -118,7 +118,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final folderSizesVis = _shouldShow('Show Folder Size', 'Calculate and display total size of all files inside directories (can affect listing performance)');
     final bottomActionBarVis = _shouldShow('Show Bottom Navigation Bar', 'Enable bottom action bar on Browse screen');
     final hideActionTextVis = _shouldShow('Hide Action Bar Text Labels', 'Show only icons in selection action bar at bottom of Browse & Media screens');
-    final showHomeBrowseNavVis = _shouldShow('Show Home & Browse Bottom Bar', 'Toggle bottom navigation bar visibility on the Home screen');
     final highlightFolderVis = _shouldShow('Highlight Exited Folder', 'Briefly flash and scroll to the folder you just exited when going back');
     final mediaPreviewsVis = _shouldShow('Show Media Previews', 'Display actual image and video thumbnails instead of generic file icons');
     final adaptiveNamesVis = _shouldShow('Adaptive Multi-line Filenames', 'Allow filenames to wrap 3 lines instead of truncating');
@@ -130,14 +129,11 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final splitScreenVis = _shouldShow('Enable Split Screen', 'Browse two directories side by side and transfer files easily');
     final disableLeftBackVis = _shouldShow('Prevent Left Back Gesture for Drawer', 'Excludes the left edge of the screen from Android system back gestures, making it easier to swipe open the drawer. You can still swipe from the right edge to go back.');
     final rememberLastFolderVis = _shouldShow('Remember Last Opened Folder', 'Open the last folder you browsed when launching the app');
-    final hideNavLabelsVis = _shouldShow('Hide Bottom Navigation Labels', 'Hide text labels of the bottom bar (Home/Browse) for a cleaner and compact look');
     final exitOptionVis = _shouldShow('App Exit Behavior', 'Choose between exit confirmation dialog or double-pressing back button to exit');
 
     final generalStartupList = [
       defaultBrowseVis,
       rememberLastFolderVis,
-      showHomeBrowseNavVis,
-      hideNavLabelsVis,
       hideNavBarVis,
       disableLeftBackVis,
       exitOptionVis,
@@ -241,7 +237,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     });
                   },
                 )
-              : const Text('More Settings'),
+              : const Text('Settings'),
           leading: IconButton(
             icon: const NfileIcon(Broken.arrow_left),
             onPressed: () {
@@ -431,36 +427,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           ),
                         ),
                         onTap: () => fileManager.toggleRememberLastFolder(),
-                      ),
-                    if (showHomeBrowseNavVis)
-                      SettingsTile(
-                        icon: Broken.menu,
-                        title: 'Show Home & Browse Bottom Bar',
-                        subtitle: 'Toggle bottom navigation bar visibility on the Home screen',
-                        trailing: Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: fileManager.showHomeBrowseNav,
-                            activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleShowHomeBrowseNav(),
-                          ),
-                        ),
-                        onTap: () => fileManager.toggleShowHomeBrowseNav(),
-                      ),
-                    if (hideNavLabelsVis)
-                      SettingsTile(
-                        icon: Broken.menu_1,
-                        title: 'Hide Bottom Navigation Labels',
-                        subtitle: 'Hide text labels of the bottom bar (Home/Browse) for a cleaner and compact look',
-                        trailing: Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: fileManager.hideNavLabels,
-                            activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleHideNavLabels(),
-                          ),
-                        ),
-                        onTap: () => fileManager.toggleHideNavLabels(),
                       ),
                     if (hideNavBarVis)
                       SettingsTile(
@@ -1135,34 +1101,6 @@ class GeneralSettingsScreen extends StatelessWidget {
                 ),
               ),
               onTap: () => fileManager.toggleRememberLastFolder(),
-            ),
-            SettingsTile(
-              icon: Broken.menu,
-              title: 'Show Home & Browse Bottom Bar',
-              subtitle: 'Toggle bottom navigation bar visibility on the Home screen',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showHomeBrowseNav,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleShowHomeBrowseNav(),
-                ),
-              ),
-              onTap: () => fileManager.toggleShowHomeBrowseNav(),
-            ),
-            SettingsTile(
-              icon: Broken.menu_1,
-              title: 'Hide Bottom Navigation Labels',
-              subtitle: 'Hide text labels of the bottom bar (Home/Browse) for a cleaner and compact look',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.hideNavLabels,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleHideNavLabels(),
-                ),
-              ),
-              onTap: () => fileManager.toggleHideNavLabels(),
             ),
             SettingsTile(
               icon: Icons.android,

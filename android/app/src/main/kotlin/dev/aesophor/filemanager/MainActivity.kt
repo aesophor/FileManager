@@ -337,13 +337,13 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
                 }
                 "imageIntent" -> {
-                    // Image viewer actions: "attach" (Use as), "edit", "view" (Open with).
+                    // File actions: "attach" (Use as), "edit", "view" (Open with). Used by the viewers and file menus.
                     // Resolve a MediaStore content:// URI so other apps can read the file.
                     val path = call.argument<String>("path") ?: ""
                     val kind = call.argument<String>("action") ?: "view"
                     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                         File(path).extension.lowercase()
-                    ) ?: "image/*"
+                    ) ?: "*/*"
                     android.media.MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
                         runOnUiThread {
                             if (uri == null) {

@@ -153,6 +153,7 @@ class FileItem extends StatelessWidget {
                   onSelected: onAction,
                   itemBuilder: (context) {
                     return [
+                      const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
                       if (showShowInLocationOption)
                         const PopupMenuItem(
                           value: 'show_in_location',

@@ -172,6 +172,7 @@ class FileGridItem extends StatelessWidget {
                   onSelected: onAction,
                   itemBuilder: (context) {
                     return [
+                      const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
                       if (isArchive)
                         const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
@@ -185,8 +186,8 @@ class FileGridItem extends StatelessWidget {
                     ];
                   },
                 ),
-              ),
                 ),
+              ),
           ],
         ),
       ),

@@ -31,6 +31,7 @@ import '../widgets/nfile_address_bar.dart';
 import '../../services/network_connections_service.dart';
 import 'network_connection_wizard_screen.dart';
 import 'remote_explorer_screen.dart';
+import '../../services/open_with_service.dart';
 
 class DirectoryScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -152,6 +153,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case 'extract':
         await provider.extractArchiveDirectly(context, path);
+        break;
+      case 'open_with':
+        OpenWithService.open(context, path);
         break;
       case 'copy':
         provider.copyFile(path);

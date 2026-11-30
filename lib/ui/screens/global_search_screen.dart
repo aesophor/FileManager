@@ -15,6 +15,7 @@ import '../../services/folder_share_service.dart';
 import '../widgets/directory_tab_bar.dart';
 import '../../core/utils.dart';
 import '../widgets/selection_action_bar.dart';
+import '../../services/open_with_service.dart';
 
 class GlobalSearchScreen extends StatefulWidget {
   final String? searchFolderPath;
@@ -366,6 +367,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         if (isMulti) {
           _clearSelection();
         }
+        break;
+      case 'open_with':
+        OpenWithService.open(context, path);
         break;
       case 'copy':
         provider.copyFile(path);

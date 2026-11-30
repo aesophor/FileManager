@@ -9,6 +9,7 @@ import '../../models/file_item_model.dart';
 import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../../services/open_with_service.dart';
 
 class AllRecentFilesScreen extends StatefulWidget {
   final Function(int)? onNavigateTab;
@@ -273,6 +274,9 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
             }
           }
         }
+        break;
+      case 'open_with':
+        OpenWithService.open(context, path);
         break;
       case 'copy':
         provider.copyFile(path);

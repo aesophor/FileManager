@@ -25,6 +25,7 @@ import 'selection_context_bottom_sheet.dart';
 import 'file_action_dialogs.dart';
 import 'create_archive_dialog.dart';
 import 'batch_rename_dialog.dart';
+import '../../services/open_with_service.dart';
 
 class PaneBrowser extends StatefulWidget {
   final int tabIndex;
@@ -122,6 +123,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
         break;
       case 'extract':
         await provider.extractArchiveDirectly(context, path);
+        break;
+      case 'open_with':
+        OpenWithService.open(context, path);
         break;
       case 'copy':
         provider.copyFile(path);

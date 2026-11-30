@@ -94,7 +94,7 @@ class FileManagerProvider extends ChangeNotifier {
     _sortType = PreferencesService.getSortType();
     _isGridView = PreferencesService.getIsGridView();
     _iconScale = PreferencesService.getIconScale();
-    _itemPaddingMultiplier = PreferencesService.getItemPaddingMultiplier();
+    _itemPaddingSetting = PreferencesService.getItemPaddingSetting();
     _showHiddenFiles = PreferencesService.getShowHiddenFiles();
     _showFloatingAddButton = PreferencesService.getShowFloatingAddButton();
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
@@ -173,7 +173,7 @@ class FileManagerProvider extends ChangeNotifier {
     _sortType = PreferencesService.getSortType();
     _isGridView = PreferencesService.getIsGridView();
     _iconScale = PreferencesService.getIconScale();
-    _itemPaddingMultiplier = PreferencesService.getItemPaddingMultiplier();
+    _itemPaddingSetting = PreferencesService.getItemPaddingSetting();
     _showHiddenFiles = PreferencesService.getShowHiddenFiles();
     _showFloatingAddButton = PreferencesService.getShowFloatingAddButton();
     _defaultToBrowseScreen = PreferencesService.getDefaultToBrowseScreen();
@@ -506,14 +506,19 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  double _itemPaddingMultiplier = 1.0;
-  double get itemPaddingMultiplier => _itemPaddingMultiplier;
+  /// Slider value shown to the user (1.0 = 100% = default).
+  double _itemPaddingSetting = 1.0;
+  double get itemPaddingSetting => _itemPaddingSetting;
 
-  void setItemPaddingMultiplier(double mult) {
-    final clamped = mult.clamp(0.4, 2.0);
-    if (_itemPaddingMultiplier == clamped) return;
-    _itemPaddingMultiplier = clamped;
-    PreferencesService.saveItemPaddingMultiplier(_itemPaddingMultiplier);
+  /// Multiplier applied to item padding/spacing. 100% on the slider equals the
+  /// old 50% (more compact default).
+  double get itemPaddingMultiplier => _itemPaddingSetting * 0.5;
+
+  void setItemPaddingSetting(double value) {
+    final clamped = value.clamp(0.4, 2.0).toDouble();
+    if (_itemPaddingSetting == clamped) return;
+    _itemPaddingSetting = clamped;
+    PreferencesService.saveItemPaddingSetting(_itemPaddingSetting);
     notifyListeners();
   }
 

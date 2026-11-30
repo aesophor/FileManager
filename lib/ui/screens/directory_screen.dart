@@ -636,7 +636,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${(provider.itemPaddingMultiplier * 100).round()}%',
+                                    '${(provider.itemPaddingSetting * 100).round()}%',
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: theme.colorScheme.primary,
@@ -645,13 +645,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 ],
                               ),
                               Slider(
-                                value: provider.itemPaddingMultiplier,
+                                value: provider.itemPaddingSetting,
                                 min: 0.4,
                                 max: 2.0,
                                 divisions: 16,
                                 activeColor: theme.colorScheme.primary,
                                 onChanged: (val) {
-                                  provider.setItemPaddingMultiplier(val);
+                                  provider.setItemPaddingSetting(val);
                                   setStateModal(() {});
                                 },
                               ),

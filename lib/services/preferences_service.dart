@@ -11,7 +11,8 @@ class PreferencesService {
   static const String _keyDefaultToBrowseScreen = 'default_to_browse_screen';
   static const String _keyIsGridView = 'is_grid_view';
   static const String _keyIconScale = 'icon_scale';
-  static const String _keyItemPaddingMultiplier = 'item_padding_multiplier';
+  static const String _keyItemPaddingMultiplier = 'item_padding_multiplier'; // legacy, pre-rescale
+  static const String _keyItemPaddingSetting = 'item_padding_setting';
   static const String _keySortType = 'sort_type';
   static const String _keyCategoryOrder = 'category_order';
   static const String _keyActiveCategories = 'active_categories';
@@ -150,12 +151,18 @@ class PreferencesService {
     await _prefs?.setDouble(_keyIconScale, val);
   }
 
-  static double getItemPaddingMultiplier() {
-    return _prefs?.getDouble(_keyItemPaddingMultiplier) ?? 1.0;
+  /// Item padding slider value (100% = default). The scale was halved, so the
+  /// old setting is migrated: old 50% -> new 100%.
+  static double getItemPaddingSetting() {
+    final current = _prefs?.getDouble(_keyItemPaddingSetting);
+    if (current != null) return current;
+    final legacy = _prefs?.getDouble(_keyItemPaddingMultiplier);
+    if (legacy != null) return (legacy * 2).clamp(0.4, 2.0).toDouble();
+    return 1.0;
   }
 
-  static Future<void> saveItemPaddingMultiplier(double val) async {
-    await _prefs?.setDouble(_keyItemPaddingMultiplier, val);
+  static Future<void> saveItemPaddingSetting(double val) async {
+    await _prefs?.setDouble(_keyItemPaddingSetting, val);
   }
 
   static FileSortType getSortType() {

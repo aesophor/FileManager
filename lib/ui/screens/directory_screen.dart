@@ -1616,6 +1616,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           ]
                   : provider.showBottomActionBar
                   ? [
+                      // Hidden when the floating '+' button is enabled (avoid two add buttons)
+                      if (!provider.showFloatingAddButton)
                       PopupMenuButton<String>(
                         icon: const Icon(Icons.add),
                         tooltip: 'Create New',
@@ -1684,6 +1686,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         tooltip: 'View & Sort Options',
                         onPressed: () => _showSortModal(context, provider),
                       ),
+                      // Hidden when the floating '+' button is enabled (avoid two add buttons)
+                      if (!provider.showFloatingAddButton)
                       PopupMenuButton<String>(
                         icon: const Icon(Icons.add),
                         tooltip: 'Create New',

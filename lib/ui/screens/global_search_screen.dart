@@ -689,6 +689,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
                           if (item.isDirectory) {
                             return FolderItem(
+                              // Same row size as the directory view
+                              iconScale: context.watch<FileManagerProvider>().iconScale,
+                              itemPaddingMultiplier: context.watch<FileManagerProvider>().itemPaddingMultiplier,
                               folder: item,
                               isSelected: isItemSelected,
                               showShowInLocationOption: true,
@@ -705,6 +708,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                             );
                           } else {
                             return FileItem(
+                              // Same row size as the directory view
+                              iconScale: context.watch<FileManagerProvider>().iconScale,
+                              itemPaddingMultiplier: context.watch<FileManagerProvider>().itemPaddingMultiplier,
                               file: item,
                               isSelected: isItemSelected,
                               showShowInLocationOption: true,

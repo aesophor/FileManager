@@ -412,6 +412,9 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
 
                     if (item.isDirectory) {
                       return FolderItem(
+                        // Same row size as the directory view
+                        iconScale: context.watch<FileManagerProvider>().iconScale,
+                        itemPaddingMultiplier: context.watch<FileManagerProvider>().itemPaddingMultiplier,
                         folder: item,
                         isSelected: isItemSelected,
                         onTap: () {
@@ -426,6 +429,9 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                       );
                     } else {
                       return FileItem(
+                        // Same row size as the directory view
+                        iconScale: context.watch<FileManagerProvider>().iconScale,
+                        itemPaddingMultiplier: context.watch<FileManagerProvider>().itemPaddingMultiplier,
                         file: item,
                         isSelected: isItemSelected,
                         showShowInLocationOption: true,

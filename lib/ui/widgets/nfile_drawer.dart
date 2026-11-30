@@ -71,7 +71,7 @@ class NFileDrawer extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildSectionTitle(context, 'Navigation'),
+                    _buildSectionTitle(context, 'Location'),
                     _buildDrawerTile(
                       context,
                       icon: Icons.home_outlined,
@@ -114,6 +114,7 @@ class NFileDrawer extends StatelessWidget {
                     ),
 
                     _buildDivider(context),
+                    _buildSectionTitle(context, 'Navigation'),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                       child: Theme(
@@ -262,7 +263,7 @@ class NFileDrawer extends StatelessWidget {
                     ),
 
                     _buildDivider(context),
-                    _buildSectionTitle(context, 'Customization & Settings'),
+                    _buildSectionTitle(context, 'Settings'),
                     _buildDrawerTile(
                       context,
                       icon: Icons.settings_outlined,
@@ -275,7 +276,7 @@ class NFileDrawer extends StatelessWidget {
                     _buildDrawerTile(
                       context,
                       icon: Icons.info_outline,
-                      title: 'About File Manager',
+                      title: 'About',
                       onTap: () {
                         Navigator.pop(context);
                         Navigator.push(

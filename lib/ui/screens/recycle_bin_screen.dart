@@ -279,7 +279,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                 },
               ),
             IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+              icon: const Icon(Icons.delete_outline),
               onPressed: _allItems.isEmpty ? null : _emptyRecycleBin,
               tooltip: 'Empty Recycle Bin',
             ),

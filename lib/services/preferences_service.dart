@@ -609,7 +609,8 @@ class PreferencesService {
   }
 
   static String getExitOption() {
-    return _prefs?.getString(_keyExitOption) ?? 'confirm';
+    // 'confirm' (exit popup) was removed; anything other than double-press now exits directly
+    return _prefs?.getString(_keyExitOption) == 'double_press' ? 'double_press' : 'exit';
   }
 
   static Future<void> saveExitOption(String val) async {

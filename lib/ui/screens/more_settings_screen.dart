@@ -128,7 +128,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final splitScreenVis = _shouldShow('Enable Split Screen', 'Browse two directories side by side and transfer files easily');
     final disableLeftBackVis = _shouldShow('Prevent Left Back Gesture for Drawer', 'Excludes the left edge of the screen from Android system back gestures, making it easier to swipe open the drawer. You can still swipe from the right edge to go back.');
     final rememberLastFolderVis = _shouldShow('Remember Last Opened Folder', 'Open the last folder you browsed when launching the app');
-    final exitOptionVis = _shouldShow('App Exit Behavior', 'Choose between exit confirmation dialog or double-pressing back button to exit');
+    final exitOptionVis = _shouldShow('App Exit Behavior', 'Exit immediately or double-press the back button to exit');
 
     final generalStartupList = [
       defaultBrowseVis,
@@ -461,8 +461,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.logout_rounded,
                         title: 'App Exit Behavior',
-                        subtitle: fileManager.exitOption == 'confirm'
-                            ? 'Show confirmation dialog'
+                        subtitle: fileManager.exitOption != 'double_press'
+                            ? 'Exit immediately'
                             : 'Double-press back button to exit',
                         onTap: () => _showExitOptionPickerDialog(context, fileManager, theme),
                       ),
@@ -1180,8 +1180,8 @@ class GeneralSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.logout_rounded,
               title: 'App Exit Behavior',
-              subtitle: fileManager.exitOption == 'confirm'
-                  ? 'Show confirmation dialog'
+              subtitle: fileManager.exitOption != 'double_press'
+                  ? 'Exit immediately'
                   : 'Double-press back button to exit',
               onTap: () => _showExitOptionPickerDialog(context, fileManager, theme),
             ),
@@ -1929,7 +1929,7 @@ void _showExitOptionPickerDialog(BuildContext context, FileManagerProvider fileM
     builder: (ctx) {
       final current = fileManager.exitOption;
       final options = [
-        {'key': 'confirm', 'name': 'Confirmation Dialog', 'desc': 'Prompt for exit verification before closing'},
+        {'key': 'exit', 'name': 'Exit Immediately', 'desc': 'Pressing back on the Home screen closes the app'},
         {'key': 'double_press', 'name': 'Double-Press to Exit', 'desc': 'Tap the back button twice within a short window to exit'},
       ];
 

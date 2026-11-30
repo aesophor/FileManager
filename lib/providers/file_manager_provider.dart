@@ -608,7 +608,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _exitOption = 'confirm';
+  String _exitOption = 'exit';
   String get exitOption => _exitOption;
 
   void setExitOption(String val) {

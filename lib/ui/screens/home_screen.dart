@@ -81,90 +81,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
     }
   }
 
-  void _showExitConfirmationDialog(BuildContext context) {
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Exit Confirmation',
-      barrierColor: Colors.black.withOpacity(0.5),
-      transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (context, anim1, anim2) {
-        return const SizedBox.shrink();
-      },
-      transitionBuilder: (context, anim1, anim2, child) {
-        final theme = Theme.of(context);
-        return ScaleTransition(
-          scale: CurvedAnimation(parent: anim1, curve: Curves.easeOutBack),
-          child: FadeTransition(
-            opacity: anim1,
-            child: PopScope(
-              canPop: false,
-              onPopInvoked: (didPop) {
-                if (didPop) return;
-                SystemNavigator.pop();
-              },
-              child: AlertDialog(
-                backgroundColor: theme.colorScheme.surface,
-                elevation: 10,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.errorContainer.withOpacity(0.2),
-                        shape: BoxShape.circle,
-                      ),
-                      child: NfileIcon(
-                        Icons.logout,
-                        color: theme.colorScheme.error,
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Exit Application',
-                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                content: const Text(
-                  'Are you sure you want to exit? Press back again or tap Exit to close the app.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, height: 1.4),
-                ),
-                actionsAlignment: MainAxisAlignment.spaceEvenly,
-                actionsPadding: const EdgeInsets.only(bottom: 20, left: 16, right: 16),
-                actions: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.colorScheme.error,
-                      foregroundColor: theme.colorScheme.onError,
-                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      elevation: 0,
-                    ),
-                    onPressed: () => SystemNavigator.pop(),
-                    child: const Text('Exit', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _switchTab(int index) {
     if (index == 0) context.read<MediaProvider>().refreshMediaBackground();
     setState(() => _currentIndex = index);
@@ -174,7 +90,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
   Widget build(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
     final theme = Theme.of(context);
-    final canPopHomeScreen = _currentIndex == 1 && !provider.isSelectionMode && provider.canGoBack;
+    // Back on Home exits right away (no confirmation popup) unless double-press-to-exit is on
+    final canPopHomeScreen = (_currentIndex == 1 && !provider.isSelectionMode && provider.canGoBack) ||
+        (_currentIndex == 0 && provider.exitOption != 'double_press');
 
     return PopScope(
       canPop: canPopHomeScreen,
@@ -207,8 +125,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
             } else {
               SystemNavigator.pop();
             }
-          } else {
-            _showExitConfirmationDialog(context);
           }
         }
       },

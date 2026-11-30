@@ -279,7 +279,8 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                 },
               ),
             IconButton(
-              icon: const Icon(Icons.delete_outline),
+              // Red when active; the disabled (empty bin) state stays grey
+              icon: Icon(Icons.delete_outline, color: _allItems.isEmpty ? null : Colors.redAccent),
               onPressed: _allItems.isEmpty ? null : _emptyRecycleBin,
               tooltip: 'Empty Recycle Bin',
             ),

@@ -778,7 +778,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               tooltip: 'Share',
             ),
             IconButton(
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
               onPressed: _deletePdf,
               tooltip: 'Delete',
             ),

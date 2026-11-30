@@ -365,7 +365,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   ),
                   IconButton(
                     tooltip: 'Delete',
-                    icon: const Icon(Icons.delete_outline, color: Colors.white),
+                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                     onPressed: _delete,
                   ),
                   PopupMenuButton<String>(

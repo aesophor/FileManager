@@ -212,6 +212,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
             SwipableStorageOverview(
               onBrowseVolume: (path) {
                 final provider = context.read<FileManagerProvider>();
+                // Make the volume the browsing root (like the drawer does), so Back at
+                // its top returns Home instead of going up into restricted /storage
+                provider.setRootPath(path);
                 provider.loadDirectory(path);
                 setState(() => _currentIndex = 1);
               },

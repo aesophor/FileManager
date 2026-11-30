@@ -51,7 +51,7 @@ class AboutNFileScreen extends StatelessWidget {
             flexibleSpace: FlexibleSpaceBar(
               centerTitle: true,
               title: Text(
-                'About NFile',
+                'About File Manager',
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
@@ -146,7 +146,7 @@ class AboutNFileScreen extends StatelessWidget {
 
                   // ── App Title & Dynamic Badges ──
                   Text(
-                    'NFile',
+                    'File Manager',
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.8,

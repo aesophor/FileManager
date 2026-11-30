@@ -108,7 +108,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   Future<void> _requestSafAndSave() async {
     try {
-      const safChannel = MethodChannel('com.rubex.nfile/saf');
+      const safChannel = MethodChannel('dev.aesophor.filemanager/saf');
       final result = await safChannel.invokeMethod('requestSafDirectory');
       if (result == null) {
         // User cancelled picker

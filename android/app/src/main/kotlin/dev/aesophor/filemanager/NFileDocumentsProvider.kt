@@ -1,4 +1,4 @@
-package com.rubex.nfile
+package dev.aesophor.filemanager
 
 import android.database.Cursor
 import android.database.MatrixCursor

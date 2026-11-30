@@ -256,15 +256,15 @@ class FileManagerProvider extends ChangeNotifier {
     _activeAppIcon = val;
     await PreferencesService.saveActiveAppIcon(val);
 
-    String alias = 'com.rubex.nfile.MainActivityDefault';
+    String alias = 'dev.aesophor.filemanager.MainActivityDefault';
     if (val == 'logo1') {
-      alias = 'com.rubex.nfile.MainActivityLogo1';
+      alias = 'dev.aesophor.filemanager.MainActivityLogo1';
     } else if (val == 'logo2') {
-      alias = 'com.rubex.nfile.MainActivityLogo2';
+      alias = 'dev.aesophor.filemanager.MainActivityLogo2';
     } else if (val == 'logo3') {
-      alias = 'com.rubex.nfile.MainActivityLogo3';
+      alias = 'dev.aesophor.filemanager.MainActivityLogo3';
     } else if (val == 'logo4') {
-      alias = 'com.rubex.nfile.MainActivityLogo4';
+      alias = 'dev.aesophor.filemanager.MainActivityLogo4';
     }
 
     await AppManagerService.changeAppIcon(alias);

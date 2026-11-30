@@ -1,4 +1,4 @@
-package com.rubex.nfile
+package dev.aesophor.filemanager
 
 import android.app.Notification
 import android.app.NotificationChannel

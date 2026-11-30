@@ -1,4 +1,4 @@
-package com.rubex.nfile
+package dev.aesophor.filemanager
 
 import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
@@ -38,14 +38,14 @@ import android.os.storage.StorageManager
 import android.os.Process
 
 class MainActivity : AudioServiceFragmentActivity() {
-    private val CHANNEL = "com.rubex.nfile/root_shizuku"
+    private val CHANNEL = "dev.aesophor.filemanager/root_shizuku"
     private val SHIZUKU_REQUEST_CODE = 10001
     private val executor = Executors.newCachedThreadPool()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var safPermissionResult: MethodChannel.Result? = null
     private val SAF_REQUEST_CODE = 10002
 
-    private val ACTION_CANCEL_OPERATION = "com.rubex.nfile.ACTION_CANCEL_OPERATION"
+    private val ACTION_CANCEL_OPERATION = "dev.aesophor.filemanager.ACTION_CANCEL_OPERATION"
     private var notificationsChannel: MethodChannel? = null
 
     private val cancelReceiver = object : BroadcastReceiver() {
@@ -403,15 +403,15 @@ class MainActivity : AudioServiceFragmentActivity() {
                     }
                 }
                 "changeAppIcon" -> {
-                    val iconAlias = call.argument<String>("alias") ?: "com.rubex.nfile.MainActivityDefault"
+                    val iconAlias = call.argument<String>("alias") ?: "dev.aesophor.filemanager.MainActivityDefault"
                     executor.execute {
                         try {
                             val aliases = listOf(
-                                "com.rubex.nfile.MainActivityDefault",
-                                "com.rubex.nfile.MainActivityLogo1",
-                                "com.rubex.nfile.MainActivityLogo2",
-                                "com.rubex.nfile.MainActivityLogo3",
-                                "com.rubex.nfile.MainActivityLogo4"
+                                "dev.aesophor.filemanager.MainActivityDefault",
+                                "dev.aesophor.filemanager.MainActivityLogo1",
+                                "dev.aesophor.filemanager.MainActivityLogo2",
+                                "dev.aesophor.filemanager.MainActivityLogo3",
+                                "dev.aesophor.filemanager.MainActivityLogo4"
                             )
 
                             for (alias in aliases) {
@@ -437,7 +437,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rubex.nfile/saf").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/saf").setMethodCallHandler { call, result ->
             when (call.method) {
                 "requestSafDirectory" -> {
                     safPermissionResult = result
@@ -610,7 +610,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rubex.nfile/gesture_exclusion").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/gesture_exclusion").setMethodCallHandler { call, result ->
             if (call.method == "setSystemGestureExclusionRects") {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val rectsArg = call.argument<List<Map<String, Int>>>("rects")
@@ -640,7 +640,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rubex.nfile/ftp_service").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/ftp_service").setMethodCallHandler { call, result ->
             when (call.method) {
                 "startFtpService" -> {
                     val ip = call.argument<String>("ip") ?: "127.0.0.1"
@@ -673,7 +673,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rubex.nfile/web_sharing_service").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/web_sharing_service").setMethodCallHandler { call, result ->
             when (call.method) {
                 "startWebSharingService" -> {
                     val url = call.argument<String>("url") ?: "http://127.0.0.1:8080"
@@ -706,7 +706,7 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        notificationsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.rubex.nfile/notifications")
+        notificationsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/notifications")
         notificationsChannel?.setMethodCallHandler { call, result ->
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channelId = "nfile_archive_channel"
@@ -810,7 +810,7 @@ class MainActivity : AudioServiceFragmentActivity() {
                 }
                 
                 // Create a status intent
-                val intent = Intent("com.rubex.nfile.INSTALL_STATUS")
+                val intent = Intent("dev.aesophor.filemanager.INSTALL_STATUS")
                 val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 } else {

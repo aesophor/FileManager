@@ -10,7 +10,7 @@ class WebSharingService extends ChangeNotifier {
   static final WebSharingService instance = WebSharingService._();
   WebSharingService._();
 
-  static const _channel = MethodChannel('com.rubex.nfile/web_sharing_service');
+  static const _channel = MethodChannel('dev.aesophor.filemanager/web_sharing_service');
 
   static const String _ed25519PrivateKeyPem = '''
 -----BEGIN OPENSSH PRIVATE KEY-----

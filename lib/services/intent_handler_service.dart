@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
 
 class IntentHandlerService {
-  static const MethodChannel _channel = MethodChannel('com.rubex.nfile/root_shizuku');
+  static const MethodChannel _channel = MethodChannel('dev.aesophor.filemanager/root_shizuku');
 
   // Registry to map resolved local cache paths back to their original content:// URIs
   static final Map<String, String> _resolvedUris = {};

@@ -55,8 +55,8 @@ void main() async {
     await AudioService.init(
       builder: () => getAudioHandler(),
       config: const AudioServiceConfig(
-        androidNotificationChannelId: 'com.rubex.nfile.audio',
-        androidNotificationChannelName: 'NFile Audio Player',
+        androidNotificationChannelId: 'dev.aesophor.filemanager.audio',
+        androidNotificationChannelName: 'File Manager Audio Player',
         androidNotificationIcon: 'mipmap/ic_launcher',
         androidShowNotificationBadge: true,
         androidStopForegroundOnPause: true,
@@ -79,7 +79,7 @@ void main() async {
   );
 }
 
-const _gestureExclusionChannel = MethodChannel('com.rubex.nfile/gesture_exclusion');
+const _gestureExclusionChannel = MethodChannel('dev.aesophor.filemanager/gesture_exclusion');
 
 Future<void> _updateSystemGestureExclusion(bool disableLeftBack, double width, double screenHeight, double devicePixelRatio) async {
   if (!Platform.isAndroid) return;
@@ -316,7 +316,7 @@ class _NFileAppState extends State<NFileApp> {
 
             return MaterialApp(
               navigatorKey: navigatorKey,
-              title: 'NFile',
+              title: 'File Manager',
               debugShowCheckedModeBanner: false,
               theme: AppTheme.getAppTheme(light: true, seed: baseSeedColor, customScheme: activeLightScheme, fontFamily: fileManager.fontFamilyOption),
               darkTheme: AppTheme.getAppTheme(light: false, pitchBlack: fileManager.amoledMode, seed: baseSeedColor, customScheme: activeDarkScheme, fontFamily: fileManager.fontFamilyOption),
@@ -465,7 +465,7 @@ class _StoragePermissionShield extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'NFile requires storage permission to manage, organize, and display your media files seamlessly.',
+                  'File Manager requires storage permission to manage, organize, and display your media files seamlessly.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey),
                 ),

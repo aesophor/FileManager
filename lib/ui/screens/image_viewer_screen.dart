@@ -13,6 +13,7 @@ import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 import 'internal_file_picker_screen.dart';
+import '../../services/preferences_service.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -54,10 +55,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   late List<AssetEntity>? _siblingAssets = widget.siblingAssets?.toList();
 
   static const _nativeChannel = MethodChannel('dev.aesophor.filemanager/root_shizuku');
+  late final FileManagerProvider _fileManager = context.read<FileManagerProvider>();
 
   @override
   void initState() {
     super.initState();
+    _fileManager; // resolve the provider while the context is active (used again in dispose)
     _findSiblings();
     _pageController = PageController(initialPage: _currentIndex);
     _preloadAdjacent(_currentIndex);
@@ -291,8 +294,36 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     }
   }
 
+  /// Tap toggles the viewer chrome; hiding it also hides the status bar
+  /// (immersive), like the video player.
+  void _toggleUI() {
+    setState(() => _showUI = !_showUI);
+    _applySystemUi();
+  }
+
+  void _applySystemUi() {
+    if (!_showUI) {
+      // Flag first: the app root re-applies normal system bars on rebuild unless immersive
+      _fileManager.setImmersiveFullscreen(true);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } else {
+      _restoreSystemUi();
+    }
+  }
+
+  /// The app's normal system bars (respects "Hide Android Navigation Bar").
+  void _restoreSystemUi() {
+    _fileManager.setImmersiveFullscreen(false);
+    if (PreferencesService.getHideNavigationBar()) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
+    } else {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
+    }
+  }
+
   @override
   void dispose() {
+    _restoreSystemUi();
     _pageController.dispose();
     super.dispose();
   }
@@ -402,9 +433,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
           },
           child: GestureDetector(
             onTap: () {
-              setState(() {
-                _showUI = !_showUI;
-              });
+              _toggleUI();
             },
             child: PhotoViewGallery.builder(
               scrollPhysics: _isZoomed ? const NeverScrollableScrollPhysics() : const BouncingScrollPhysics(),
@@ -476,9 +505,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     );
                   },
                   onTapUp: (context, details, controllerValue) {
-                    setState(() {
-                      _showUI = !_showUI;
-                    });
+                    _toggleUI();
                   },
                 );
               },

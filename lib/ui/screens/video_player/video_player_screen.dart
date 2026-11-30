@@ -340,7 +340,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     setState(() => _isFullScreen = !_isFullScreen);
     try {
       Provider.of<FileManagerProvider>(context, listen: false)
-          .setVideoPlayingFullscreen(_isFullScreen);
+          .setImmersiveFullscreen(_isFullScreen);
     } catch (e) {
       debugPrint('Error setting video playing fullscreen: $e');
     }
@@ -373,7 +373,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     player.dispose();
     try {
       Provider.of<FileManagerProvider>(context, listen: false)
-          .setVideoPlayingFullscreen(false);
+          .setImmersiveFullscreen(false);
     } catch (e) {
       debugPrint('Error resetting video playing fullscreen: $e');
     }

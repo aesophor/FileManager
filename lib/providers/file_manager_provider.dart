@@ -733,12 +733,12 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _isVideoPlayingFullscreen = false;
-  bool get isVideoPlayingFullscreen => _isVideoPlayingFullscreen;
+  bool _isImmersiveFullscreen = false;
+  bool get isImmersiveFullscreen => _isImmersiveFullscreen;
 
-  void setVideoPlayingFullscreen(bool value) {
-    if (_isVideoPlayingFullscreen == value) return;
-    _isVideoPlayingFullscreen = value;
+  void setImmersiveFullscreen(bool value) {
+    if (_isImmersiveFullscreen == value) return;
+    _isImmersiveFullscreen = value;
     notifyListeners();
   }
 

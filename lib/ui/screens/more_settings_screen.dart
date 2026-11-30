@@ -103,7 +103,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
 
     // Visibilities for global search filtering
     final showAddressBarVis = _shouldShow('Show Address Bar', 'Display an editable Windows-Explorer-style address bar at the top of file list');
-    final preferFoldersVis = _shouldShow('Default Album Preferred View', 'Open Images/Videos quick categories directly in Folders (Albums) preferred view');
+    final preferFoldersVis = _shouldShow('Default Album Preferred View', 'Open Images/Videos categories directly in Folders (Albums) preferred view');
     final hideNavBarVis = _shouldShow('Hide Android Navigation Bar', 'Hide bottom navigation bar to maximize screen real estate (swiping up displays it)');
     final resetViewersVis = _shouldShow('Reset Default File Viewers', 'Clear all remembered "Open With" associations for file viewers');
     final skipDialogVis = _shouldShow('Skip "Open With" Dialog', 'Bypass the application choice dialog and immediately open files with default viewers');
@@ -184,7 +184,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final typographyVis = _shouldShow('App Typography / Font Family', _getFontFamilyLabel(fileManager.fontFamilyOption));
     final appearanceList = [accentColorVis, folderIconVis, menuIconStyleVis, amoledVis, appIconVis, typographyVis];
 
-    final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of quick category items');
+    final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
     final showRecentVis = _shouldShow('Show Recent Files', 'Display the list of recently accessed files on the Home screen');
     final homeScreenList = [customizeShortcutsVis, showRecentVis];
 
@@ -500,7 +500,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.settings_outlined,
                         title: 'Customize Shortcuts',
-                        subtitle: 'Reorder and toggle visibility of quick category items',
+                        subtitle: 'Reorder and toggle visibility of category items',
                         onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
                       ),
                     if (showRecentVis)
@@ -823,7 +823,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.folder_outlined,
                         title: 'Default Album Preferred View',
-                        subtitle: 'Open Images/Videos quick categories directly in Folders (Albums) preferred view',
+                        subtitle: 'Open Images/Videos categories directly in Folders (Albums) preferred view',
                         trailing: Transform.scale(
                           scale: 0.85,
                           child: Switch(
@@ -1146,7 +1146,7 @@ class GeneralSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.settings_outlined,
               title: 'Customize Shortcuts',
-              subtitle: 'Reorder and toggle visibility of quick category items',
+              subtitle: 'Reorder and toggle visibility of category items',
               onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
             ),
             SettingsTile(
@@ -1578,7 +1578,7 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
             SettingsTile(
               icon: Icons.folder_outlined,
               title: 'Default Album Preferred View',
-              subtitle: 'Open Images/Videos quick categories directly in Folders (Albums) preferred view',
+              subtitle: 'Open Images/Videos categories directly in Folders (Albums) preferred view',
               trailing: Transform.scale(
                 scale: 0.85,
                 child: Switch(

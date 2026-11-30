@@ -201,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                 ],
               ),
             ),
-            // Section title, same style as "Recent Files" / "Quick Categories"
+            // Section title, same style as "Recents" / "Categories"
             Padding(
               padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
               child: Text(

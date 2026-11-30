@@ -284,7 +284,8 @@ class PreferencesService {
   }
 
   static String getFontFamily() {
-    return _prefs?.getString(_keyFontFamily) ?? 'default';
+    // Only 'default' (system font) and 'custom' (user-imported) remain; old presets fall back to default
+    return _prefs?.getString(_keyFontFamily) == 'custom' ? 'custom' : 'default';
   }
 
   static Future<void> saveFontFamily(String val) async {

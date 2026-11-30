@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
   static const Color seedColor = Color(0xFF369FE7);
@@ -42,60 +41,14 @@ class AppTheme {
       light ? const Color.fromARGB(255, 255, 255, 255) : pitchGrey,
     );
 
-    // Map font keys to actual font families/themes
-    TextTheme? textTheme;
-    String? effectiveFontFamily;
-
-    final baseTextTheme = ThemeData(brightness: brightness).textTheme;
-
-    switch (fontFamily) {
-      case 'nothing':
-        effectiveFontFamily = 'NType82';
-        textTheme = const TextTheme(
-          displayLarge: TextStyle(fontFamily: 'Ndot57'),
-          displayMedium: TextStyle(fontFamily: 'Ndot57'),
-          displaySmall: TextStyle(fontFamily: 'Ndot57'),
-          headlineLarge: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          headlineMedium: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          headlineSmall: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          titleLarge: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          titleMedium: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          titleSmall: TextStyle(fontFamily: 'Ndot57', fontWeight: FontWeight.bold),
-          bodyLarge: TextStyle(fontFamily: 'NType82'),
-          bodyMedium: TextStyle(fontFamily: 'NType82'),
-          bodySmall: TextStyle(fontFamily: 'NType82'),
-          labelLarge: TextStyle(fontFamily: 'NType82', fontWeight: FontWeight.bold),
-          labelMedium: TextStyle(fontFamily: 'NType82'),
-          labelSmall: TextStyle(fontFamily: 'NType82'),
-        );
-        break;
-      case 'outfit':
-        effectiveFontFamily = 'Outfit';
-        textTheme = GoogleFonts.outfitTextTheme(baseTextTheme);
-        break;
-      case 'jetbrains':
-        effectiveFontFamily = 'JetBrains Mono';
-        textTheme = GoogleFonts.jetBrainsMonoTextTheme(baseTextTheme);
-        break;
-      case 'montserrat':
-        effectiveFontFamily = 'Montserrat';
-        textTheme = GoogleFonts.montserratTextTheme(baseTextTheme);
-        break;
-      case 'custom':
-        effectiveFontFamily = 'CustomFont';
-        break;
-      case 'default':
-      default:
-        effectiveFontFamily = 'LexendDeca';
-        break;
-    }
+    // System default font unless the user imported their own font file
+    final String? effectiveFontFamily = fontFamily == 'custom' ? 'CustomFont' : null;
 
     return ThemeData(
       brightness: brightness,
       useMaterial3: true,
       colorScheme: colorScheme,
       fontFamily: effectiveFontFamily,
-      textTheme: textTheme,
       fontFamilyFallback: const ['sans-serif', 'Roboto'],
       scaffoldBackgroundColor: pitchBlackColor ?? (light ? Color.alphaBlend(effectivePrimary.withAlpha(10), Colors.white) : null),
       splashColor: Colors.transparent,

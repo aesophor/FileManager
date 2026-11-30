@@ -1863,14 +1863,10 @@ String _getAppIconLabel(String option) {
 
 String _getFontFamilyLabel(String option) {
   switch (option) {
-    case 'nothing': return 'Dot-Matrix & Sans';
-    case 'outfit': return 'Outfit Modern Sans';
-    case 'jetbrains': return 'JetBrains Tech Mono';
-    case 'montserrat': return 'Montserrat Urban Sans';
     case 'custom': return 'Custom Imported Font';
     case 'default':
     default:
-      return 'Signature Default (Lexend Deca)';
+      return 'System Default';
   }
 }
 
@@ -2477,11 +2473,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
       final current = fileManager.fontFamilyOption;
       final hasCustomFont = fileManager.customFontPath != null;
       final options = [
-        {'key': 'default', 'name': 'Signature Default (Lexend Deca)', 'desc': 'Original NFile clean geometric look'},
-        {'key': 'nothing', 'name': 'Nothing Dot-Matrix & Sans', 'desc': 'High-tech retro dot matrix headings + clean body'},
-        {'key': 'outfit', 'name': 'Outfit Modern Sans', 'desc': 'Super sleek, minimal, and premium geometric aesthetic'},
-        {'key': 'jetbrains', 'name': 'JetBrains Tech Mono', 'desc': 'Clean and futuristic developer monospaced look'},
-        {'key': 'montserrat', 'name': 'Montserrat Urban Sans', 'desc': 'Bold, modern, and striking typographic scale'},
+        {'key': 'default', 'name': 'System Default', 'desc': 'Your device\'s standard system font'},
         if (hasCustomFont)
           {'key': 'custom', 'name': 'Custom Font (${p.basename(fileManager.customFontPath!)})', 'desc': 'Your custom loaded font file'},
       ];
@@ -2505,12 +2497,12 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                   const SizedBox(height: 16),
                   Text(
                     'App Typography',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Select a beautiful typeface to customize NFile\'s overall visual theme',
-                    style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6), fontSize: 13, fontFamily: 'LexendDeca'),
+                    'Use the system font, or import your own font file',
+                    style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6), fontSize: 13),
                   ),
                   const SizedBox(height: 16),
                   ...options.map((opt) {
@@ -2523,7 +2515,6 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                         style: TextStyle(
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                           color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                          fontFamily: 'LexendDeca',
                         ),
                       ),
                       subtitle: Text(
@@ -2531,7 +2522,6 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurface.withOpacity(0.5),
-                          fontFamily: 'LexendDeca',
                         ),
                       ),
                       trailing: isSelected
@@ -2550,7 +2540,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                     icon: const Icon(Broken.document_upload, size: 20),
                     label: Text(
                       hasCustomFont ? 'Replace Custom Font File' : 'Import Custom Font File (.ttf/.otf)',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
@@ -2607,7 +2597,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                     const SizedBox(height: 8),
                     TextButton.icon(
                       icon: const Icon(Broken.trash, size: 18, color: Colors.redAccent),
-                      label: const Text('Remove Custom Font', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca')),
+                      label: const Text('Remove Custom Font', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
                       onPressed: () async {
                         Navigator.pop(ctx);
                         await fileManager.setCustomFontPath(null);

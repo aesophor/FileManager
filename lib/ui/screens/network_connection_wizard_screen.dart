@@ -164,7 +164,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 children: [
                   Icon(Icons.warning_amber_rounded, color: Colors.orange),
                   SizedBox(width: 8),
-                  Text('System App Disabled', style: TextStyle(fontFamily: 'LexendDeca', fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text('System App Disabled', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                 ],
               ),
               content: const Text(
@@ -415,7 +415,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         children: [
           const Text(
             'Select Network Service',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
           Text(
@@ -478,7 +478,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                           style: const TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.bold,
-                            fontFamily: 'LexendDeca',
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -524,7 +523,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                       style: const TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        fontFamily: 'LexendDeca',
                       ),
                     ),
                     Text(
@@ -689,7 +687,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.onSurface.withOpacity(0.9),
-              fontFamily: 'LexendDeca',
             ),
           ),
           const SizedBox(height: 8),

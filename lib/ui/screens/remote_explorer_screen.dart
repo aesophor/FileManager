@@ -409,7 +409,6 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
           title: const Text(
             'Delete Item',
             style: TextStyle(
-              fontFamily: 'LexendDeca',
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -462,7 +461,6 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
           title: const Text(
             'New Remote Folder',
             style: TextStyle(
-              fontFamily: 'LexendDeca',
               fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
@@ -594,7 +592,6 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            fontFamily: 'LexendDeca',
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1414,7 +1411,6 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.onSurface.withOpacity(0.9),
-                    fontFamily: 'LexendDeca',
                   ),
                 ),
                 const SizedBox(height: 4),

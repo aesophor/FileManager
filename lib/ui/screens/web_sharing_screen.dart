@@ -110,7 +110,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                 Expanded(
                   child: Text(
                     'Establishing secure proxy relay...',
-                    style: TextStyle(fontFamily: 'LexendDeca', fontSize: 14),
+                    style: TextStyle(fontSize: 14),
                   ),
                 ),
               ],
@@ -174,7 +174,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                 Text(
                   'Scan QR Code',
                   style: TextStyle(
-                    fontFamily: 'LexendDeca',
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.primary,
@@ -408,7 +407,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
       children: [
         const Text(
           'HTTP Local Share Server',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
@@ -461,7 +460,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary,
-                      fontFamily: 'LexendDeca',
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -578,7 +576,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
       children: [
         const Text(
           'Internet Share Tunnel',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
@@ -631,7 +629,6 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                       fontSize: 15.5,
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.primary,
-                      fontFamily: 'LexendDeca',
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -673,7 +670,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
           // Dynamic Active Speedometer Counter Clients
           const Text(
             'Connected Browser Clients',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, fontFamily: 'LexendDeca'),
+            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
 

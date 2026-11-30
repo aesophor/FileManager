@@ -418,7 +418,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           ),
           const SizedBox(height: 6),
           Text(
-            'Mount a remote server or NAS share as a dynamic drive within your NFile storage lists.',
+            'Mount a remote server or NAS share as a dynamic drive within your storage lists.',
             style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withOpacity(0.6)),
           ),
           const SizedBox(height: 24),
@@ -428,9 +428,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             itemCount: protocols.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              childAspectRatio: 1.15,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              // Compact row cards (icon left, text right) so all services fit on one screen
+              mainAxisExtent: 86,
             ),
             itemBuilder: (context, index) {
               final protocol = protocols[index];
@@ -459,9 +460,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                         end: Alignment.bottomRight,
                       ),
                     ),
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 12.0),
+                    child: Row(
                       children: [
                         Container(
                           padding: const EdgeInsets.all(10),
@@ -471,24 +471,34 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                           ),
                           child: _buildProtocolIcon(name, size: 22, customColor: color),
                         ),
-                        const Spacer(),
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                desc,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                                  height: 1.2,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          desc,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            color: theme.colorScheme.onSurface.withOpacity(0.5),
-                            height: 1.2,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),

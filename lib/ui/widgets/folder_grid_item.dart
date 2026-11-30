@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'nfile_icon.dart';
 import '../../core/utils.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import 'package:path/path.dart' as p;
@@ -113,7 +112,7 @@ class FolderGridItem extends StatelessWidget {
                             }
 
                             return Icon(
-                              isSelected ? FileUtils.getAdaptiveIcon(Broken.tick_circle) : FileUtils.getFolderIcon(folderIconOption),
+                              isSelected ? FileUtils.getAdaptiveIcon(Icons.check_circle) : FileUtils.getFolderIcon(folderIconOption),
                               color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
                               size: 28 * iconScale,
                             );
@@ -225,7 +224,7 @@ class FolderGridItem extends StatelessWidget {
                     color: theme.colorScheme.primary,
                     shape: BoxShape.circle,
                   ),
-                  child: NfileIcon(Broken.tick_circle, size: 16, color: theme.colorScheme.onPrimary),
+                  child: NfileIcon(Icons.check_circle, size: 16, color: theme.colorScheme.onPrimary),
                 ),
               )
             else if (PinService.isPinned(folder.path))
@@ -246,20 +245,20 @@ class FolderGridItem extends StatelessWidget {
                 top: 4,
                 right: 4,
                 child: PopupMenuButton<String>(
-                  icon: const NfileIcon(Broken.more, size: 20),
+                  icon: const NfileIcon(Icons.more_vert, size: 20),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   position: PopupMenuPosition.under,
                   elevation: 8,
                   onSelected: onAction,
                   itemBuilder: (context) {
                     return [
-                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Broken.box_add, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Broken.document_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Broken.scissor, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Broken.edit, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
-                        child: Row(children: [NfileIcon(Broken.trash, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
+                        child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
                       ),
                     ];
                   },

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/web_sharing_service.dart';
 import 'dart:math' as math;
@@ -312,7 +311,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                         : null,
                   ),
                   child: Icon(
-                    isActive ? Broken.export : Broken.export_1,
+                    isActive ? Icons.output : Icons.output,
                     size: 28,
                     color: isActive ? Colors.white : theme.colorScheme.onSurface.withOpacity(0.4),
                   ),
@@ -472,7 +471,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
-                          icon: const Icon(Broken.copy, size: 16),
+                          icon: const Icon(Icons.content_copy, size: 16),
                           label: const Text('Copy URL', style: TextStyle(fontSize: 12.5)),
                           onPressed: () => _copyToClipboard(_webService.localServerUrl),
                         ),
@@ -501,7 +500,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
           // Share path description
           Row(
             children: [
-              Icon(Broken.folder_open, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+              Icon(Icons.folder_open, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.4)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -524,7 +523,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
               child: Column(
                 children: [
                   Icon(
-                    Broken.wifi_square,
+                    Icons.wifi,
                     size: 44,
                     color: theme.colorScheme.onSurface.withOpacity(0.2),
                   ),
@@ -641,7 +640,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
-                          icon: const Icon(Broken.copy, size: 16),
+                          icon: const Icon(Icons.content_copy, size: 16),
                           label: const Text('Copy Link', style: TextStyle(fontSize: 12.5)),
                           onPressed: () => _copyToClipboard(_webService.internetShareLink),
                         ),
@@ -699,7 +698,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                     children: [
                       Row(
                         children: [
-                          Icon(Broken.monitor, size: 18, color: theme.colorScheme.primary.withOpacity(0.8)),
+                          Icon(Icons.monitor, size: 18, color: theme.colorScheme.primary.withOpacity(0.8)),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -767,7 +766,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
               child: Column(
                 children: [
                   Icon(
-                    Broken.routing,
+                    Icons.alt_route,
                     size: 44,
                     color: theme.colorScheme.onSurface.withOpacity(0.2),
                   ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'tab_options_sheet.dart';
 
 class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
@@ -70,7 +69,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
                             Icon(
                               tab.isPinned
                                   ? Icons.push_pin_rounded
-                                  : (isRoot ? Broken.home_1 : Broken.folder),
+                                  : (isRoot ? Icons.home : Icons.folder),
                               size: 16,
                               color: tab.isPinned
                                   ? Colors.orange
@@ -118,7 +117,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
           IconButton(
             constraints: const BoxConstraints(),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            icon: const Icon(Broken.add, size: 20),
+            icon: const Icon(Icons.add, size: 20),
             tooltip: 'New Tab',
             onPressed: () {
               provider.addTab(provider.rootPath);
@@ -127,7 +126,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
           PopupMenuButton<String>(
             constraints: const BoxConstraints(),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            icon: const Icon(Broken.more, size: 20),
+            icon: const Icon(Icons.more_vert, size: 20),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             position: PopupMenuPosition.under,
             onSelected: (value) {
@@ -142,7 +141,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
                 value: 'duplicate',
                 child: Row(
                   children: [
-                    Icon(Broken.copy, size: 18),
+                    Icon(Icons.content_copy, size: 18),
                     SizedBox(width: 10),
                     Text('Duplicate Tab', style: TextStyle(fontWeight: FontWeight.w500)),
                   ],
@@ -152,7 +151,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
                 value: 'close_others',
                 child: Row(
                   children: [
-                    Icon(Broken.close_circle, size: 18),
+                    Icon(Icons.cancel_outlined, size: 18),
                     SizedBox(width: 10),
                     Text('Close Other Tabs', style: TextStyle(fontWeight: FontWeight.w500)),
                   ],

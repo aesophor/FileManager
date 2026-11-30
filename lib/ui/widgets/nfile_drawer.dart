@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import '../screens/global_search_screen.dart';
 import '../screens/more_settings_screen.dart';
@@ -16,6 +15,23 @@ import 'quick_categories_grid.dart';
 import 'nfile_icon.dart';
 import '../screens/internal_file_picker_screen.dart';
 import '../screens/recycle_bin_screen.dart';
+
+/// Switches to the Browse tab and starts a search across internal storage.
+/// Shared by the drawer's "Global Search" item and the Home screen search button.
+void openGlobalSearch(BuildContext context, Function(int)? onNavigateTab) {
+  onNavigateTab?.call(1);
+  final provider = context.read<FileManagerProvider>();
+  if (!provider.activeTab.isSearchActive) {
+    provider.toggleSearchForActiveTab();
+  }
+  provider.activeTab.currentPath = '/storage/emulated/0';
+  provider.executeSearchForTab(
+    provider.activeTabIndex,
+    '',
+    'All',
+    context.read<MediaProvider>(),
+  );
+}
 
 class NFileDrawer extends StatelessWidget {
   final VoidCallback toggleTheme;
@@ -58,17 +74,26 @@ class NFileDrawer extends StatelessWidget {
                     _buildSectionTitle(context, 'Navigation'),
                     _buildDrawerTile(
                       context,
-                      icon: Broken.home,
+                      icon: Icons.home_outlined,
                       title: 'Home',
                       onTap: () {
                         Navigator.pop(context); // Close drawer
                         onNavigateTab?.call(0);
                       },
                     ),
+                    _buildDrawerTile(
+                      context,
+                      icon: Icons.search,
+                      title: 'Global Search',
+                      onTap: () {
+                        Navigator.pop(context);
+                        openGlobalSearch(context, onNavigateTab);
+                      },
+                    ),
                     for (final vol in fileManager.storageVolumes)
                       _buildDrawerTile(
                         context,
-                        icon: vol.isInternal ? Broken.folder_open : Icons.sd_storage_rounded,
+                        icon: vol.isInternal ? Icons.folder_open : Icons.sd_storage_rounded,
                         title: vol.name,
                         isSelected: fileManager.rootPath == vol.path,
                         onTap: () {
@@ -80,7 +105,7 @@ class NFileDrawer extends StatelessWidget {
                       ),
                     _buildDrawerTile(
                       context,
-                      icon: Broken.cpu,
+                      icon: Icons.memory,
                       title: 'System Root',
                       isSelected: fileManager.rootPath == '/',
                       onTap: () {
@@ -92,27 +117,7 @@ class NFileDrawer extends StatelessWidget {
                     ),
                     _buildDrawerTile(
                       context,
-                      icon: Broken.search_normal,
-                      title: 'Global Search',
-                      onTap: () {
-                        Navigator.pop(context);
-                        onNavigateTab?.call(1);
-                        final provider = context.read<FileManagerProvider>();
-                        if (!provider.activeTab.isSearchActive) {
-                          provider.toggleSearchForActiveTab();
-                        }
-                        provider.activeTab.currentPath = '/storage/emulated/0';
-                        provider.executeSearchForTab(
-                          provider.activeTabIndex,
-                          '',
-                          'All',
-                          context.read<MediaProvider>(),
-                        );
-                      },
-                    ),
-                    _buildDrawerTile(
-                      context,
-                      icon: Broken.trash,
+                      icon: Icons.delete_outline,
                       title: 'Recycle Bin',
                       onTap: () {
                         Navigator.pop(context);
@@ -126,7 +131,7 @@ class NFileDrawer extends StatelessWidget {
                       child: Theme(
                         data: theme.copyWith(dividerColor: Colors.transparent),
                         child: ExpansionTile(
-                          leading: NfileIcon(Broken.wifi_square, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                          leading: NfileIcon(Icons.wifi, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Servers & Tools',
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
@@ -138,7 +143,7 @@ class NFileDrawer extends StatelessWidget {
                           children: [
                             _buildDrawerTile(
                               context,
-                              icon: Broken.lock,
+                              icon: Icons.lock_outline,
                               title: 'Private Wallet',
                               onTap: () {
                                 Navigator.pop(context);
@@ -147,7 +152,7 @@ class NFileDrawer extends StatelessWidget {
                             ),
                             _buildDrawerTile(
                               context,
-                              icon: Broken.wifi,
+                              icon: Icons.wifi,
                               title: 'FTP Server',
                               onTap: () {
                                 Navigator.pop(context);
@@ -179,7 +184,7 @@ class NFileDrawer extends StatelessWidget {
                                   iconData = Icons.web_rounded;
                                   break;
                                 default:
-                                  iconData = Broken.wifi;
+                                  iconData = Icons.wifi;
                               }
                               return _buildDrawerTile(
                                 context,
@@ -272,7 +277,7 @@ class NFileDrawer extends StatelessWidget {
                     _buildSectionTitle(context, 'Customization & Settings'),
                     _buildDrawerTile(
                       context,
-                      icon: Broken.setting_2,
+                      icon: Icons.settings_outlined,
                       title: 'Settings',
                       onTap: () {
                         Navigator.pop(context);
@@ -281,7 +286,7 @@ class NFileDrawer extends StatelessWidget {
                     ),
                     _buildDrawerTile(
                       context,
-                      icon: Broken.info_circle,
+                      icon: Icons.info_outline,
                       title: 'About File Manager',
                       onTap: () {
                         Navigator.pop(context);

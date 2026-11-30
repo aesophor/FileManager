@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class ExtractArchiveResult {
   final String destinationDir;
@@ -70,7 +69,7 @@ class _ExtractArchiveDialogState extends State<ExtractArchiveDialog> {
                       color: theme.colorScheme.secondary.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(Broken.archive, color: theme.colorScheme.secondary, size: 24),
+                    child: Icon(Icons.archive_outlined, color: theme.colorScheme.secondary, size: 24),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
@@ -100,7 +99,7 @@ class _ExtractArchiveDialogState extends State<ExtractArchiveDialog> {
                 decoration: InputDecoration(
                   labelText: 'Extract to Folder',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  prefixIcon: const Icon(Broken.folder_open),
+                  prefixIcon: const Icon(Icons.folder_open),
                 ),
               ),
               const SizedBox(height: 16),
@@ -112,9 +111,9 @@ class _ExtractArchiveDialogState extends State<ExtractArchiveDialog> {
                 decoration: InputDecoration(
                   labelText: 'Password (if encrypted)',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  prefixIcon: const Icon(Broken.lock),
+                  prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
-                    icon: Icon(_obscurePassword ? Broken.eye_slash : Broken.eye),
+                    icon: Icon(_obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                     onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                   ),
                 ),

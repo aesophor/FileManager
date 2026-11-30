@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../services/background_archive_service.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class BackgroundOperationProgressDialog extends StatelessWidget {
   final BackgroundArchiveService service;
@@ -74,7 +73,7 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               child: Icon(
-                                operation.isCompression ? Broken.archive_add : Broken.box,
+                                operation.isCompression ? Icons.folder_zip_outlined : Icons.archive_outlined,
                                 color: theme.colorScheme.primary,
                                 size: 24,
                               ),
@@ -118,7 +117,7 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
                           child: Row(
                             children: [
                               Icon(
-                                Broken.document,
+                                Icons.description_outlined,
                                 size: 18,
                                 color: theme.colorScheme.primary.withOpacity(0.8),
                               ),
@@ -199,7 +198,7 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
                                 onPressed: () {
                                   service.cancelOperation();
                                 },
-                                icon: const Icon(Broken.close_square, size: 18),
+                                icon: const Icon(Icons.close, size: 18),
                                 label: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: Colors.redAccent,
@@ -220,7 +219,7 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
                                     Navigator.pop(context);
                                   }
                                 },
-                                icon: const Icon(Broken.send, size: 18),
+                                icon: const Icon(Icons.send, size: 18),
                                 label: const Text('Background', style: TextStyle(fontWeight: FontWeight.bold)),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: theme.colorScheme.primary,

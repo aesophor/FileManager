@@ -15,7 +15,6 @@ import 'image_viewer_screen.dart';
 import 'video_player/video_player_screen.dart';
 import 'audio_player/audio_player_screen.dart';
 import 'document_viewer_screen.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'package:share_plus/share_plus.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/batch_rename_dialog.dart';
@@ -116,21 +115,21 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
   IconData get _emptyIcon {
     switch (widget.mediaType) {
       case MediaType.images:
-        return Broken.image;
+        return Icons.image_outlined;
       case MediaType.videos:
-        return Broken.video;
+        return Icons.movie_outlined;
       case MediaType.audios:
-        return Broken.music;
+        return Icons.music_note;
       case MediaType.documents:
-        return Broken.document;
+        return Icons.description_outlined;
       case MediaType.archives:
-        return Broken.archive;
+        return Icons.archive_outlined;
       case MediaType.downloads:
-        return Broken.document_download;
+        return Icons.file_download_outlined;
       case MediaType.apks:
-        return Broken.box;
+        return Icons.archive_outlined;
       case MediaType.screenshots:
-        return Broken.mobile;
+        return Icons.android;
     }
   }
 
@@ -438,7 +437,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                   children: [
                     Expanded(child: Text(value, style: const TextStyle(fontSize: 13), softWrap: true)),
                     const SizedBox(width: 4),
-                    Icon(Broken.document_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                    Icon(Icons.content_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
                   ],
                 ),
               ),
@@ -528,7 +527,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            Icon(Broken.info_circle, color: theme.colorScheme.primary),
+            Icon(Icons.info_outline, color: theme.colorScheme.primary),
             const SizedBox(width: 10),
             const Text('Properties', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
           ],
@@ -609,7 +608,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(Broken.document_copy, color: theme.colorScheme.primary),
+                leading: Icon(Icons.content_copy, color: theme.colorScheme.primary),
                 title: const Text('Copy'),
                 onTap: () async {
                   Navigator.pop(ctx);
@@ -630,7 +629,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 },
               ),
               ListTile(
-                leading: Icon(Broken.scissor, color: theme.colorScheme.primary),
+                leading: Icon(Icons.content_cut, color: theme.colorScheme.primary),
                 title: const Text('Cut'),
                 onTap: () async {
                   Navigator.pop(ctx);
@@ -651,7 +650,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 },
               ),
               ListTile(
-                leading: const Icon(Broken.trash, color: Colors.red),
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
                 title: const Text('Delete', style: TextStyle(color: Colors.red)),
                 onTap: () async {
                   Navigator.pop(ctx);
@@ -691,7 +690,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               ),
               if (filePath != null)
                 ListTile(
-                  leading: Icon(Broken.folder_open, color: theme.colorScheme.primary),
+                  leading: Icon(Icons.folder_open, color: theme.colorScheme.primary),
                   title: const Text('Show in location'),
                   onTap: () {
                     context.read<FileManagerProvider>().showFileInLocation(filePath);
@@ -702,7 +701,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 ),
               if (filePath != null && FileUtils.isArchive(filePath))
                 ListTile(
-                  leading: Icon(Broken.archive, color: theme.colorScheme.primary),
+                  leading: Icon(Icons.archive_outlined, color: theme.colorScheme.primary),
                   title: const Text('Extract'),
                   onTap: () async {
                     Navigator.pop(ctx);
@@ -711,7 +710,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 ),
               if (filePath != null)
                 ListTile(
-                  leading: Icon(Broken.edit, color: theme.colorScheme.primary),
+                  leading: Icon(Icons.edit_outlined, color: theme.colorScheme.primary),
                   title: const Text('Rename'),
                   onTap: () async {
                     Navigator.pop(ctx);
@@ -731,7 +730,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 ),
               if (filePath != null)
                 ListTile(
-                  leading: Icon(Broken.eye, color: theme.colorScheme.primary),
+                  leading: Icon(Icons.visibility_outlined, color: theme.colorScheme.primary),
                   title: const Text('Open with...'),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -739,7 +738,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                   },
                 ),
               ListTile(
-                leading: Icon(Broken.info_circle, color: theme.colorScheme.primary),
+                leading: Icon(Icons.info_outline, color: theme.colorScheme.primary),
                 title: const Text('Properties'),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -824,13 +823,13 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
       appBar: AppBar(
         title: Text(_isSelectionMode ? '${_selectedFilePaths.length + _selectedAssetIds.length}/${_getTotalItemCount(mediaProvider)}' : _title),
         leading: _isSelectionMode
-            ? IconButton(icon: const Icon(Broken.close_square), onPressed: _clearSelection)
+            ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSelection)
             : null,
         actions: [
           if (_isSelectionMode)
             Consumer<MediaProvider>(
               builder: (context, provider, child) => IconButton(
-                icon: const Icon(Broken.task_square),
+                icon: const Icon(Icons.checklist),
                 tooltip: 'Select All',
                 onPressed: () => _selectAll(provider),
               ),
@@ -838,7 +837,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
           else ...[
             if (canPaste)
               IconButton(
-                icon: const Icon(Broken.clipboard),
+                icon: const Icon(Icons.content_paste),
                 tooltip: 'Paste Here',
                 onPressed: _handlePaste,
               ),
@@ -1025,12 +1024,12 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildActionItem(theme, icon: Broken.document_copy, label: 'Copy', onTap: () => _handleCopyCut(false)),
-              _buildActionItem(theme, icon: Broken.scissor, label: 'Cut', onTap: () => _handleCopyCut(true)),
-              _buildActionItem(theme, icon: Broken.edit, label: 'Rename', onTap: _handleBatchRename),
-              _buildActionItem(theme, icon: Broken.trash, label: 'Delete', color: Colors.red, onTap: _handleDelete),
+              _buildActionItem(theme, icon: Icons.content_copy, label: 'Copy', onTap: () => _handleCopyCut(false)),
+              _buildActionItem(theme, icon: Icons.content_cut, label: 'Cut', onTap: () => _handleCopyCut(true)),
+              _buildActionItem(theme, icon: Icons.edit_outlined, label: 'Rename', onTap: _handleBatchRename),
+              _buildActionItem(theme, icon: Icons.delete_outline, label: 'Delete', color: Colors.red, onTap: _handleDelete),
               _buildActionItem(theme, icon: Icons.share_outlined, label: 'Share', onTap: _handleShare),
-              _buildActionItem(theme, icon: Broken.info_circle, label: 'Info', onTap: () => _showPropertiesDialog()),
+              _buildActionItem(theme, icon: Icons.info_outline, label: 'Info', onTap: () => _showPropertiesDialog()),
             ],
           ),
         ),
@@ -1280,7 +1279,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 height: double.infinity,
                 errorBuilder: (context, error, stackTrace) => Container(
                   color: Colors.grey.withOpacity(0.1),
-                  child: const Center(child: Icon(Broken.image, size: 24, color: Colors.grey)),
+                  child: const Center(child: Icon(Icons.image_outlined, size: 24, color: Colors.grey)),
                 ),
               ),
             ),
@@ -1303,7 +1302,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
             top: 6,
             right: 6,
             child: Icon(
-              isSelected ? Broken.tick_square : Icons.check_box_outline_blank,
+              isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank,
               color: isSelected ? theme.colorScheme.primary : Colors.white.withOpacity(0.8),
               size: 24,
             ),
@@ -1326,7 +1325,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(color: Colors.black.withOpacity(0.5), shape: BoxShape.circle),
-                child: const Icon(Broken.more, color: Colors.white, size: 18),
+                child: const Icon(Icons.more_vert, color: Colors.white, size: 18),
               ),
             ),
           ),
@@ -1455,7 +1454,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Broken.video, size: 28, color: theme.colorScheme.primary),
+                    Icon(Icons.movie_outlined, size: 28, color: theme.colorScheme.primary),
                     const SizedBox(height: 6),
                     Text(
                       title,
@@ -1487,7 +1486,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
             top: 6,
             right: 6,
             child: Icon(
-              isSelected ? Broken.tick_square : Icons.check_box_outline_blank,
+              isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank,
               color: isSelected ? theme.colorScheme.primary : Colors.white.withOpacity(0.8),
               size: 24,
             ),
@@ -1510,7 +1509,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(color: Colors.black.withOpacity(0.5), shape: BoxShape.circle),
-                child: const Icon(Broken.more, color: Colors.white, size: 18),
+                child: const Icon(Icons.more_vert, color: Colors.white, size: 18),
               ),
             ),
           ),
@@ -1629,7 +1628,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               right: 0,
               child: Container(
                 decoration: BoxDecoration(color: theme.colorScheme.surface, shape: BoxShape.circle),
-                child: Icon(isSelected ? Broken.tick_square : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
+                child: Icon(isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
               ),
             ),
         ],
@@ -1646,7 +1645,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
       trailing: _isSelectionMode
           ? null
           : IconButton(
-              icon: const Icon(Broken.more),
+              icon: const Icon(Icons.more_vert),
               onPressed: () => _showSingleItemOptions(name: audio.title, filePath: path),
             ),
     );
@@ -1728,7 +1727,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               right: 0,
               child: Container(
                 decoration: BoxDecoration(color: theme.colorScheme.surface, shape: BoxShape.circle),
-                child: Icon(isSelected ? Broken.tick_square : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
+                child: Icon(isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
               ),
             ),
         ],
@@ -1743,7 +1742,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
       trailing: _isSelectionMode
           ? null
           : IconButton(
-              icon: const Icon(Broken.more),
+              icon: const Icon(Icons.more_vert),
               onPressed: () => _showSingleItemOptions(name: name, filePath: path),
             ),
     );
@@ -1828,7 +1827,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               right: 0,
               child: Container(
                 decoration: BoxDecoration(color: theme.colorScheme.surface, shape: BoxShape.circle),
-                child: Icon(isSelected ? Broken.tick_square : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
+                child: Icon(isSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank, color: isSelected ? theme.colorScheme.primary : Colors.grey, size: 20),
               ),
             ),
         ],
@@ -1843,7 +1842,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
       trailing: _isSelectionMode
           ? null
           : IconButton(
-              icon: const Icon(Broken.more),
+              icon: const Icon(Icons.more_vert),
               onPressed: () => _showSingleItemOptions(name: name, filePath: path),
             ),
     );
@@ -1891,11 +1890,11 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
 
   IconData _docIcon(String ext) {
     switch (ext) {
-      case '.pdf': return Broken.document;
-      case '.doc': case '.docx': case '.xls': case '.xlsx': return Broken.document_text;
-      case '.ppt': case '.pptx': return Broken.presention_chart;
-      case '.txt': return Broken.note_2;
-      default: return Broken.document;
+      case '.pdf': return Icons.description_outlined;
+      case '.doc': case '.docx': case '.xls': case '.xlsx': return Icons.article_outlined;
+      case '.ppt': case '.pptx': return Icons.slideshow_outlined;
+      case '.txt': return Icons.sticky_note_2_outlined;
+      default: return Icons.description_outlined;
     }
   }
 
@@ -2110,7 +2109,7 @@ class _CachedImageTileState extends State<_CachedImageTile> {
                   gaplessPlayback: true,
                   errorBuilder: (context, error, stackTrace) => Container(
                     color: Colors.grey.withOpacity(0.1),
-                    child: const Center(child: Icon(Broken.image, size: 24, color: Colors.grey)),
+                    child: const Center(child: Icon(Icons.image_outlined, size: 24, color: Colors.grey)),
                   ),
                 )
               : const _ThumbnailShimmerPlaceholder(key: ValueKey('shimmer')),
@@ -2199,7 +2198,7 @@ class _CachedVideoTileState extends State<_CachedVideoTile> {
                       gaplessPlayback: true,
                       errorBuilder: (context, error, stackTrace) => Container(
                         color: Colors.grey.withOpacity(0.1),
-                        child: const Center(child: Icon(Broken.video, size: 24, color: Colors.grey)),
+                        child: const Center(child: Icon(Icons.movie_outlined, size: 24, color: Colors.grey)),
                       ),
                     )
                   : const _ThumbnailShimmerPlaceholder(key: ValueKey('shimmer')),
@@ -2310,7 +2309,7 @@ class _FolderGridItemState extends State<FolderGridItem> {
                       end: Alignment.bottomRight,
                     ),
                   ),
-                  child: Icon(Broken.folder_2, color: theme.colorScheme.primary.withOpacity(0.5), size: 40),
+                  child: Icon(Icons.folder_outlined, color: theme.colorScheme.primary.withOpacity(0.5), size: 40),
                 ),
               // Gradient Overlay
               Positioned.fill(
@@ -2419,10 +2418,10 @@ class _ApkThumbnailState extends State<_ApkThumbnail> {
           fit: BoxFit.cover,
           width: 44,
           height: 44,
-          errorBuilder: (context, error, stackTrace) => Icon(Broken.mobile, color: widget.iconColor, size: 22),
+          errorBuilder: (context, error, stackTrace) => Icon(Icons.android, color: widget.iconColor, size: 22),
         ),
       );
     }
-    return Icon(Broken.mobile, color: widget.iconColor, size: 22);
+    return Icon(Icons.android, color: widget.iconColor, size: 22);
   }
 }

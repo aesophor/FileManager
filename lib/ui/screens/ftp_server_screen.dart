@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/ftp_server_service.dart';
 import 'internal_file_picker_screen.dart';
 
@@ -271,7 +270,7 @@ class _FtpServerScreenState extends State<FtpServerScreen> {
                 value: 'cwd',
                 child: Row(
                   children: [
-                    Icon(Broken.folder, size: 18),
+                    Icon(Icons.folder, size: 18),
                     SizedBox(width: 10),
                     Text('Change directory'),
                   ],
@@ -423,7 +422,7 @@ class _FtpServerScreenState extends State<FtpServerScreen> {
                                     labelText: 'Home directory',
                                     labelStyle: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold),
                                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-                                    suffixIcon: const Icon(Broken.folder),
+                                    suffixIcon: const Icon(Icons.folder),
                                   ),
                                   child: Text(
                                     _ftpService.homeDir,

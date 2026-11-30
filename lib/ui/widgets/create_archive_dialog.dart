@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class ArchiveCreationResult {
   final String archiveName;
@@ -90,7 +89,7 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                       color: theme.colorScheme.primary.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Icon(Broken.archive_add, color: theme.colorScheme.primary, size: 24),
+                    child: Icon(Icons.folder_zip_outlined, color: theme.colorScheme.primary, size: 24),
                   ),
                   const SizedBox(width: 16),
                   Text(
@@ -108,7 +107,7 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                   decoration: InputDecoration(
                     labelText: 'Archive Name',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: const Icon(Broken.box),
+                    prefixIcon: const Icon(Icons.archive_outlined),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -120,7 +119,7 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                 decoration: InputDecoration(
                   labelText: 'Archive Format',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  prefixIcon: const Icon(Broken.document_code),
+                  prefixIcon: const Icon(Icons.code),
                 ),
                 items: const [
                   DropdownMenuItem(value: 'zip', child: Text('ZIP')),
@@ -170,9 +169,9 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                   decoration: InputDecoration(
                     labelText: 'Password (Optional)',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: const Icon(Broken.lock),
+                    prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      icon: Icon(_obscurePassword ? Broken.eye_slash : Broken.eye),
+                      icon: Icon(_obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
@@ -188,7 +187,7 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                   labelText: 'Split Volume Size in MB (Optional)',
                   helperText: 'Leave empty for single archive',
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  prefixIcon: const Icon(Broken.scissor),
+                  prefixIcon: const Icon(Icons.content_cut),
                 ),
               ),
               const SizedBox(height: 16),

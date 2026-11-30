@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../services/recycle_bin_service.dart';
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/media_provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../screens/media_category_screen.dart';
@@ -20,7 +20,7 @@ class QuickCategoriesGrid extends StatelessWidget {
     final map = <String, Map<String, dynamic>>{
       'Images': {
         'label': 'Images',
-        'icon': Broken.image,
+        'icon': Icons.image_outlined,
         'color': isDark ? Colors.purpleAccent : Colors.purple,
         'count': '${mediaProvider.getCategoryItemCount("Images")}',
         'isCustom': false,
@@ -28,7 +28,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Videos': {
         'label': 'Videos',
-        'icon': Broken.video,
+        'icon': Icons.movie_outlined,
         'color': isDark ? Colors.redAccent : const Color(0xFFD32F2F),
         'count': '${mediaProvider.getCategoryItemCount("Videos")}',
         'isCustom': false,
@@ -36,7 +36,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Audio': {
         'label': 'Audio',
-        'icon': Broken.music,
+        'icon': Icons.music_note,
         'color': isDark ? Colors.orangeAccent : const Color(0xFFE65100),
         'count': '${mediaProvider.getCategoryItemCount("Audio")}',
         'isCustom': false,
@@ -44,7 +44,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Documents': {
         'label': 'Documents',
-        'icon': Broken.document,
+        'icon': Icons.description_outlined,
         'color': isDark ? Colors.blueAccent : const Color(0xFF1976D2),
         'count': '${mediaProvider.getCategoryItemCount("Documents")}',
         'isCustom': false,
@@ -52,7 +52,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Archives': {
         'label': 'Archives',
-        'icon': Broken.archive,
+        'icon': Icons.archive_outlined,
         'color': isDark ? Colors.tealAccent : const Color(0xFF00796B),
         'count': '${mediaProvider.getCategoryItemCount("Archives")}',
         'isCustom': false,
@@ -60,7 +60,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Downloads': {
         'label': 'Downloads',
-        'icon': Broken.document_download,
+        'icon': Icons.file_download_outlined,
         'color': isDark ? Colors.greenAccent : const Color(0xFF2E7D32),
         'count': '${mediaProvider.getCategoryItemCount("Downloads")}',
         'isCustom': false,
@@ -68,7 +68,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'APKs': {
         'label': 'APKs',
-        'icon': Broken.box,
+        'icon': Icons.archive_outlined,
         'color': isDark ? Colors.amber : const Color(0xFFF57C00),
         'count': '${mediaProvider.getCategoryItemCount("APKs")}',
         'isCustom': false,
@@ -76,7 +76,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Screenshots': {
         'label': 'Screenshots',
-        'icon': Broken.mobile,
+        'icon': Icons.android,
         'color': isDark ? Colors.pinkAccent : const Color(0xFFC2185B),
         'count': '${mediaProvider.getCategoryItemCount("Screenshots")}',
         'isCustom': false,
@@ -84,7 +84,7 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Apps': {
         'label': 'Apps',
-        'icon': Broken.mobile,
+        'icon': Icons.android,
         'color': isDark ? Colors.lightGreenAccent : const Color(0xFF4CAF50),
         'count': 'Manager',
         'isCustom': false,
@@ -92,15 +92,15 @@ class QuickCategoriesGrid extends StatelessWidget {
       },
       'Recycle Bin': {
         'label': 'Recycle Bin',
-        'icon': Broken.trash,
+        'icon': Icons.delete_outline,
         'color': isDark ? Colors.redAccent : const Color(0xFFC62828),
-        'count': 'Bin',
+        'count': '${RecycleBinService.getTrashItems().length}',
         'isCustom': false,
         'action': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecycleBinScreen())),
       },
       'Settings': {
         'label': 'Settings',
-        'icon': Broken.setting_2,
+        'icon': Icons.settings_outlined,
         'color': isDark ? Colors.blueGrey.shade300 : Colors.blueGrey,
         'count': 'Configure',
         'isCustom': false,
@@ -111,7 +111,7 @@ class QuickCategoriesGrid extends StatelessWidget {
     for (final cs in mediaProvider.customShortcuts) {
       map[cs.id] = {
         'label': cs.label,
-        'icon': cs.isDirectory ? Broken.folder : Broken.document,
+        'icon': cs.isDirectory ? Icons.folder : Icons.description_outlined,
         'color': isDark ? Colors.cyanAccent : Colors.cyan,
         'count': cs.isDirectory ? 'Folder' : 'File',
         'isCustom': true,
@@ -180,7 +180,7 @@ class QuickCategoriesGrid extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Broken.setting_2, size: 16, color: theme.colorScheme.primary),
+                      Icon(Icons.settings_outlined, size: 16, color: theme.colorScheme.primary),
                       const SizedBox(width: 4),
                       Text(
                         'Customize',
@@ -192,7 +192,7 @@ class QuickCategoriesGrid extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
           if (activeList.isEmpty)
             Center(
               child: Padding(
@@ -209,12 +209,13 @@ class QuickCategoriesGrid extends StatelessWidget {
               child: GridView.builder(
                 key: ValueKey(activeList.length),
                 shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: (MediaQuery.of(context).size.width / 120).floor().clamp(4, 10),
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 20,
-                  childAspectRatio: 0.82,
+                  crossAxisCount: 5,
+                  crossAxisSpacing: 4,
+                  mainAxisSpacing: 8,
+                  mainAxisExtent: 80, // fixed compact cell height (icon + label + count)
                 ),
                 itemCount: activeList.length,
                 itemBuilder: (context, index) {
@@ -238,22 +239,25 @@ class QuickCategoriesGrid extends StatelessWidget {
                           splashColor: color.withOpacity(0.25),
                           highlightColor: color.withOpacity(0.15),
                           child: Container(
-                            width: 52,
-                            height: 52,
+                            width: 44,
+                            height: 44,
                             alignment: Alignment.center,
-                            child: NfileIcon(icon, color: color, size: 24),
+                            child: NfileIcon(icon, color: color, size: 22),
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        label,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
+                      const SizedBox(height: 4),
+                      // Narrow 5-column cells: shrink long labels instead of truncating them
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                          maxLines: 1,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 1),
                       Text(
@@ -328,7 +332,7 @@ class _CustomizeCategoriesSheet extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
                   child: OutlinedButton.icon(
-                    icon: const NfileIcon(Broken.add, size: 20),
+                    icon: const NfileIcon(Icons.add, size: 20),
                     label: const Text('Add Folder / File Shortcut', style: TextStyle(fontWeight: FontWeight.bold)),
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(46),
@@ -496,7 +500,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
             children: [
               if (isCustom) ...[
                 IconButton(
-                  icon: const NfileIcon(Broken.trash, color: Colors.redAccent, size: 20),
+                  icon: const NfileIcon(Icons.delete_outline, color: Colors.redAccent, size: 20),
                   tooltip: 'Delete Shortcut',
                   onPressed: () => widget.provider.removeCustomShortcut(label),
                 ),
@@ -584,7 +588,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
                           )
                         else
                           IconButton(
-                            icon: const NfileIcon(Broken.trash, color: Colors.redAccent, size: 18),
+                            icon: const NfileIcon(Icons.delete_outline, color: Colors.redAccent, size: 18),
                             tooltip: 'Exclude Location',
                             onPressed: () {
                               widget.provider.excludeDefaultCategoryPath(label, path);
@@ -626,7 +630,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
                         ),
                         child: Row(
                           children: [
-                            const NfileIcon(Broken.folder, size: 16, color: Colors.grey),
+                            const NfileIcon(Icons.folder, size: 16, color: Colors.grey),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
@@ -637,7 +641,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
                               ),
                             ),
                             IconButton(
-                              icon: const NfileIcon(Broken.trash, color: Colors.redAccent, size: 18),
+                              icon: const NfileIcon(Icons.delete_outline, color: Colors.redAccent, size: 18),
                               onPressed: () {
                                 widget.provider.removeCustomCategoryPath(label, path);
                               },
@@ -663,7 +667,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
                       }
                     }
                   },
-                  icon: const NfileIcon(Broken.folder_add, size: 16),
+                  icon: const NfileIcon(Icons.create_new_folder_outlined, size: 16),
                   label: const Text('Add Custom Path', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   style: TextButton.styleFrom(
                     foregroundColor: theme.colorScheme.primary,

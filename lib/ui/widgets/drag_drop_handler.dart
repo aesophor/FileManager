@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../models/drag_payload.dart';
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import 'drag_drop_action_dialog.dart';
 
@@ -136,8 +135,8 @@ class _DragDropHandlerState extends State<DragDropHandler> {
           children: [
             Icon(
               isMultiDrag
-                  ? Broken.document_copy
-                  : (widget.isDirectory ? Broken.folder : FileUtils.getIconForFile(widget.path)),
+                  ? Icons.content_copy
+                  : (widget.isDirectory ? Icons.folder : FileUtils.getIconForFile(widget.path)),
               color: theme.colorScheme.primary,
               size: 22,
             ),

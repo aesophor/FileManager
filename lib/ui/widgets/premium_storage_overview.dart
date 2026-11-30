@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 
@@ -85,7 +84,7 @@ class PremiumStorageOverview extends StatelessWidget {
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: iconBorderColor, width: 1),
                         ),
-                        child: Icon(Broken.folder_2, color: accentColor, size: 26),
+                        child: Icon(Icons.folder_outlined, color: accentColor, size: 26),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -133,7 +132,7 @@ class PremiumStorageOverview extends StatelessWidget {
                               style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11.5),
                             ),
                             SizedBox(width: 4),
-                            Icon(Broken.arrow_right_3, color: Colors.white, size: 14),
+                            Icon(Icons.chevron_right, color: Colors.white, size: 14),
                           ],
                         ),
                       ),

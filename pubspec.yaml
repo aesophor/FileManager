@@ -106,14 +106,6 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  fonts:
-    - family: broken
-      fonts:
-        - asset: assets/fonts/broken.ttf
-    - family: broken_filled
-      fonts:
-        - asset: assets/fonts/broken_filled.ttf
-
   assets:
     - assets/ic_launcher.webp
     - assets/logo/

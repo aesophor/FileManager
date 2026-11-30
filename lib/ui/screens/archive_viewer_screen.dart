@@ -3,7 +3,6 @@ import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
@@ -396,29 +395,29 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
             ? AppBar(
                 backgroundColor: theme.colorScheme.primaryContainer,
                 leading: IconButton(
-                  icon: const Icon(Broken.close_square),
+                  icon: const Icon(Icons.close),
                   onPressed: () => setState(() => _selectedInternalPaths.clear()),
                 ),
                 title: Text('${_selectedInternalPaths.length} selected', style: TextStyle(color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold, fontSize: 18)),
                 actions: [
                   IconButton(
-                    icon: const Icon(Broken.document_copy),
+                    icon: const Icon(Icons.content_copy),
                     tooltip: 'Copy',
                     onPressed: () => _copySelectedToClipboard(isCut: false),
                   ),
                   IconButton(
-                    icon: const Icon(Broken.scissor),
+                    icon: const Icon(Icons.content_cut),
                     tooltip: 'Cut',
                     onPressed: () => _copySelectedToClipboard(isCut: true),
                   ),
                   IconButton(
-                    icon: const Icon(Broken.trash),
+                    icon: const Icon(Icons.delete_outline),
                     color: Colors.redAccent,
                     tooltip: 'Delete',
                     onPressed: _deleteSelectedInternalItems,
                   ),
                   IconButton(
-                    icon: const Icon(Broken.task_square),
+                    icon: const Icon(Icons.checklist),
                     tooltip: 'Select All',
                     onPressed: () {
                       setState(() {
@@ -441,13 +440,13 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                 ),
                 actions: [
                   IconButton(
-                    icon: const Icon(Broken.refresh),
+                    icon: const Icon(Icons.refresh),
                     onPressed: _loadArchive,
                     tooltip: 'Refresh',
                   ),
                   if (items.isNotEmpty)
                     IconButton(
-                      icon: const Icon(Broken.task_square),
+                      icon: const Icon(Icons.checklist),
                       tooltip: 'Select All',
                       onPressed: () {
                         setState(() {
@@ -509,7 +508,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                         borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Icon(
-                                        isSelected ? Broken.tick_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.watch<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
+                                        isSelected ? Icons.check_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.watch<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
                                         color: isSelected ? theme.colorScheme.onPrimary : iconColor,
                                         size: 28,
                                       ),
@@ -541,7 +540,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                       ),
                                     ),
                                     PopupMenuButton<String>(
-                                      icon: const Icon(Broken.more, size: 22),
+                                      icon: const Icon(Icons.more_vert, size: 22),
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                                       position: PopupMenuPosition.under,
                                       elevation: 8,
@@ -555,7 +554,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                           value: 'extract',
                                           child: Row(
                                             children: [
-                                              Icon(Broken.document_download, size: 20, color: theme.colorScheme.primary),
+                                              Icon(Icons.file_download_outlined, size: 20, color: theme.colorScheme.primary),
                                               const SizedBox(width: 12),
                                               const Text('Extract to Current Folder', style: TextStyle(fontWeight: FontWeight.w500)),
                                             ],
@@ -575,12 +574,12 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                 onPressed: _pasteFromClipboard,
                 backgroundColor: theme.colorScheme.primaryContainer,
                 foregroundColor: theme.colorScheme.onPrimaryContainer,
-                icon: const Icon(Broken.document_download),
+                icon: const Icon(Icons.file_download_outlined),
                 label: Text('Paste Here (${provider.clipboardPaths.length})'),
               )
             : FloatingActionButton.extended(
                 onPressed: _addNewFile,
-                icon: const Icon(Broken.add),
+                icon: const Icon(Icons.add),
                 label: const Text('Add File'),
               ),
       ),

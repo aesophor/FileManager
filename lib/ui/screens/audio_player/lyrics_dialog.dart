@@ -7,7 +7,6 @@ import 'package:media_kit/media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
-import '../../../../core/icon_fonts/broken_icons.dart';
 import '../../../../providers/file_manager_provider.dart';
 import '../../widgets/nfile_icon.dart';
 import '../internal_file_picker_screen.dart';
@@ -276,7 +275,7 @@ class _LyricsDialogState extends State<LyricsDialog> {
                         color: theme.colorScheme.primary.withOpacity(0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(Broken.document, color: theme.colorScheme.primary, size: 20),
+                      child: Icon(Icons.description_outlined, color: theme.colorScheme.primary, size: 20),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -346,7 +345,7 @@ class _LyricsDialogState extends State<LyricsDialog> {
               color: Colors.white.withOpacity(0.04),
               shape: BoxShape.circle,
             ),
-            child: Icon(Broken.music, size: 48, color: Colors.white.withOpacity(0.3)),
+            child: Icon(Icons.music_note, size: 48, color: Colors.white.withOpacity(0.3)),
           ),
           const SizedBox(height: 20),
           const Text(
@@ -369,7 +368,7 @@ class _LyricsDialogState extends State<LyricsDialog> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               elevation: 0,
             ),
-            icon: const Icon(Broken.document_upload, size: 18),
+            icon: const Icon(Icons.file_upload_outlined, size: 18),
             label: const Text('Load LRC File', style: TextStyle(fontWeight: FontWeight.bold)),
             onPressed: _pickLrcManually,
           ),

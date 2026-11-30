@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'selection_action_bar.dart'; // To access PropertiesModalDialog
 import 'file_action_dialogs.dart';
 import 'create_archive_dialog.dart';
@@ -97,10 +96,10 @@ class SelectionContextBottomSheet extends StatelessWidget {
                       ),
                       child: Icon(
                         !isSingle 
-                            ? Broken.tick_square 
+                            ? Icons.check_box_outlined 
                             : isFolder 
-                                ? Broken.folder 
-                                : Broken.document,
+                                ? Icons.folder 
+                                : Icons.description_outlined,
                         color: theme.colorScheme.primary,
                         size: 26,
                       ),
@@ -132,7 +131,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Broken.close_circle, size: 24),
+                      icon: const Icon(Icons.cancel_outlined, size: 24),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -143,7 +142,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             
             _buildMenuItem(
               context: context,
-              icon: Broken.document_copy,
+              icon: Icons.content_copy,
               label: 'Copy Selected',
               onTap: () {
                 Navigator.pop(context);
@@ -155,7 +154,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             ),
             _buildMenuItem(
               context: context,
-              icon: Broken.scissor,
+              icon: Icons.content_cut,
               label: 'Cut Selected',
               onTap: () {
                 Navigator.pop(context);
@@ -168,7 +167,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             if (isSingle)
               _buildMenuItem(
                 context: context,
-                icon: Broken.edit,
+                icon: Icons.edit_outlined,
                 label: 'Rename',
                 onTap: () async {
                   Navigator.pop(context);
@@ -189,7 +188,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             else
               _buildMenuItem(
                 context: context,
-                icon: Broken.edit,
+                icon: Icons.edit_outlined,
                 label: 'Rename',
                 onTap: () async {
                   Navigator.pop(context);
@@ -199,7 +198,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             if (isSingle && !isFolder)
               _buildMenuItem(
                 context: context,
-                icon: Broken.eye,
+                icon: Icons.visibility_outlined,
                 label: 'Open with...',
                 onTap: () {
                   Navigator.pop(context);
@@ -208,7 +207,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
               ),
             _buildMenuItem(
               context: context,
-              icon: Broken.box_add,
+              icon: Icons.folder_zip_outlined,
               label: 'Archive (Compress)',
               onTap: () async {
                 Navigator.pop(context);
@@ -245,7 +244,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             ),
             _buildMenuItem(
               context: context,
-              icon: Broken.info_circle,
+              icon: Icons.info_outline,
               label: 'Properties & Info',
               onTap: () {
                 Navigator.pop(context);
@@ -261,7 +260,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
             const Divider(height: 1),
             _buildMenuItem(
               context: context,
-              icon: Broken.trash,
+              icon: Icons.delete_outline,
               label: 'Delete Selected',
               color: Colors.redAccent,
               onTap: () async {

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/vault_service.dart';
@@ -130,7 +129,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      Broken.security_safe,
+                      Icons.security,
                       color: theme.colorScheme.primary,
                       size: 32,
                     ),
@@ -165,7 +164,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Broken.lock, size: 20),
+                          Icon(Icons.lock_outline, size: 20),
                           SizedBox(width: 8),
                           Text('Secure Import (Sandbox)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         ],
@@ -184,7 +183,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Broken.flash_1, size: 20),
+                          Icon(Icons.flash_on, size: 20),
                           SizedBox(width: 8),
                           Text('In-Place Scramble (Fast)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         ],
@@ -436,7 +435,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Broken.info_circle, color: Colors.blueAccent),
+              Icon(Icons.info_outline, color: Colors.blueAccent),
               SizedBox(width: 8),
               Text('Security Details', style: TextStyle(fontWeight: FontWeight.bold)),
             ],
@@ -527,7 +526,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Broken.arrow_left, size: 26),
+                      icon: const Icon(Icons.arrow_back, size: 26),
                       onPressed: () => Navigator.pop(context),
                     ),
                     const SizedBox(width: 8),
@@ -548,7 +547,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Broken.security_card, color: Colors.green, size: 16),
+                          Icon(Icons.credit_card, color: Colors.green, size: 16),
                           SizedBox(width: 6),
                           Text(
                             'Active',
@@ -575,7 +574,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: 'Search scrambled files...',
-                    prefixIcon: const Icon(Broken.search_normal),
+                    prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
                             icon: const Icon(Icons.clear_rounded),
@@ -621,7 +620,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
         backgroundColor: theme.colorScheme.primary,
         foregroundColor: Colors.white,
         elevation: 4,
-        icon: const Icon(Broken.add_square),
+        icon: const Icon(Icons.add),
         label: const Text(
           'Hide Files',
           style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.3),
@@ -744,7 +743,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Broken.security_safe,
+                Icons.security,
                 size: 64,
                 color: theme.colorScheme.primary,
               ),
@@ -844,7 +843,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   ),
                   const SizedBox(width: 8),
                   Icon(
-                    rec.isInPlace ? Broken.flash_1 : Broken.lock,
+                    rec.isInPlace ? Icons.flash_on : Icons.lock_outline,
                     size: 13,
                     color: rec.isInPlace ? Colors.orangeAccent : theme.colorScheme.primary,
                   ),
@@ -880,7 +879,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   value: 'unlock',
                   child: Row(
                     children: [
-                      Icon(Broken.unlock, size: 18),
+                      Icon(Icons.lock_open, size: 18),
                       SizedBox(width: 10),
                       Text('Restore (Unhide)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     ],
@@ -890,7 +889,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   value: 'info',
                   child: Row(
                     children: [
-                      Icon(Broken.info_circle, size: 18),
+                      Icon(Icons.info_outline, size: 18),
                       SizedBox(width: 10),
                       Text('Details', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     ],
@@ -901,7 +900,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   value: 'delete',
                   child: Row(
                     children: [
-                      Icon(Broken.trash, size: 18, color: theme.colorScheme.error),
+                      Icon(Icons.delete_outline, size: 18, color: theme.colorScheme.error),
                       const SizedBox(width: 10),
                       Text(
                         'Delete Permanently',

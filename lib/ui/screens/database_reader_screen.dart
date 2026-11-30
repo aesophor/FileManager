@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import '../../../core/icon_fonts/broken_icons.dart';
 
 class DatabaseReaderScreen extends StatefulWidget {
   final String filePath;
@@ -233,9 +232,9 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
           indicatorWeight: 3,
           labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
           tabs: const [
-            Tab(text: 'Browse Data', icon: Icon(Broken.document, size: 20)),
-            Tab(text: 'Table Schema', icon: Icon(Broken.info_circle, size: 20)),
-            Tab(text: 'SQL Console', icon: Icon(Broken.code, size: 20)),
+            Tab(text: 'Browse Data', icon: Icon(Icons.description_outlined, size: 20)),
+            Tab(text: 'Table Schema', icon: Icon(Icons.info_outline, size: 20)),
+            Tab(text: 'SQL Console', icon: Icon(Icons.code, size: 20)),
           ],
         ),
       ),
@@ -248,7 +247,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(Broken.danger, size: 48, color: theme.colorScheme.error),
+                        Icon(Icons.warning_amber, size: 48, color: theme.colorScheme.error),
                         const SizedBox(height: 16),
                         Text(
                           'Failed to open database',
@@ -309,7 +308,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                               value: t,
                               child: Row(
                                 children: [
-                                  Icon(Broken.folder, size: 18, color: theme.colorScheme.primary),
+                                  Icon(Icons.folder, size: 18, color: theme.colorScheme.primary),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -344,7 +343,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                       foregroundColor: theme.colorScheme.onPrimaryContainer,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    icon: const Icon(Broken.import, size: 20),
+                    icon: const Icon(Icons.file_download_outlined, size: 20),
                     onPressed: () => _exportToCsv(_tableColumns, _tableRows, _selectedTable ?? 'table'),
                     tooltip: 'Export Table to CSV',
                   ),
@@ -365,7 +364,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                         style: const TextStyle(fontSize: 13.5),
                         decoration: InputDecoration(
                           hintText: 'Search rows...',
-                          prefixIcon: const Icon(Broken.search_normal, size: 16),
+                          prefixIcon: const Icon(Icons.search, size: 16),
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(vertical: 12),
                           suffixIcon: _searchQuery.isNotEmpty
@@ -407,7 +406,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Broken.info_circle, size: 36, color: theme.colorScheme.onSurface.withOpacity(0.3)),
+                          Icon(Icons.info_outline, size: 36, color: theme.colorScheme.onSurface.withOpacity(0.3)),
                           const SizedBox(height: 8),
                           Text('No rows found', style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.5))),
                         ],
@@ -473,7 +472,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Broken.arrow_left_2, size: 18),
+                    icon: const Icon(Icons.arrow_back, size: 18),
                     onPressed: _offset > 0
                         ? () {
                             setState(() {
@@ -485,7 +484,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                   ),
                   const SizedBox(width: 8),
                   IconButton(
-                    icon: const Icon(Broken.arrow_right_3, size: 18),
+                    icon: const Icon(Icons.chevron_right, size: 18),
                     onPressed: _tableRows.length == _limit
                         ? () {
                             setState(() {
@@ -529,7 +528,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
             leading: CircleAvatar(
               backgroundColor: isPk ? theme.colorScheme.primary.withOpacity(0.15) : theme.colorScheme.surfaceVariant,
               child: Icon(
-                isPk ? Broken.key : Broken.document_text,
+                isPk ? Icons.key : Icons.article_outlined,
                 color: isPk ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
                 size: 20,
               ),
@@ -647,7 +646,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                     children: [
                       if (_sqlResultRows.isNotEmpty) ...[
                         IconButton(
-                          icon: const Icon(Broken.import, size: 20),
+                          icon: const Icon(Icons.file_download_outlined, size: 20),
                           onPressed: () => _exportToCsv(_sqlResultColumns, _sqlResultRows, 'query'),
                           tooltip: 'Export Results to CSV',
                         ),
@@ -660,7 +659,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
                         ),
                         icon: _isSqlRunning
                             ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Broken.play, size: 16),
+                            : const Icon(Icons.play_arrow, size: 16),
                         label: const Text('Run Query', style: TextStyle(fontWeight: FontWeight.bold)),
                         onPressed: _isSqlRunning ? null : _runCustomSql,
                       ),
@@ -685,7 +684,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
               ),
               child: Row(
                 children: [
-                  const Icon(Broken.danger, color: Colors.redAccent, size: 20),
+                  const Icon(Icons.warning_amber, color: Colors.redAccent, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

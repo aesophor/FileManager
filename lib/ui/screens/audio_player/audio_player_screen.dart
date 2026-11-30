@@ -4,7 +4,6 @@ import 'package:media_kit/media_kit.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../services/audio_background_handler.dart';
 import '../../../services/preferences_service.dart';
 import 'audio_artwork_widget.dart';
@@ -272,7 +271,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Row(
           children: [
-            Icon(Broken.timer, color: Colors.deepPurpleAccent),
+            Icon(Icons.timer_outlined, color: Colors.deepPurpleAccent),
             const SizedBox(width: 10),
             Text('Sleep Timer', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
           ],
@@ -571,7 +570,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
               ),
               const Divider(color: Colors.white12, height: 1),
               ListTile(
-                leading: Icon(Broken.document, color: Colors.white),
+                leading: Icon(Icons.description_outlined, color: Colors.white),
                 title: const Text('View Synchronized Lyrics', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -587,7 +586,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                 },
               ),
               ListTile(
-                leading: Icon(Broken.timer, color: Colors.white),
+                leading: Icon(Icons.timer_outlined, color: Colors.white),
                 title: const Text('Set Sleep Timer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -656,7 +655,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen>
                   child: Row(
                     children: [
                       IconButton(
-                        icon: Icon(Broken.arrow_down_2, size: 28),
+                        icon: Icon(Icons.keyboard_arrow_down, size: 28),
                         onPressed: () => Navigator.pop(context),
                       ),
                       Expanded(

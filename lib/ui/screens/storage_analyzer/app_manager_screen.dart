@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../models/app_info_model.dart';
 import '../../../services/app_manager_service.dart';
 import '../../../core/utils.dart';
@@ -155,11 +154,11 @@ class _AppManagerScreenState extends State<AppManagerScreen> with SingleTickerPr
         backgroundColor: theme.colorScheme.surface,
         leading: _isSelectionMode
             ? IconButton(
-                icon: const Icon(Broken.close_square),
+                icon: const Icon(Icons.close),
                 onPressed: _clearSelection,
               )
             : IconButton(
-                icon: const Icon(Broken.arrow_left),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.pop(context),
               ),
         title: _isSelectionMode
@@ -174,7 +173,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> with SingleTickerPr
         actions: [
           if (_isSelectionMode)
             IconButton(
-              icon: const Icon(Broken.task_square),
+              icon: const Icon(Icons.checklist),
               onPressed: () => _selectAll(processedApps),
               tooltip: 'Select All',
             )
@@ -225,7 +224,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> with SingleTickerPr
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(
                         children: [
-                          Icon(Broken.search_normal, color: theme.colorScheme.primary, size: 20),
+                          Icon(Icons.search, color: theme.colorScheme.primary, size: 20),
                           const SizedBox(width: 12),
                           Expanded(
                             child: TextField(
@@ -352,7 +351,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> with SingleTickerPr
         children: [
           Row(
             children: [
-              Icon(Broken.info_circle, color: theme.colorScheme.primary, size: 20),
+              Icon(Icons.info_outline, color: theme.colorScheme.primary, size: 20),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(

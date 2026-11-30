@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:xml/xml.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class DocumentViewerScreen extends StatefulWidget {
   final String filePath;
@@ -564,21 +563,21 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   IconData get _fileIcon {
     switch (_ext) {
       case '.pdf':
-        return Broken.document;
+        return Icons.description_outlined;
       case '.doc':
       case '.docx':
-        return Broken.document_text;
+        return Icons.article_outlined;
       case '.xls':
       case '.xlsx':
-        return Broken.document_text;
+        return Icons.article_outlined;
       case '.ppt':
       case '.pptx':
-        return Broken.presention_chart;
+        return Icons.slideshow_outlined;
       case '.txt':
       case '.md':
-        return Broken.note_2;
+        return Icons.sticky_note_2_outlined;
       default:
-        return Broken.document;
+        return Icons.description_outlined;
     }
   }
 
@@ -863,7 +862,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                         fontSize: 12,
                       ),
                     ),
-                    const Icon(Broken.presention_chart, color: Colors.orangeAccent, size: 20),
+                    const Icon(Icons.slideshow_outlined, color: Colors.orangeAccent, size: 20),
                   ],
                 ),
                 const Divider(height: 24),

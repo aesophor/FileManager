@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class BatchRenameDialog extends StatefulWidget {
   final FileManagerProvider provider;
@@ -286,7 +285,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
-                    Broken.edit,
+                    Icons.edit_outlined,
                     color: theme.colorScheme.primary,
                     size: 24,
                   ),
@@ -346,7 +345,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
                       child: Row(
                         children: [
                           Icon(
-                            isDir ? Broken.folder : Broken.document,
+                            isDir ? Icons.folder : Icons.description_outlined,
                             size: 18,
                             color: isDir
                                 ? Colors.amber.shade700
@@ -468,7 +467,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
                       floatingLabelBehavior: FloatingLabelBehavior.always,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      prefixIcon: Icon(Broken.edit, size: 20, color: theme.colorScheme.primary.withOpacity(0.6)),
+                      prefixIcon: Icon(Icons.edit_outlined, size: 20, color: theme.colorScheme.primary.withOpacity(0.6)),
                     ),
                   ),
                 ),
@@ -611,7 +610,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
                   children: [
                     OutlinedButton.icon(
                       onPressed: _showFullPreviewSheet,
-                      icon: const Icon(Broken.eye, size: 16),
+                      icon: const Icon(Icons.visibility_outlined, size: 16),
                       label: const Text('Preview'),
                       style: OutlinedButton.styleFrom(
                         shape: RoundedRectangleBorder(
@@ -736,7 +735,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
                               Row(
                                 children: [
                                   Icon(
-                                    isDir ? Broken.folder : Broken.document,
+                                    isDir ? Icons.folder : Icons.description_outlined,
                                     size: 16,
                                     color: isDir
                                         ? Colors.amber.shade700

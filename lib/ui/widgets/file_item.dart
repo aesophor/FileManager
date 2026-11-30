@@ -6,7 +6,6 @@ import 'package:flutter_avif/flutter_avif.dart';
 import 'nfile_icon.dart';
 import '../../models/file_item_model.dart';
 import '../../core/utils.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import '../../providers/media_provider.dart';
@@ -147,7 +146,7 @@ class FileItem extends StatelessWidget {
               ),
               if (!context.select<FileManagerProvider, bool>((p) => p.hideActionMenuButtons))
                 PopupMenuButton<String>(
-                  icon: const NfileIcon(Broken.more, size: 22),
+                  icon: const NfileIcon(Icons.more_vert, size: 22),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   position: PopupMenuPosition.under,
                   elevation: 8,
@@ -157,7 +156,7 @@ class FileItem extends StatelessWidget {
                       if (showShowInLocationOption)
                         const PopupMenuItem(
                           value: 'show_in_location',
-                          child: Row(children: [NfileIcon(Broken.folder_open, size: 20), SizedBox(width: 12), Text('Show in location', style: TextStyle(fontWeight: FontWeight.w500))]),
+                          child: Row(children: [NfileIcon(Icons.folder_open, size: 20), SizedBox(width: 12), Text('Show in location', style: TextStyle(fontWeight: FontWeight.w500))]),
                         ),
                       if (showShowInLocationOption)
                         const PopupMenuItem(
@@ -165,14 +164,14 @@ class FileItem extends StatelessWidget {
                           child: Row(children: [Icon(Icons.share_outlined, size: 20), SizedBox(width: 12), Text('Share', style: TextStyle(fontWeight: FontWeight.w500))]),
                         ),
                       if (isArchive)
-                        const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Broken.archive, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Broken.box_add, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Broken.document_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Broken.scissor, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Broken.edit, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
+                        const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
-                        child: Row(children: [NfileIcon(Broken.trash, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
+                        child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
                       ),
                     ];
                   },
@@ -350,7 +349,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
     final isApk = widget.file.path.toLowerCase().endsWith('.apk') || widget.file.path.toLowerCase().endsWith('.xapk') || widget.file.path.toLowerCase().endsWith('.apks') || widget.file.path.toLowerCase().endsWith('.apkm');
 
     if (widget.isSelected) {
-      return Icon(FileUtils.getAdaptiveIcon(Broken.tick_circle), color: Theme.of(context).colorScheme.onPrimary, size: 28 * widget.iconScale);
+      return Icon(FileUtils.getAdaptiveIcon(Icons.check_circle), color: Theme.of(context).colorScheme.onPrimary, size: 28 * widget.iconScale);
     }
 
     if (!showMediaPreviews) {
@@ -367,7 +366,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.mobile), color: widget.iconColor, size: 28 * widget.iconScale),
+        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.android), color: widget.iconColor, size: 28 * widget.iconScale),
       );
     }
 
@@ -379,7 +378,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
           width: double.infinity,
           height: double.infinity,
           cacheWidth: 160,
-          errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image), color: widget.iconColor, size: 28 * widget.iconScale),
+          errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.image_outlined), color: widget.iconColor, size: 28 * widget.iconScale),
         );
       }
       return Image.file(
@@ -388,7 +387,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         width: double.infinity,
         height: double.infinity,
         cacheWidth: 160,
-        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.image), color: widget.iconColor, size: 28 * widget.iconScale),
+        errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.image_outlined), color: widget.iconColor, size: 28 * widget.iconScale),
       );
     }
 
@@ -401,13 +400,13 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.video), color: widget.iconColor, size: 28 * widget.iconScale),
+            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.movie_outlined), color: widget.iconColor, size: 28 * widget.iconScale),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(FileUtils.getAdaptiveIcon(Broken.video), color: Colors.white, size: 16 * widget.iconScale),
+              child: Icon(FileUtils.getAdaptiveIcon(Icons.movie_outlined), color: Colors.white, size: 16 * widget.iconScale),
             ),
           ),
         ],
@@ -423,13 +422,13 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Broken.music), color: widget.iconColor, size: 28 * widget.iconScale),
+            errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.music_note), color: widget.iconColor, size: 28 * widget.iconScale),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(FileUtils.getAdaptiveIcon(Broken.music), color: Colors.white, size: 16 * widget.iconScale),
+              child: Icon(FileUtils.getAdaptiveIcon(Icons.music_note), color: Colors.white, size: 16 * widget.iconScale),
             ),
           ),
         ],

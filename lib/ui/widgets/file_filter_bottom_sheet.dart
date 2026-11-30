@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/file_filter_type.dart';
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class FileFilterBottomSheet extends StatelessWidget {
   const FileFilterBottomSheet({super.key});
@@ -31,42 +30,42 @@ class FileFilterBottomSheet extends StatelessWidget {
         type: FileFilterType.all,
         label: 'All Files',
         subtitle: 'Show all files and folders in this directory',
-        icon: Broken.category,
+        icon: Icons.category_outlined,
         color: theme.colorScheme.primary,
       ),
       _FilterItem(
         type: FileFilterType.documents,
         label: 'Documents only',
         subtitle: 'PDFs, Word docs, spreadsheets, texts, and e-books',
-        icon: Broken.document,
+        icon: Icons.description_outlined,
         color: Colors.blueAccent,
       ),
       _FilterItem(
         type: FileFilterType.images,
         label: 'Images only',
         subtitle: 'JPEGs, PNGs, WebPs, and raw photo formats',
-        icon: Broken.image,
+        icon: Icons.image_outlined,
         color: Colors.purpleAccent,
       ),
       _FilterItem(
         type: FileFilterType.audio,
         label: 'Audio only',
         subtitle: 'MP3s, WAVs, AACs, and high-fidelity audios',
-        icon: Broken.music,
+        icon: Icons.music_note,
         color: Colors.greenAccent,
       ),
       _FilterItem(
         type: FileFilterType.videos,
         label: 'Videos only',
         subtitle: 'MP4s, MKVs, WebMs, and high-res video clips',
-        icon: Broken.video,
+        icon: Icons.movie_outlined,
         color: Colors.redAccent,
       ),
       _FilterItem(
         type: FileFilterType.archives,
         label: 'Archives only',
         subtitle: 'ZIPs, 7Zs, RARs, and other compressed assets',
-        icon: Broken.archive,
+        icon: Icons.archive_outlined,
         color: Colors.brown,
       ),
     ];

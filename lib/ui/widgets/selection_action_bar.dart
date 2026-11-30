@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../services/pin_service.dart';
 import 'file_action_dialogs.dart';
@@ -41,7 +40,7 @@ class SelectionActionBar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             _ActionButton(
-              icon: Broken.document_copy,
+              icon: Icons.content_copy,
               label: 'Copy',
               hideLabel: provider.hideActionText,
               onTap: () {
@@ -52,7 +51,7 @@ class SelectionActionBar extends StatelessWidget {
               },
             ),
             _ActionButton(
-              icon: Broken.scissor,
+              icon: Icons.content_cut,
               label: 'Cut',
               hideLabel: provider.hideActionText,
               onTap: () {
@@ -63,7 +62,7 @@ class SelectionActionBar extends StatelessWidget {
               },
             ),
             _ActionButton(
-              icon: Broken.trash,
+              icon: Icons.delete_outline,
               label: 'Delete',
               color: Colors.redAccent,
               hideLabel: provider.hideActionText,
@@ -79,7 +78,7 @@ class SelectionActionBar extends StatelessWidget {
               },
             ),
             _ActionButton(
-              icon: Broken.edit,
+              icon: Icons.edit_outlined,
               label: 'Rename',
               hideLabel: provider.hideActionText,
               onTap: () async {
@@ -103,7 +102,7 @@ class SelectionActionBar extends StatelessWidget {
               },
             ),
             _ActionButton(
-              icon: Broken.info_circle,
+              icon: Icons.info_outline,
               label: 'Properties',
               hideLabel: provider.hideActionText,
               onTap: () => _showPropertiesModal(context, provider),
@@ -112,7 +111,7 @@ class SelectionActionBar extends StatelessWidget {
               icon: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Broken.more, size: 24),
+                  const Icon(Icons.more_vert, size: 24),
                   if (!provider.hideActionText) ...[
                     const SizedBox(height: 4),
                     const Text('More', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
@@ -186,7 +185,7 @@ class SelectionActionBar extends StatelessWidget {
                     value: 'archive',
                     child: Row(
                       children: [
-                        Icon(Broken.box_add, size: 20),
+                        Icon(Icons.folder_zip_outlined, size: 20),
                         SizedBox(width: 12),
                         Text('Archive', style: TextStyle(fontWeight: FontWeight.w500)),
                       ],
@@ -197,7 +196,7 @@ class SelectionActionBar extends StatelessWidget {
                       value: 'paste',
                       child: Row(
                         children: [
-                          Icon(Broken.clipboard, size: 20),
+                          Icon(Icons.content_paste, size: 20),
                           SizedBox(width: 12),
                           Text('Paste Here', style: TextStyle(fontWeight: FontWeight.w500)),
                         ],
@@ -217,7 +216,7 @@ class SelectionActionBar extends StatelessWidget {
                     value: 'select_all',
                     child: Row(
                       children: [
-                        Icon(Broken.tick_square, size: 20),
+                        Icon(Icons.check_box_outlined, size: 20),
                         SizedBox(width: 12),
                         Text('Select All', style: TextStyle(fontWeight: FontWeight.w500)),
                       ],
@@ -378,7 +377,7 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          Icon(Broken.info_circle, color: theme.colorScheme.primary, size: 28),
+          Icon(Icons.info_outline, color: theme.colorScheme.primary, size: 28),
           const SizedBox(width: 12),
           const Text('Properties', style: TextStyle(fontWeight: FontWeight.bold)),
         ],
@@ -562,7 +561,7 @@ class _CopyablePropertyRow extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    Icon(Broken.document_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+                    Icon(Icons.content_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
                   ],
                 ),
               ),

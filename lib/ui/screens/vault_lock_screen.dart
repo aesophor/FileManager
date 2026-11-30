@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/vault_service.dart';
 import 'vault_explorer_screen.dart';
 
@@ -186,7 +185,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
                 child: Padding(
                   padding: const EdgeInsets.only(left: 12.0, top: 12.0),
                   child: IconButton(
-                    icon: const Icon(Broken.arrow_left, size: 26),
+                    icon: const Icon(Icons.arrow_back, size: 26),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
@@ -211,7 +210,7 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
                       ],
                     ),
                     child: Icon(
-                      Broken.lock,
+                      Icons.lock_outline,
                       size: 48,
                       color: theme.colorScheme.primary,
                     ),

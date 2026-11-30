@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import 'html_viewer_screen.dart';
 import 'markdown_viewer_screen.dart';
@@ -479,7 +478,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                   final isSelected = lang['key'] == _selectedLanguage;
                   return ListTile(
                     title: Text(lang['name']!),
-                    trailing: isSelected ? Icon(Broken.tick_circle, color: Theme.of(context).colorScheme.primary) : null,
+                    trailing: isSelected ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
                     onTap: () {
                       setState(() {
                         _selectedLanguage = lang['key']!;
@@ -524,7 +523,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         backgroundColor: theme.colorScheme.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Broken.arrow_left),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -542,7 +541,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         ),
         actions: [
           IconButton(
-            icon: Icon(_showFindReplace ? Broken.search_zoom_out : Broken.search_normal),
+            icon: Icon(_showFindReplace ? Icons.zoom_out : Icons.search),
             tooltip: 'Find / Replace',
             onPressed: () => setState(() => _showFindReplace = !_showFindReplace),
           ),
@@ -557,12 +556,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
             )
           else
             IconButton(
-              icon: const Icon(Broken.save_2),
+              icon: const Icon(Icons.save_outlined),
               tooltip: 'Save File',
               onPressed: _saveFile,
             ),
           PopupMenuButton<String>(
-            icon: const Icon(Broken.more),
+            icon: const Icon(Icons.more_vert),
             tooltip: 'More Options',
             onSelected: (value) async {
               if (value == 'html_preview') {
@@ -610,36 +609,36 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
               if (isHtml)
                 const PopupMenuItem(
                   value: 'html_preview',
-                  child: Row(children: [Icon(Broken.global, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('HTML Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
+                  child: Row(children: [Icon(Icons.public, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('HTML Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
                 ),
               if (isMd)
                 const PopupMenuItem(
                   value: 'md_preview',
-                  child: Row(children: [Icon(Broken.document_text, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('Markdown Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
+                  child: Row(children: [Icon(Icons.article_outlined, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('Markdown Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
                 ),
               PopupMenuItem(
                 value: 'reset_zoom',
-                child: Row(children: [const Icon(Broken.search_zoom_in_1, size: 18), const SizedBox(width: 12), Text('Default Zoom (${_fontSize.toInt()}pt)')]),
+                child: Row(children: [const Icon(Icons.zoom_in, size: 18), const SizedBox(width: 12), Text('Default Zoom (${_fontSize.toInt()}pt)')]),
               ),
               PopupMenuItem(
                 value: 'lock_zoom',
-                child: Row(children: [Icon(_zoomLocked ? Broken.lock_1 : Broken.unlock, size: 18), const SizedBox(width: 12), Text(_zoomLocked ? 'Unlock Zoom' : 'Lock Zoom')]),
+                child: Row(children: [Icon(_zoomLocked ? Icons.lock_outline : Icons.lock_open, size: 18), const SizedBox(width: 12), Text(_zoomLocked ? 'Unlock Zoom' : 'Lock Zoom')]),
               ),
               PopupMenuItem(
                 value: 'word_wrap',
-                child: Row(children: [Icon(_wordWrap ? Broken.textalign_justifycenter : Broken.textalign_left, size: 18), const SizedBox(width: 12), Text(_wordWrap ? 'Word Wrap: ON' : 'Word Wrap: OFF')]),
+                child: Row(children: [Icon(_wordWrap ? Icons.format_align_justify : Icons.format_align_left, size: 18), const SizedBox(width: 12), Text(_wordWrap ? 'Word Wrap: ON' : 'Word Wrap: OFF')]),
               ),
               PopupMenuItem(
                 value: 'read_only',
-                child: Row(children: [Icon(_readOnly ? Broken.lock_1 : Broken.edit, size: 18), const SizedBox(width: 12), Text(_readOnly ? 'Edit Lock: ON' : 'Edit Lock: OFF')]),
+                child: Row(children: [Icon(_readOnly ? Icons.lock_outline : Icons.edit_outlined, size: 18), const SizedBox(width: 12), Text(_readOnly ? 'Edit Lock: ON' : 'Edit Lock: OFF')]),
               ),
               PopupMenuItem(
                 value: 'toggle_line_numbers',
-                child: Row(children: [Icon(_showLineNumbers ? Broken.eye_slash : Broken.eye, size: 18), const SizedBox(width: 12), Text(_showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers')]),
+                child: Row(children: [Icon(_showLineNumbers ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18), const SizedBox(width: 12), Text(_showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers')]),
               ),
               PopupMenuItem(
                 value: 'syntax',
-                child: Row(children: [const Icon(Broken.code, size: 18), const SizedBox(width: 12), Text('Syntax ($_selectedLanguage)')]),
+                child: Row(children: [const Icon(Icons.code, size: 18), const SizedBox(width: 12), Text('Syntax ($_selectedLanguage)')]),
               ),
             ],
           ),
@@ -658,7 +657,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Broken.search_normal, size: 18),
+                            const Icon(Icons.search, size: 18),
                             const SizedBox(width: 8),
                             Expanded(
                               child: SizedBox(
@@ -674,14 +673,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                                 ),
                               ),
                             ),
-                            IconButton(icon: const Icon(Broken.arrow_right_3), onPressed: _findNext),
+                            IconButton(icon: const Icon(Icons.chevron_right), onPressed: _findNext),
                           ],
                         ),
                         if (!_readOnly) ...[
                           const SizedBox(height: 6),
                           Row(
                             children: [
-                              const Icon(Broken.edit, size: 18),
+                              const Icon(Icons.edit_outlined, size: 18),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: SizedBox(
@@ -779,12 +778,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                     child: Row(
                       children: [
                         IconButton(
-                          icon: const Icon(Broken.rotate_left, size: 18),
+                          icon: const Icon(Icons.rotate_left, size: 18),
                           tooltip: 'Undo',
                           onPressed: _history.length > 1 ? _undo : null,
                         ),
                         IconButton(
-                          icon: const Icon(Broken.rotate_right_1, size: 18),
+                          icon: const Icon(Icons.rotate_right, size: 18),
                           tooltip: 'Redo',
                           onPressed: _redoHistory.isNotEmpty ? _redo : null,
                         ),

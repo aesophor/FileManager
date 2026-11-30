@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class AboutNFileScreen extends StatelessWidget {
   const AboutNFileScreen({super.key});
@@ -131,7 +130,7 @@ class AboutNFileScreen extends StatelessWidget {
                               errorBuilder: (context, error, stackTrace) {
                                 // Fallback icon in case asset load fails
                                 return Icon(
-                                  Broken.folder_open,
+                                  Icons.folder_open,
                                   color: theme.colorScheme.primary,
                                   size: 40,
                                 );
@@ -220,25 +219,25 @@ class AboutNFileScreen extends StatelessWidget {
                     children: [
                       _buildFeatureTile(
                         context,
-                        icon: Broken.flash,
+                        icon: Icons.flash_on,
                         title: 'Extreme Speed',
                         subtitle: 'Stateless caching & async scans',
                       ),
                       _buildFeatureTile(
                         context,
-                        icon: Broken.lock,
+                        icon: Icons.lock_outline,
                         title: 'Vault Secure',
                         subtitle: 'Encrypted safe workspace',
                       ),
                       _buildFeatureTile(
                         context,
-                        icon: Broken.wifi_square,
+                        icon: Icons.wifi,
                         title: 'Servers Hub',
                         subtitle: 'FTP, LAN, SFTP & WebDAV',
                       ),
                       _buildFeatureTile(
                         context,
-                        icon: Broken.magicpen,
+                        icon: Icons.auto_fix_high,
                         title: 'Rich UI',
                         subtitle: 'AMOLED Black & beautiful seeds',
                       ),
@@ -265,7 +264,7 @@ class AboutNFileScreen extends StatelessWidget {
 
                   _buildSocialAction(
                     context,
-                    icon: Broken.magic_star,
+                    icon: Icons.auto_awesome,
                     label: 'Star on Repository',
                     onTap: () => _launchUrl(context, 'https://github.com/Senzme/NFile'),
                   ),
@@ -279,7 +278,7 @@ class AboutNFileScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                   _buildSocialAction(
                     context,
-                    icon: Broken.send,
+                    icon: Icons.send,
                     label: 'Share App with Friends',
                     onTap: () {
                       Share.share(

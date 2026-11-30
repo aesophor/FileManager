@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:photo_manager/photo_manager.dart';
-import 'package:nfile/core/icon_fonts/broken_icons.dart';
 import 'package:nfile/services/preferences_service.dart';
 import 'video_loading_indicator.dart';
 import 'video_seek_indicator.dart';
@@ -542,7 +541,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Broken.forward, color: Colors.deepPurpleAccent.shade100, size: 20),
+                      Icon(Icons.forward, color: Colors.deepPurpleAccent.shade100, size: 20),
                       const SizedBox(width: 8),
                       const Text(
                         'Speed 2.0x',
@@ -564,10 +563,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                 child: VerticalSliderWidget(
                   value: _isMuted ? 0.0 : _volume,
                   icon: _isMuted || _volume == 0
-                      ? Broken.volume_slash
+                      ? Icons.volume_off
                       : _volume > 0.5
-                          ? Broken.volume_high
-                          : Broken.volume_low,
+                          ? Icons.volume_up
+                          : Icons.volume_down,
                   label: 'Volume',
                 ),
               ),
@@ -580,7 +579,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               child: Center(
                 child: VerticalSliderWidget(
                   value: _brightness,
-                  icon: Broken.sun_1,
+                  icon: Icons.light_mode_outlined,
                   label: 'Brightness',
                 ),
               ),

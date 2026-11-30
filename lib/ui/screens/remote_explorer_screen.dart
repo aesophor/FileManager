@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
@@ -475,7 +474,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                 color: theme.colorScheme.onSurface.withOpacity(0.35),
               ),
               prefixIcon: Icon(
-                Broken.folder_open,
+                Icons.folder_open,
                 size: 18,
                 color: theme.colorScheme.primary,
               ),
@@ -577,7 +576,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
-                      item.isDirectory ? Broken.folder_open : Broken.document,
+                      item.isDirectory ? Icons.folder_open : Icons.description_outlined,
                       size: 22,
                       color: theme.colorScheme.primary,
                     ),
@@ -617,7 +616,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
               // Copy remote item
               _buildActionTile(
                 ctx,
-                icon: Broken.copy,
+                icon: Icons.content_copy,
                 label: 'Copy',
                 color: theme.colorScheme.primary,
                 onTap: () {
@@ -629,7 +628,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
               // Cut remote item
               _buildActionTile(
                 ctx,
-                icon: Broken.scissor,
+                icon: Icons.content_cut,
                 label: 'Cut',
                 color: Colors.orange,
                 onTap: () {
@@ -669,7 +668,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
               // Delete
               _buildActionTile(
                 ctx,
-                icon: Broken.trash,
+                icon: Icons.delete_outline,
                 label: 'Delete',
                 color: Colors.redAccent,
                 onTap: () {
@@ -858,7 +857,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                         alignment: Alignment.topRight,
                         children: [
                           Icon(
-                            Broken.copy,
+                            Icons.content_copy,
                             size: 20,
                             color: theme.colorScheme.primary,
                           ),
@@ -912,7 +911,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                       onPressed: _pasteRemoteClipboard,
                     ),
                   IconButton(
-                    icon: const Icon(Broken.folder_add, size: 20),
+                    icon: const Icon(Icons.create_new_folder_outlined, size: 20),
                     tooltip: 'New Folder',
                     onPressed: _showAddFolderDialog,
                   ),
@@ -932,7 +931,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Icon(
-                        Broken.info_circle,
+                        Icons.info_outline,
                         size: 64,
                         color: Colors.redAccent,
                       ),
@@ -1063,7 +1062,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  Broken.folder_open,
+                                  Icons.folder_open,
                                   size: 56,
                                   color: theme.colorScheme.onSurface
                                       .withOpacity(0.2),
@@ -1134,8 +1133,8 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                                     ),
                                     child: Icon(
                                       item.isDirectory
-                                          ? Broken.folder_open
-                                          : Broken.document,
+                                          ? Icons.folder_open
+                                          : Icons.description_outlined,
                                       size: 20,
                                       color: theme.colorScheme.primary
                                           .withOpacity(
@@ -1207,13 +1206,13 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                                     itemBuilder: (context) => [
                                       _popItem(
                                         'copy',
-                                        Broken.copy,
+                                        Icons.content_copy,
                                         'Copy',
                                         theme.colorScheme.primary,
                                       ),
                                       _popItem(
                                         'cut',
-                                        Broken.scissor,
+                                        Icons.content_cut,
                                         'Cut',
                                         Colors.orange,
                                       ),
@@ -1242,7 +1241,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                                       const PopupMenuDivider(),
                                       _popItem(
                                         'delete',
-                                        Broken.trash,
+                                        Icons.delete_outline,
                                         'Delete',
                                         Colors.redAccent,
                                       ),

@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../models/file_item_model.dart';
 import 'package:provider/provider.dart';
@@ -282,7 +281,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Icon(
-                              vol.isInternal ? Broken.folder_open : Icons.sd_storage_rounded,
+                              vol.isInternal ? Icons.folder_open : Icons.sd_storage_rounded,
                               color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
                               size: 24,
                             ),
@@ -339,7 +338,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Icon(
-                            Broken.cpu,
+                            Icons.memory,
                             color: _activeRootPath == '/' ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
                             size: 24,
                           ),
@@ -396,7 +395,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
           leading: IconButton(
-            icon: const Icon(Broken.arrow_left_2),
+            icon: const Icon(Icons.arrow_back),
             onPressed: () async {
               if (!await _goBack()) {
                 if (context.mounted) Navigator.pop(context, null);
@@ -412,7 +411,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
           ),
           actions: [
             IconButton(
-              icon: const Icon(Broken.folder_add),
+              icon: const Icon(Icons.create_new_folder_outlined),
               tooltip: 'Create Folder',
               onPressed: _createFolder,
             ),
@@ -423,7 +422,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
             ),
             if (_selectedPaths.isNotEmpty)
               IconButton(
-                icon: const Icon(Broken.close_square),
+                icon: const Icon(Icons.close),
                 tooltip: 'Clear Selection',
                 onPressed: () => setState(() => _selectedPaths.clear()),
               ),
@@ -478,7 +477,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: Icon(
-                                      isSelected ? Broken.tick_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.read<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
+                                      isSelected ? Icons.check_circle : (item.isDirectory ? FileUtils.getFolderIcon(context.read<FileManagerProvider>().folderIconOption) : FileUtils.getIconForFile(item.name)),
                                       color: isSelected ? theme.colorScheme.onPrimary : iconColor,
                                       size: 28,
                                     ),
@@ -528,14 +527,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                     onPressed: () => Navigator.pop(context, _selectedPaths.toList()),
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
-                    icon: const Icon(Broken.folder_add),
+                    icon: const Icon(Icons.create_new_folder_outlined),
                     label: Text('Pin Selected (${_selectedPaths.length})'),
                   )
                 : FloatingActionButton.extended(
                     onPressed: () => Navigator.pop(context, [_currentPath]),
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
-                    icon: const Icon(Broken.folder_add),
+                    icon: const Icon(Icons.create_new_folder_outlined),
                     label: const Text('Pin This Folder'),
                   )
             : _selectedPaths.isNotEmpty
@@ -543,7 +542,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                     onPressed: () => Navigator.pop(context, _selectedPaths.toList()),
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
-                    icon: const Icon(Broken.add),
+                    icon: const Icon(Icons.add),
                     label: Text('Add Selected (${_selectedPaths.length})'),
                   )
                 : null,

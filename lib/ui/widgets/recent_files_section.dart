@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
@@ -52,7 +51,7 @@ class RecentFilesSection extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Recent Files',
+                  'Recents',
                   style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
                 ),
                 InkWell(
@@ -193,7 +192,7 @@ class RecentFilesSection extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(isFolder ? Broken.folder : Broken.document, size: 16, color: theme.dividerColor.withAlpha(51)),
+                    Icon(isFolder ? Icons.folder : Icons.description_outlined, size: 16, color: theme.dividerColor.withAlpha(51)),
                   ],
                 ),
                 Column(

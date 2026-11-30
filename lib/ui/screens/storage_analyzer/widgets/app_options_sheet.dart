@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../../../core/icon_fonts/broken_icons.dart';
 import '../../../../models/app_info_model.dart';
 import '../../../../services/app_manager_service.dart';
 import '../../../../core/utils.dart';
@@ -98,7 +97,7 @@ class AppOptionsSheet extends StatelessWidget {
             // Actions List
             _buildBottomSheetActionItem(
               theme: theme,
-              icon: Broken.play,
+              icon: Icons.play_arrow,
               label: 'Launch Application',
               color: theme.colorScheme.primary,
               onTap: () {
@@ -108,7 +107,7 @@ class AppOptionsSheet extends StatelessWidget {
             ),
             _buildBottomSheetActionItem(
               theme: theme,
-              icon: Broken.setting_4,
+              icon: Icons.tune,
               label: 'System Settings / Details',
               color: Colors.blueAccent,
               onTap: () {
@@ -118,7 +117,7 @@ class AppOptionsSheet extends StatelessWidget {
             ),
             _buildBottomSheetActionItem(
               theme: theme,
-              icon: Broken.document_download,
+              icon: Icons.file_download_outlined,
               label: 'Back Up APK',
               color: Colors.orangeAccent,
               onTap: () async {
@@ -143,7 +142,7 @@ class AppOptionsSheet extends StatelessWidget {
             ),
             _buildBottomSheetActionItem(
               theme: theme,
-              icon: Broken.export_1,
+              icon: Icons.output,
               label: 'Share APK File',
               color: Colors.teal,
               onTap: () {
@@ -154,7 +153,7 @@ class AppOptionsSheet extends StatelessWidget {
             if (!app.isSystem)
               _buildBottomSheetActionItem(
                 theme: theme,
-                icon: Broken.trash,
+                icon: Icons.delete_outline,
                 label: 'Uninstall Application',
                 color: Colors.redAccent,
                 onTap: () {
@@ -191,7 +190,7 @@ class AppOptionsSheet extends StatelessWidget {
         label,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
       ),
-      trailing: const Icon(Broken.arrow_right_3, size: 16),
+      trailing: const Icon(Icons.chevron_right, size: 16),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
     );
   }
@@ -231,7 +230,7 @@ class _AppIconWidget extends StatelessWidget {
             fit: BoxFit.contain,
           );
         }
-        return Icon(Broken.mobile, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
+        return Icon(Icons.android, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
       },
     );
   }

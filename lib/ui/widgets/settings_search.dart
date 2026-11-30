@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class SettingsSearchBar extends StatelessWidget {
   final TextEditingController controller;
@@ -44,7 +43,7 @@ class SettingsSearchBar extends StatelessWidget {
             fontSize: 15,
           ),
           prefixIcon: Icon(
-            Broken.search_normal,
+            Icons.search,
             color: theme.colorScheme.primary.withOpacity(0.7),
             size: 20,
           ),

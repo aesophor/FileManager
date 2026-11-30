@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/icon_fonts/broken_icons.dart';
 
 class AudioControlsWidget extends StatelessWidget {
   final bool isPlaying;
@@ -67,7 +66,7 @@ class AudioControlsWidget extends StatelessWidget {
                 children: [
                   // Previous Track
                   IconButton(
-                    icon: const Icon(Broken.previous),
+                    icon: const Icon(Icons.skip_previous),
                     iconSize: 32,
                     color: onPrevious != null
                         ? theme.colorScheme.onSurface
@@ -102,7 +101,7 @@ class AudioControlsWidget extends StatelessWidget {
                             child: child,
                           ),
                           child: Icon(
-                            isPlaying ? Broken.pause : Broken.play,
+                            isPlaying ? Icons.pause : Icons.play_arrow,
                             key: ValueKey(isPlaying),
                             color: Colors.white,
                             size: 38,
@@ -114,7 +113,7 @@ class AudioControlsWidget extends StatelessWidget {
                   const SizedBox(width: 16),
                   // Next Track
                   IconButton(
-                    icon: const Icon(Broken.next),
+                    icon: const Icon(Icons.skip_next),
                     iconSize: 32,
                     color: onNext != null
                         ? theme.colorScheme.onSurface
@@ -202,7 +201,7 @@ class AudioControlsWidget extends StatelessWidget {
                     ),
                     // Lyrics
                     IconButton(
-                      icon: const Icon(Broken.document),
+                      icon: const Icon(Icons.description_outlined),
                       iconSize: 22,
                       constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                       padding: EdgeInsets.zero,
@@ -212,7 +211,7 @@ class AudioControlsWidget extends StatelessWidget {
                     ),
                     // Sleep Timer
                     IconButton(
-                      icon: const Icon(Broken.timer),
+                      icon: const Icon(Icons.timer_outlined),
                       iconSize: 22,
                       constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                       padding: EdgeInsets.zero,

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 import '../../services/remote/remote_client.dart';
@@ -137,7 +136,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           SnackBar(
             content: Row(
               children: [
-                const Icon(Broken.tick_circle, color: Colors.white),
+                const Icon(Icons.check_circle, color: Colors.white),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -286,7 +285,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           SnackBar(
             content: Row(
               children: [
-                const Icon(Broken.tick_circle, color: Colors.white),
+                const Icon(Icons.check_circle, color: Colors.white),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -544,7 +543,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildTextField(
             controller: _nameController,
             hint: 'e.g., Office NAS, Home Share',
-            icon: Broken.tag,
+            icon: Icons.label_outline,
           ),
           const SizedBox(height: 18),
 
@@ -560,7 +559,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             hint: _selectedType == 'WebDav'
                 ? 'e.g., 192.168.1.100 or 192.168.1.100/dav'
                 : 'e.g., 192.168.1.100 or nas.local',
-            icon: Broken.global,
+            icon: Icons.public,
           ),
           const SizedBox(height: 18),
 
@@ -568,7 +567,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildTextField(
             controller: _portController,
             hint: _selectedType == 'WebDav' ? '80' : '21',
-            icon: Broken.hashtag,
+            icon: Icons.tag,
             keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 18),
@@ -578,7 +577,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             _buildTextField(
               controller: _pathController,
               hint: 'e.g., /dav or /',
-              icon: Broken.folder_open,
+              icon: Icons.folder_open,
             ),
             const SizedBox(height: 18),
           ],
@@ -587,7 +586,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildTextField(
             controller: _usernameController,
             hint: 'e.g., anonymous or admin',
-            icon: Broken.user,
+            icon: Icons.person_outline,
           ),
           const SizedBox(height: 18),
 
@@ -595,7 +594,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildTextField(
             controller: _passwordController,
             hint: '••••••••',
-            icon: Broken.lock,
+            icon: Icons.lock_outline,
             obscure: true,
           ),
 
@@ -673,7 +672,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 ),
               ),
               Icon(
-                _isTesting ? Broken.routing_2 : Broken.verify,
+                _isTesting ? Icons.alt_route : Icons.verified_outlined,
                 size: 38,
                 color: theme.colorScheme.primary,
               ),
@@ -849,7 +848,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         color = const Color(0xFF0284C7);
         break;
       default:
-        iconData = Broken.wifi;
+        iconData = Icons.wifi;
         color = Colors.blue;
     }
 

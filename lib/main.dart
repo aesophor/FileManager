@@ -10,7 +10,6 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
 import 'core/theme.dart';
-import 'core/icon_fonts/broken_icons.dart';
 import 'providers/file_manager_provider.dart';
 import 'providers/media_provider.dart';
 import 'services/preferences_service.dart';
@@ -402,7 +401,7 @@ class _IntentLoadingScreen extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Broken.document,
+                Icons.description_outlined,
                 size: 48,
                 color: theme.colorScheme.primary,
               ),
@@ -455,7 +454,7 @@ class _StoragePermissionShield extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Broken.folder_cross,
+                  Icons.folder_off_outlined,
                   size: 72,
                   color: Theme.of(context).colorScheme.error.withOpacity(0.8),
                 ),
@@ -477,7 +476,7 @@ class _StoragePermissionShield extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
-                  icon: const Icon(Broken.shield_tick),
+                  icon: const Icon(Icons.verified_user_outlined),
                   label: const Text('Grant Permission', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],

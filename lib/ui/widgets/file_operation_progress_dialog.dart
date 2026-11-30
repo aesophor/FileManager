@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 
 class FileOperationProgressDialog extends StatelessWidget {
@@ -83,7 +82,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(16),
                               ),
                               child: Icon(
-                                Broken.document_copy,
+                                Icons.content_copy,
                                 color: theme.colorScheme.primary,
                                 size: 24,
                               ),
@@ -126,7 +125,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                           child: Row(
                             children: [
                               Icon(
-                                Broken.document,
+                                Icons.description_outlined,
                                 size: 18,
                                 color: theme.colorScheme.primary.withOpacity(0.8),
                               ),
@@ -208,7 +207,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                                 theme,
                                 label: 'Transfer Speed',
                                 value: speedText,
-                                icon: Broken.chart_3,
+                                icon: Icons.pie_chart_outline,
                               ),
                             ),
                             const SizedBox(width: 12),
@@ -217,7 +216,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                                 theme,
                                 label: 'Est. Time',
                                 value: etaText,
-                                icon: Broken.clock,
+                                icon: Icons.schedule,
                               ),
                             ),
                           ],
@@ -227,7 +226,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                           theme,
                           label: 'Data Processed',
                           value: '$processedSize of $totalSize',
-                          icon: Broken.folder_open,
+                          icon: Icons.folder_open,
                           isRow: true,
                         ),
                         const SizedBox(height: 28),
@@ -237,7 +236,7 @@ class FileOperationProgressDialog extends StatelessWidget {
                           onPressed: () {
                             provider.cancelOperation();
                           },
-                          icon: const Icon(Broken.close_square, size: 18),
+                          icon: const Icon(Icons.close, size: 18),
                           label: const Text('Cancel Operation', style: TextStyle(fontWeight: FontWeight.bold)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.redAccent,

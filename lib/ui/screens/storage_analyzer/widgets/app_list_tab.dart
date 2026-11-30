@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../../../core/icon_fonts/broken_icons.dart';
 import '../../../../models/app_info_model.dart';
 import '../../../../services/app_manager_service.dart';
 import '../../../../core/utils.dart';
@@ -41,7 +40,7 @@ class AppListTab extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Broken.mobile,
+                  Icons.android,
                   size: 48,
                   color: theme.colorScheme.primary,
                 ),
@@ -153,7 +152,7 @@ class AppListTab extends StatelessWidget {
                       if (isSelected) ...[
                         const SizedBox(height: 4),
                         Icon(
-                          Broken.tick_square,
+                          Icons.check_box_outlined,
                           color: theme.colorScheme.primary,
                           size: 18,
                         ),
@@ -204,7 +203,7 @@ class _AppIconWidget extends StatelessWidget {
             fit: BoxFit.contain,
           );
         }
-        return Icon(Broken.mobile, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
+        return Icon(Icons.android, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
       },
     );
   }

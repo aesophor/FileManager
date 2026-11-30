@@ -11,7 +11,6 @@ import '../../models/file_item_model.dart';
 import '../../models/folder_tab_model.dart';
 import '../../models/drag_payload.dart';
 import '../../models/file_filter_type.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'drag_drop_action_dialog.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import '../../services/app_manager_service.dart';
@@ -252,7 +251,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                         ),
                         const Spacer(),
                         IconButton(
-                          icon: Icon(tab.isSearchActive ? Icons.search_off_rounded : Broken.search_normal_1, size: 18),
+                          icon: Icon(tab.isSearchActive ? Icons.search_off_rounded : Icons.search, size: 18),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           constraints: const BoxConstraints(),
                           onPressed: () => provider.toggleSearchForTab(widget.tabIndex),
@@ -261,7 +260,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                         // UP button for parent directory
                         if (tab.currentPath != '/' && tab.currentPath != provider.rootPath)
                           IconButton(
-                            icon: const Icon(Broken.arrow_up_1, size: 18),
+                            icon: const Icon(Icons.arrow_upward, size: 18),
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                             onPressed: () => _goBack(provider),
@@ -287,7 +286,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                       physics: const BouncingScrollPhysics(),
                       child: Row(
                         children: [
-                          Icon(Broken.folder, size: 14, color: theme.colorScheme.primary.withOpacity(0.7)),
+                          Icon(Icons.folder, size: 14, color: theme.colorScheme.primary.withOpacity(0.7)),
                           const SizedBox(width: 4),
                           Text(
                             tab.currentPath,
@@ -334,7 +333,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                             context.read<MediaProvider>(),
                                           );
                                         },
-                                        child: const Icon(Broken.close_square, size: 16),
+                                        child: const Icon(Icons.close, size: 16),
                                       )
                                     : null,
                               ),
@@ -394,7 +393,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (isSelected) ...[
-                                      Icon(Broken.tick_circle, size: 12, color: theme.colorScheme.primary),
+                                      Icon(Icons.check_circle, size: 12, color: theme.colorScheme.primary),
                                       const SizedBox(width: 4),
                                     ],
                                     Text(
@@ -481,7 +480,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 shape: BoxShape.circle,
                                                               ),
                                                               child: Icon(
-                                                                Broken.search_normal_1,
+                                                                Icons.search,
                                                                 size: 48,
                                                                 color: theme.colorScheme.primary.withOpacity(0.6),
                                                               ),
@@ -506,7 +505,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                                 shape: BoxShape.circle,
                                                               ),
                                                               child: Icon(
-                                                                Broken.document_filter,
+                                                                Icons.filter_list,
                                                                 size: 48,
                                                                 color: theme.colorScheme.primary.withOpacity(0.6),
                                                               ),
@@ -531,7 +530,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                             shape: BoxShape.circle,
                                                           ),
                                                           child: Icon(
-                                                            Broken.folder_open,
+                                                            Icons.folder_open,
                                                             size: 48,
                                                             color: theme.colorScheme.primary.withOpacity(0.6),
                                                           ),
@@ -740,7 +739,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   ),
                   child: Icon(
                     isSelected
-                        ? Broken.tick_circle
+                        ? Icons.check_circle
                         : FileUtils.getFolderIcon(provider.folderIconOption),
                     color: isSelected
                         ? theme.colorScheme.onPrimary
@@ -956,7 +955,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final theme = Theme.of(context);
     final filter = provider.filterType;
     String label = '';
-    IconData icon = Broken.category;
+    IconData icon = Icons.category_outlined;
     Color color = theme.colorScheme.primary;
 
     switch (filter) {
@@ -964,27 +963,27 @@ class _PaneBrowserState extends State<PaneBrowser> {
         break;
       case FileFilterType.documents:
         label = 'Documents only';
-        icon = Broken.document;
+        icon = Icons.description_outlined;
         color = Colors.blueAccent;
         break;
       case FileFilterType.images:
         label = 'Images only';
-        icon = Broken.image;
+        icon = Icons.image_outlined;
         color = Colors.purpleAccent;
         break;
       case FileFilterType.audio:
         label = 'Audio only';
-        icon = Broken.music;
+        icon = Icons.music_note;
         color = Colors.greenAccent;
         break;
       case FileFilterType.videos:
         label = 'Videos only';
-        icon = Broken.video;
+        icon = Icons.movie_outlined;
         color = Colors.redAccent;
         break;
       case FileFilterType.archives:
         label = 'Archives only';
-        icon = Broken.archive;
+        icon = Icons.archive_outlined;
         color = Colors.brown;
         break;
     }
@@ -1022,7 +1021,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  provider.hideFoldersInFilter ? Broken.folder : Broken.folder_connection,
+                  provider.hideFoldersInFilter ? Icons.folder : Icons.lan_outlined,
                   color: color,
                   size: 13,
                 ),
@@ -1038,7 +1037,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   color: color.withOpacity(0.2),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Broken.close_square, color: color, size: 13),
+                child: Icon(Icons.close, color: color, size: 13),
               ),
             ),
           ],
@@ -1175,7 +1174,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
     final isApk = widget.file.path.toLowerCase().endsWith('.apk') || widget.file.path.toLowerCase().endsWith('.xapk') || widget.file.path.toLowerCase().endsWith('.apks') || widget.file.path.toLowerCase().endsWith('.apkm');
 
     if (widget.isSelected) {
-      return Icon(Broken.tick_circle, color: Theme.of(context).colorScheme.onPrimary, size: 18);
+      return Icon(Icons.check_circle, color: Theme.of(context).colorScheme.onPrimary, size: 18);
     }
 
     if (!showMediaPreviews) {
@@ -1192,7 +1191,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (context, error, stackTrace) => Icon(Broken.mobile, color: widget.iconColor, size: 18),
+        errorBuilder: (context, error, stackTrace) => Icon(Icons.android, color: widget.iconColor, size: 18),
       );
     }
 
@@ -1204,7 +1203,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
           width: double.infinity,
           height: double.infinity,
           cacheWidth: 80,
-          errorBuilder: (context, error, stackTrace) => Icon(Broken.image, color: widget.iconColor, size: 18),
+          errorBuilder: (context, error, stackTrace) => Icon(Icons.image_outlined, color: widget.iconColor, size: 18),
         );
       }
       return Image.file(
@@ -1213,7 +1212,7 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
         width: double.infinity,
         height: double.infinity,
         cacheWidth: 80,
-        errorBuilder: (context, error, stackTrace) => Icon(Broken.image, color: widget.iconColor, size: 18),
+        errorBuilder: (context, error, stackTrace) => Icon(Icons.image_outlined, color: widget.iconColor, size: 18),
       );
     }
 
@@ -1226,13 +1225,13 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(Broken.video, color: widget.iconColor, size: 18),
+            errorBuilder: (context, error, stackTrace) => Icon(Icons.movie_outlined, color: widget.iconColor, size: 18),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(Broken.video, color: Colors.white, size: 10),
+              child: Icon(Icons.movie_outlined, color: Colors.white, size: 10),
             ),
           ),
         ],
@@ -1248,13 +1247,13 @@ class _CompactMediaThumbnailState extends State<_CompactMediaThumbnail> {
             fit: BoxFit.cover,
             width: double.infinity,
             height: double.infinity,
-            errorBuilder: (context, error, stackTrace) => Icon(Broken.music, color: widget.iconColor, size: 18),
+            errorBuilder: (context, error, stackTrace) => Icon(Icons.music_note, color: widget.iconColor, size: 18),
           ),
           Center(
             child: Container(
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
-              child: Icon(Broken.music, color: Colors.white, size: 10),
+              child: Icon(Icons.music_note, color: Colors.white, size: 10),
             ),
           ),
         ],

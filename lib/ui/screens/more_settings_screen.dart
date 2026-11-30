@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../../services/preferences_service.dart';
@@ -239,7 +238,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 )
               : const Text('Settings'),
           leading: IconButton(
-            icon: const NfileIcon(Broken.arrow_left),
+            icon: const NfileIcon(Icons.arrow_back),
             onPressed: () {
               if (_isSearching) {
                 setState(() {
@@ -269,7 +268,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
               )
             else
               IconButton(
-                icon: const Icon(Broken.search_normal),
+                icon: const Icon(Icons.search),
                 onPressed: () {
                   setState(() {
                     _isSearching = true;
@@ -297,7 +296,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.setting_2,
+                  icon: Icons.settings_outlined,
                   title: 'General & Behavior',
                   subtitle: 'Default screen, navigation controls, and shortcuts',
                   targetScreen: const GeneralSettingsScreen(),
@@ -305,7 +304,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.colorfilter,
+                  icon: Icons.palette_outlined,
                   title: 'Appearance & Themes',
                   subtitle: 'Themes, app icons, folder styles, and typography',
                   targetScreen: const AppearanceSettingsScreen(),
@@ -313,7 +312,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.folder_open,
+                  icon: Icons.folder_open,
                   title: 'File Explorer Options',
                   subtitle: 'Address bar, hidden files, tabs, and drag & drop',
                   targetScreen: const ExplorerSettingsScreen(),
@@ -321,7 +320,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.text,
+                  icon: Icons.text_fields,
                   title: 'List & Layout Styling',
                   subtitle: 'Folder sizes, counts, and time/date formats',
                   targetScreen: const LayoutSettingsScreen(),
@@ -329,7 +328,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.image,
+                  icon: Icons.image_outlined,
                   title: 'Media Preferences',
                   subtitle: 'Default album view and thumbnail previews',
                   targetScreen: const MediaSettingsScreen(),
@@ -337,7 +336,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.setting_3,
+                  icon: Icons.tune,
                   title: 'File Actions & Viewers',
                   subtitle: 'Open actions and default viewers configuration',
                   targetScreen: const ActionsSettingsScreen(),
@@ -345,7 +344,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.trash,
+                  icon: Icons.delete_outline,
                   title: 'Recycle Bin (Trash)',
                   subtitle: 'Recycle bin toggles and auto-delete duration',
                   targetScreen: const TrashSettingsScreen(),
@@ -353,7 +352,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
-                  icon: Broken.document_upload,
+                  icon: Icons.file_upload_outlined,
                   title: 'Backup & Restore',
                   subtitle: 'Backup your settings to a JSON file or restore them',
                   targetScreen: const BackupSettingsScreen(),
@@ -372,7 +371,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            Broken.search_normal,
+                            Icons.search,
                             size: 40,
                             color: theme.colorScheme.primary,
                           ),
@@ -400,7 +399,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'General & Behavior'),
                     if (defaultBrowseVis)
                       SettingsTile(
-                        icon: Broken.folder_favorite,
+                        icon: Icons.folder_special_outlined,
                         title: 'Default to Browse Screen',
                         subtitle: 'Directly launch into the Browse storage explorer on app start',
                         trailing: Transform.scale(
@@ -415,7 +414,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (rememberLastFolderVis)
                       SettingsTile(
-                        icon: Broken.folder_open,
+                        icon: Icons.folder_open,
                         title: 'Remember Last Opened Folder',
                         subtitle: 'Open the last folder you browsed when launching the app',
                         trailing: Transform.scale(
@@ -469,7 +468,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (bottomActionBarVis)
                       SettingsTile(
-                        icon: Broken.menu,
+                        icon: Icons.menu,
                         title: 'Show Bottom Navigation Bar',
                         subtitle: 'Enable bottom action bar on Browse screen',
                         trailing: Transform.scale(
@@ -499,14 +498,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (customizeShortcutsVis)
                       SettingsTile(
-                        icon: Broken.setting_2,
+                        icon: Icons.settings_outlined,
                         title: 'Customize Shortcuts',
                         subtitle: 'Reorder and toggle visibility of quick category items',
                         onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
                       ),
                     if (showRecentVis)
                       SettingsTile(
-                        icon: Broken.clock,
+                        icon: Icons.schedule,
                         title: 'Show Recent Files',
                         subtitle: 'Display the list of recently accessed files on the Home screen',
                         trailing: Transform.scale(
@@ -525,7 +524,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'Appearance & Themes'),
                     if (accentColorVis)
                       SettingsTile(
-                        icon: Broken.colorfilter,
+                        icon: Icons.palette_outlined,
                         title: 'Accent Color / Dynamic Theme',
                         subtitle: _getAccentColorLabel(fileManager.accentColorOption),
                         onTap: () => _showThemePickerDialog(context, fileManager, theme),
@@ -539,14 +538,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (menuIconStyleVis)
                       SettingsTile(
-                        icon: Broken.category,
+                        icon: Icons.category_outlined,
                         title: 'App Drawer Button Style',
                         subtitle: _getMenuIconStyleLabel(fileManager.menuIconStyle),
                         onTap: () => _showMenuIconStylePickerDialog(context, fileManager, theme),
                       ),
                     if (amoledVis)
                       SettingsTile(
-                        icon: Broken.moon,
+                        icon: Icons.dark_mode_outlined,
                         title: 'AMOLED Black Mode',
                         subtitle: 'Use pitch black background in Dark Mode for AMOLED screens',
                         trailing: Transform.scale(
@@ -561,14 +560,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (appIconVis)
                       SettingsTile(
-                        icon: Broken.category,
+                        icon: Icons.category_outlined,
                         title: 'App Icon',
                         subtitle: _getAppIconLabel(fileManager.activeAppIcon),
                         onTap: () => _showAppIconPickerDialog(context, fileManager, theme),
                       ),
                     if (typographyVis)
                       SettingsTile(
-                        icon: Broken.text,
+                        icon: Icons.text_fields,
                         title: 'App Typography / Font Family',
                         subtitle: _getFontFamilyLabel(fileManager.fontFamilyOption),
                         onTap: () => _showFontFamilyPickerDialog(context, fileManager, theme),
@@ -579,7 +578,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'File Explorer & Navigation'),
                     if (showAddressBarVis)
                       SettingsTile(
-                        icon: Broken.edit,
+                        icon: Icons.edit_outlined,
                         title: 'Show Address Bar',
                         subtitle: 'Display an editable Windows-Explorer-style address bar at the top of file list',
                         trailing: Transform.scale(
@@ -594,7 +593,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (showFloatingVis)
                       SettingsTile(
-                        icon: Broken.add_square,
+                        icon: Icons.add,
                         title: "Show Floating '+' Button",
                         subtitle: 'Enable quick creation (+) button at bottom of Browse screen',
                         trailing: Transform.scale(
@@ -609,7 +608,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (showHiddenVis)
                       SettingsTile(
-                        icon: Broken.folder_open,
+                        icon: Icons.folder_open,
                         title: 'Show Hidden Files',
                         subtitle: 'Display system files and folders starting with a dot (.)',
                         trailing: Transform.scale(
@@ -624,7 +623,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (highlightFolderVis)
                       SettingsTile(
-                        icon: Broken.colorfilter,
+                        icon: Icons.palette_outlined,
                         title: 'Highlight Exited Folder',
                         subtitle: 'Briefly flash and scroll to the folder you just exited when going back',
                         trailing: Transform.scale(
@@ -639,7 +638,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (multipleTabsVis)
                       SettingsTile(
-                        icon: Broken.category,
+                        icon: Icons.category_outlined,
                         title: 'Enable Multiple Tabs',
                         subtitle: 'Allow opening multiple folders in separate tabs for quick navigation',
                         trailing: Transform.scale(
@@ -669,7 +668,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (dragDropVis)
                       SettingsTile(
-                        icon: Broken.folder_connection,
+                        icon: Icons.lan_outlined,
                         title: 'Enable Drag & Drop',
                         subtitle: 'Long press and drag folders or files to move them into other folders',
                         trailing: Transform.scale(
@@ -686,7 +685,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(left: 16.0),
                         child: SettingsTile(
-                          icon: Broken.task_square,
+                          icon: Icons.checklist,
                           title: 'Confirm Drag & Drop Actions',
                           subtitle: 'Show options popup (Copy, Move, Archive) when dropping files',
                           trailing: Transform.scale(
@@ -706,7 +705,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'List & Layout Styling'),
                     if (folderFileCountVis)
                       SettingsTile(
-                        icon: Broken.document_text_1,
+                        icon: Icons.article_outlined,
                         title: 'Show Folder & File Count Header',
                         subtitle: 'Display total folders and files count under storage title bar',
                         trailing: Transform.scale(
@@ -721,7 +720,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (folderContentsVis)
                       SettingsTile(
-                        icon: Broken.folder_open,
+                        icon: Icons.folder_open,
                         title: 'Show Folder Content Count',
                         subtitle: 'Calculate and display total files and folders inside directory listings',
                         trailing: Transform.scale(
@@ -736,7 +735,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (folderSizesVis)
                       SettingsTile(
-                        icon: Broken.document_text_1,
+                        icon: Icons.article_outlined,
                         title: 'Show Folder Size',
                         subtitle: 'Calculate and display total size of all files inside directories (can affect listing performance)',
                         trailing: Transform.scale(
@@ -781,7 +780,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (adaptiveNamesVis)
                       SettingsTile(
-                        icon: Broken.text,
+                        icon: Icons.text_fields,
                         title: 'Adaptive Multi-line Filenames',
                         subtitle: 'Allow filenames to wrap 3 lines instead of truncating',
                         trailing: Transform.scale(
@@ -822,7 +821,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'Media & Default Actions'),
                     if (preferFoldersVis)
                       SettingsTile(
-                        icon: Broken.folder_2,
+                        icon: Icons.folder_outlined,
                         title: 'Default Album Preferred View',
                         subtitle: 'Open Images/Videos quick categories directly in Folders (Albums) preferred view',
                         trailing: Transform.scale(
@@ -848,7 +847,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (mediaPreviewsVis)
                       SettingsTile(
-                        icon: Broken.image,
+                        icon: Icons.image_outlined,
                         title: 'Show Media Previews',
                         subtitle: 'Display actual image and video thumbnails instead of generic file icons',
                         trailing: Transform.scale(
@@ -863,7 +862,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (skipDialogVis)
                       SettingsTile(
-                        icon: Broken.setting_3,
+                        icon: Icons.tune,
                         title: 'Skip "Open With" Dialog',
                         subtitle: 'Bypass the application choice dialog and immediately open files with default viewers',
                         trailing: Transform.scale(
@@ -878,7 +877,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       ),
                     if (resetViewersVis)
                       SettingsTile(
-                        icon: Broken.refresh_2,
+                        icon: Icons.refresh,
                         title: 'Reset Default File Viewers',
                         subtitle: 'Clear all remembered "Open With" associations for file viewers',
                         onTap: () async {
@@ -899,7 +898,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'Recycle Bin (Trash)'),
                     if (recycleBinVis)
                       SettingsTile(
-                        icon: Broken.trash,
+                        icon: Icons.delete_outline,
                         title: 'Enable Recycle Bin',
                         subtitle: 'Move deleted files and folders to a hidden Recycle Bin instead of deleting permanently',
                         trailing: Transform.scale(
@@ -936,14 +935,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     _buildSectionHeader(theme, 'Backup & Restore'),
                     if (backupSettingsVis)
                       SettingsTile(
-                        icon: Broken.document_upload,
+                        icon: Icons.file_upload_outlined,
                         title: 'Backup Settings',
                         subtitle: 'Save all your current settings to NFile/Backups/Settings/',
                         onTap: () => SettingsBackupService.backupSettings(context),
                       ),
                     if (restoreSettingsVis)
                       SettingsTile(
-                        icon: Broken.document_download,
+                        icon: Icons.file_download_outlined,
                         title: 'Restore Settings',
                         subtitle: 'Select and restore settings from a JSON backup file',
                         onTap: () async {
@@ -1065,7 +1064,7 @@ class GeneralSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('General & Behavior'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1075,7 +1074,7 @@ class GeneralSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.folder_favorite,
+              icon: Icons.folder_special_outlined,
               title: 'Default to Browse Screen',
               subtitle: 'Directly launch into the Browse storage explorer on app start',
               trailing: Transform.scale(
@@ -1089,7 +1088,7 @@ class GeneralSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleDefaultToBrowseScreen(),
             ),
             SettingsTile(
-              icon: Broken.folder_open,
+              icon: Icons.folder_open,
               title: 'Remember Last Opened Folder',
               subtitle: 'Open the last folder you browsed when launching the app',
               trailing: Transform.scale(
@@ -1117,7 +1116,7 @@ class GeneralSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideNavigationBar(),
             ),
             SettingsTile(
-              icon: Broken.menu,
+              icon: Icons.menu,
               title: 'Show Bottom Navigation Bar',
               subtitle: 'Enable bottom action bar on Browse screen',
               trailing: Transform.scale(
@@ -1145,13 +1144,13 @@ class GeneralSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideActionText(),
             ),
             SettingsTile(
-              icon: Broken.setting_2,
+              icon: Icons.settings_outlined,
               title: 'Customize Shortcuts',
               subtitle: 'Reorder and toggle visibility of quick category items',
               onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
             ),
             SettingsTile(
-              icon: Broken.clock,
+              icon: Icons.schedule,
               title: 'Show Recent Files',
               subtitle: 'Display the list of recently accessed files on the Home screen',
               trailing: Transform.scale(
@@ -1205,7 +1204,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Appearance & Themes'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1215,7 +1214,7 @@ class AppearanceSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.colorfilter,
+              icon: Icons.palette_outlined,
               title: 'Accent Color / Dynamic Theme',
               subtitle: _getAccentColorLabel(fileManager.accentColorOption),
               onTap: () => _showThemePickerDialog(context, fileManager, theme),
@@ -1227,13 +1226,13 @@ class AppearanceSettingsScreen extends StatelessWidget {
               onTap: () => _showFolderIconPickerDialog(context, fileManager, theme),
             ),
             SettingsTile(
-              icon: Broken.category,
+              icon: Icons.category_outlined,
               title: 'App Drawer Button Style',
               subtitle: _getMenuIconStyleLabel(fileManager.menuIconStyle),
               onTap: () => _showMenuIconStylePickerDialog(context, fileManager, theme),
             ),
             SettingsTile(
-              icon: Broken.moon,
+              icon: Icons.dark_mode_outlined,
               title: 'AMOLED Black Mode',
               subtitle: 'Use pitch black background in Dark Mode for AMOLED screens',
               trailing: Transform.scale(
@@ -1247,13 +1246,13 @@ class AppearanceSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleAmoledMode(),
             ),
             SettingsTile(
-              icon: Broken.category,
+              icon: Icons.category_outlined,
               title: 'App Icon',
               subtitle: _getAppIconLabel(fileManager.activeAppIcon),
               onTap: () => _showAppIconPickerDialog(context, fileManager, theme),
             ),
             SettingsTile(
-              icon: Broken.text,
+              icon: Icons.text_fields,
               title: 'App Typography / Font Family',
               subtitle: _getFontFamilyLabel(fileManager.fontFamilyOption),
               onTap: () => _showFontFamilyPickerDialog(context, fileManager, theme),
@@ -1277,7 +1276,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('File Explorer Options'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1287,7 +1286,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.edit,
+              icon: Icons.edit_outlined,
               title: 'Show Address Bar',
               subtitle: 'Display an editable Windows-Explorer-style address bar at the top of file list',
               trailing: Transform.scale(
@@ -1301,7 +1300,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleShowAddressBar(),
             ),
             SettingsTile(
-              icon: Broken.add_square,
+              icon: Icons.add,
               title: "Show Floating '+' Button",
               subtitle: 'Enable quick creation (+) button at bottom of Browse screen',
               trailing: Transform.scale(
@@ -1315,7 +1314,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleFloatingAddButton(),
             ),
             SettingsTile(
-              icon: Broken.folder_open,
+              icon: Icons.folder_open,
               title: 'Show Hidden Files',
               subtitle: 'Display system files and folders starting with a dot (.)',
               trailing: Transform.scale(
@@ -1329,7 +1328,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHiddenFiles(),
             ),
             SettingsTile(
-              icon: Broken.colorfilter,
+              icon: Icons.palette_outlined,
               title: 'Highlight Exited Folder',
               subtitle: 'Briefly flash and scroll to the folder you just exited when going back',
               trailing: Transform.scale(
@@ -1343,7 +1342,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleEnableFolderHighlight(),
             ),
             SettingsTile(
-              icon: Broken.category,
+              icon: Icons.category_outlined,
               title: 'Enable Multiple Tabs',
               subtitle: 'Allow opening multiple folders in separate tabs for quick navigation',
               trailing: Transform.scale(
@@ -1371,7 +1370,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleSplitScreen(),
             ),
             SettingsTile(
-              icon: Broken.folder_connection,
+              icon: Icons.lan_outlined,
               title: 'Enable Drag & Drop',
               subtitle: 'Long press and drag folders or files to move them into other folders',
               trailing: Transform.scale(
@@ -1388,7 +1387,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 16.0),
                 child: SettingsTile(
-                  icon: Broken.task_square,
+                  icon: Icons.checklist,
                   title: 'Confirm Drag & Drop Actions',
                   subtitle: 'Show options popup (Copy, Move, Archive) when dropping files',
                   trailing: Transform.scale(
@@ -1421,7 +1420,7 @@ class LayoutSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('List & Layout Styling'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1431,7 +1430,7 @@ class LayoutSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.document_text_1,
+              icon: Icons.article_outlined,
               title: 'Show Folder & File Count Header',
               subtitle: 'Display total folders and files count under storage title bar',
               trailing: Transform.scale(
@@ -1445,7 +1444,7 @@ class LayoutSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleFolderFileCount(),
             ),
             SettingsTile(
-              icon: Broken.folder_open,
+              icon: Icons.folder_open,
               title: 'Show Folder Content Count',
               subtitle: 'Calculate and display total files and folders inside directory listings',
               trailing: Transform.scale(
@@ -1459,7 +1458,7 @@ class LayoutSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleFolderContentsCount(),
             ),
             SettingsTile(
-              icon: Broken.document_text_1,
+              icon: Icons.article_outlined,
               title: 'Show Folder Size',
               subtitle: 'Calculate and display total size of all files inside directories (can affect listing performance)',
               trailing: Transform.scale(
@@ -1501,7 +1500,7 @@ class LayoutSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideTimeAndDate(),
             ),
             SettingsTile(
-              icon: Broken.text,
+              icon: Icons.text_fields,
               title: 'Adaptive Multi-line Filenames',
               subtitle: 'Allow filenames to wrap 3 lines instead of truncating',
               trailing: Transform.scale(
@@ -1567,7 +1566,7 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
       appBar: AppBar(
         title: const Text('Media Preferences'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1577,7 +1576,7 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.folder_2,
+              icon: Icons.folder_outlined,
               title: 'Default Album Preferred View',
               subtitle: 'Open Images/Videos quick categories directly in Folders (Albums) preferred view',
               trailing: Transform.scale(
@@ -1602,7 +1601,7 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
               },
             ),
             SettingsTile(
-              icon: Broken.image,
+              icon: Icons.image_outlined,
               title: 'Show Media Previews',
               subtitle: 'Display actual image and video thumbnails instead of generic file icons',
               trailing: Transform.scale(
@@ -1634,7 +1633,7 @@ class ActionsSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('File Actions & Viewers'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1644,7 +1643,7 @@ class ActionsSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.setting_3,
+              icon: Icons.tune,
               title: 'Skip "Open With" Dialog',
               subtitle: 'Bypass the application choice dialog and immediately open files with default viewers',
               trailing: Transform.scale(
@@ -1658,7 +1657,7 @@ class ActionsSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleSkipOpenWithDialog(),
             ),
             SettingsTile(
-              icon: Broken.refresh_2,
+              icon: Icons.refresh,
               title: 'Reset Default File Viewers',
               subtitle: 'Clear all remembered "Open With" associations for file viewers',
               onTap: () async {
@@ -1696,7 +1695,7 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
       appBar: AppBar(
         title: const Text('Recycle Bin (Trash)'),
         leading: IconButton(
-          icon: const NfileIcon(Broken.arrow_left),
+          icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -1706,7 +1705,7 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Broken.trash,
+              icon: Icons.delete_outline,
               title: 'Enable Recycle Bin',
               subtitle: 'Move deleted files and folders to a hidden Recycle Bin instead of deleting permanently',
               trailing: Transform.scale(
@@ -2054,7 +2053,7 @@ void _showThemePickerDialog(BuildContext context, FileManagerProvider fileManage
                             shape: BoxShape.circle,
                           ),
                           child: key == 'dynamic' 
-                              ? const Icon(Broken.colorfilter, color: Colors.white, size: 20)
+                              ? const Icon(Icons.palette_outlined, color: Colors.white, size: 20)
                               : isSelected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
                         ),
                         title: Text(name, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
@@ -2163,8 +2162,8 @@ void _showMenuIconStylePickerDialog(BuildContext context, FileManagerProvider fi
     builder: (ctx) {
       final current = fileManager.menuIconStyle;
       final options = [
-        {'key': 'hamburger', 'name': 'Hamburger / Classic Menu', 'icon': Broken.menu},
-        {'key': 'category', 'name': 'Category Grid / Vuesax Grid', 'icon': Broken.category},
+        {'key': 'hamburger', 'name': 'Hamburger / Classic Menu', 'icon': Icons.menu},
+        {'key': 'category', 'name': 'Category Grid / Vuesax Grid', 'icon': Icons.category_outlined},
       ];
 
       return SafeArea(
@@ -2247,7 +2246,7 @@ void _showAppIconPickerDialog(BuildContext context, FileManagerProvider fileMana
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Row(
               children: [
-                Icon(Broken.category, color: theme.colorScheme.primary, size: 26),
+                Icon(Icons.category_outlined, color: theme.colorScheme.primary, size: 26),
                 const SizedBox(width: 12),
                 const Text('App Launcher Icon', style: TextStyle(fontWeight: FontWeight.bold)),
               ],
@@ -2475,7 +2474,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                   const Divider(),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    icon: const Icon(Broken.document_upload, size: 20),
+                    icon: const Icon(Icons.file_upload_outlined, size: 20),
                     label: Text(
                       hasCustomFont ? 'Replace Custom Font File' : 'Import Custom Font File (.ttf/.otf)',
                       style: const TextStyle(fontWeight: FontWeight.bold),
@@ -2534,7 +2533,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                   if (hasCustomFont) ...[
                     const SizedBox(height: 8),
                     TextButton.icon(
-                      icon: const Icon(Broken.trash, size: 18, color: Colors.redAccent),
+                      icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
                       label: const Text('Remove Custom Font', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
                       onPressed: () async {
                         Navigator.pop(ctx);

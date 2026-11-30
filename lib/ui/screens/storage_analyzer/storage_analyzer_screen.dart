@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/icon_fonts/broken_icons.dart';
 import '../../../providers/file_manager_provider.dart';
 import '../../../core/utils.dart';
 import '../../../services/app_manager_service.dart';
@@ -156,7 +155,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
         elevation: 0,
         backgroundColor: theme.colorScheme.surface,
         leading: IconButton(
-          icon: const Icon(Broken.arrow_left),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -202,7 +201,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Broken.document_filter,
+                    Icons.filter_list,
                     size: 38,
                     color: theme.colorScheme.primary,
                   ),
@@ -398,7 +397,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'Applications',
             size: _appsSize,
             color: const Color(0xFFEC4899), // Pink
-            icon: Broken.mobile,
+            icon: Icons.android,
             theme: theme,
             onTap: () {
               Navigator.push(
@@ -412,7 +411,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'Images',
             size: _imagesSize,
             color: const Color(0xFF8B5CF6), // Violet
-            icon: Broken.image,
+            icon: Icons.image_outlined,
             theme: theme,
             onTap: () {
               Navigator.push(
@@ -428,7 +427,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'Videos',
             size: _videosSize,
             color: const Color(0xFFEF4444), // Red
-            icon: Broken.video,
+            icon: Icons.movie_outlined,
             theme: theme,
             onTap: () {
               Navigator.push(
@@ -444,7 +443,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'Audio',
             size: _audioSize,
             color: const Color(0xFFF97316), // Orange
-            icon: Broken.music,
+            icon: Icons.music_note,
             theme: theme,
             onTap: () {
               Navigator.push(
@@ -460,7 +459,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'Documents',
             size: _docsSize,
             color: const Color(0xFF3B82F6), // Blue
-            icon: Broken.document,
+            icon: Icons.description_outlined,
             theme: theme,
             onTap: () {
               Navigator.push(
@@ -476,7 +475,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
             title: 'System / Other',
             size: _systemSize,
             color: const Color(0xFF64748B), // Slate
-            icon: Broken.category_2,
+            icon: Icons.category_outlined,
             theme: theme,
             onTap: () {}, // No viewer for system/other
           ),
@@ -563,7 +562,7 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
               if (title != 'System / Other') ...[
                 const SizedBox(width: 12),
                 Icon(
-                  Broken.arrow_right_3,
+                  Icons.chevron_right,
                   size: 16,
                   color: theme.textTheme.bodySmall?.color?.withOpacity(0.4),
                 ),

@@ -20,7 +20,6 @@ import '../widgets/selection_action_bar.dart';
 import '../widgets/selection_context_bottom_sheet.dart';
 import '../widgets/file_operation_progress_dialog.dart';
 import '../widgets/nfile_drawer.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'global_search_screen.dart';
 import 'internal_file_picker_screen.dart';
 import '../widgets/restricted_folder_banner.dart';
@@ -334,7 +333,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    Broken.folder_add,
+                    Icons.create_new_folder_outlined,
                     color: theme.colorScheme.primary,
                     size: 24,
                   ),
@@ -367,7 +366,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    Broken.document_1,
+                    Icons.description_outlined,
                     color: theme.colorScheme.primary,
                     size: 24,
                   ),
@@ -400,7 +399,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    Broken.box_add,
+                    Icons.folder_zip_outlined,
                     color: theme.colorScheme.primary,
                     size: 24,
                   ),
@@ -462,7 +461,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Broken.close_circle),
+                            icon: const Icon(Icons.cancel_outlined),
                             onPressed: () => Navigator.pop(context),
                           ),
                         ],
@@ -498,7 +497,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
-                                      Broken.row_vertical,
+                                      Icons.view_agenda_outlined,
                                       color: !provider.isGridView
                                           ? theme.colorScheme.onPrimary
                                           : theme.colorScheme.onSurface,
@@ -540,7 +539,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
-                                      Broken.element_3,
+                                      Icons.grid_view,
                                       color: provider.isGridView
                                           ? theme.colorScheme.onPrimary
                                           : theme.colorScheme.onSurface,
@@ -581,7 +580,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               isAppearanceExpanded = exp;
                             },
                             leading: Icon(
-                              Broken.setting_2,
+                              Icons.settings_outlined,
                               color: theme.colorScheme.primary,
                             ),
                             title: Text(
@@ -815,7 +814,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         child: Row(
                           children: [
                             Icon(
-                              Broken.folder_favorite,
+                              Icons.folder_special_outlined,
                               color:
                                   provider.isFolderOverrideEnabled(
                                     provider.currentPath,
@@ -967,7 +966,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               vertical: 4,
                             ),
                           ),
-                          icon: const Icon(Broken.folder_add, size: 18),
+                          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
                           label: const Text(
                             'Add Shortcut',
                             style: TextStyle(fontSize: 14),
@@ -1009,7 +1008,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         child: Icon(
                           vol.isInternal
-                              ? Broken.folder_open
+                              ? Icons.folder_open
                               : Icons.sd_storage_rounded,
                           color: isSelected
                               ? theme.colorScheme.primary
@@ -1057,7 +1056,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
-                        Broken.cpu,
+                        Icons.memory,
                         color: provider.rootPath == '/'
                             ? theme.colorScheme.primary
                             : theme.colorScheme.onSurface,
@@ -1107,7 +1106,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          Broken.folder_favorite,
+                          Icons.folder_special_outlined,
                           color: isSelected
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurface,
@@ -1142,7 +1141,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           ],
                           IconButton(
                             icon: const Icon(
-                              Broken.trash,
+                              Icons.delete_outline,
                               size: 20,
                               color: Colors.redAccent,
                             ),
@@ -1232,7 +1231,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           iconData = Icons.web_rounded;
                           break;
                         default:
-                          iconData = Broken.wifi;
+                          iconData = Icons.wifi;
                       }
                       return ListTile(
                         leading: Container(
@@ -1264,7 +1263,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         trailing: IconButton(
                           icon: const Icon(
-                            Broken.trash,
+                            Icons.delete_outline,
                             size: 20,
                             color: Colors.redAccent,
                           ),
@@ -1386,7 +1385,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         border: InputBorder.none,
                         suffixIcon: provider.activeTab.searchQuery.isNotEmpty
                             ? IconButton(
-                                icon: const Icon(Broken.close_square, size: 20),
+                                icon: const Icon(Icons.close, size: 20),
                                 onPressed: () {
                                   _searchController.clear();
                                   provider.executeSearchForTab(
@@ -1416,19 +1415,19 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   : DirectoryTabBar(provider: provider),
               leading: isSelectionMode
                   ? IconButton(
-                      icon: const Icon(Broken.close_square),
+                      icon: const Icon(Icons.close),
                       onPressed: () => provider.clearSelection(),
                     )
                   : provider.activeTab.isSearchActive
                   ? IconButton(
-                      icon: const Icon(Broken.arrow_left),
+                      icon: const Icon(Icons.arrow_back),
                       onPressed: () {
                         provider.toggleSearchForActiveTab();
                       },
                     )
                   : provider.canGoBack
                   ? IconButton(
-                      icon: const Icon(Broken.arrow_left),
+                      icon: const Icon(Icons.arrow_back),
                       onPressed: () => _goBack(provider),
                     )
                   : Builder(
@@ -1445,14 +1444,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   ? provider.showBottomActionBar
                         ? [
                             IconButton(
-                              icon: const Icon(Broken.tick_square),
+                              icon: const Icon(Icons.select_all),
                               tooltip: 'Select All',
                               onPressed: () => provider.selectAll(),
                             ),
                           ]
                         : [
                             IconButton(
-                              icon: const Icon(Broken.document_copy),
+                              icon: const Icon(Icons.content_copy),
                               tooltip: 'Copy',
                               onPressed: () {
                                 provider.copySelected();
@@ -1460,7 +1459,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               },
                             ),
                             IconButton(
-                              icon: const Icon(Broken.scissor),
+                              icon: const Icon(Icons.content_cut),
                               tooltip: 'Cut',
                               onPressed: () {
                                 provider.cutSelected();
@@ -1468,7 +1467,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               },
                             ),
                             IconButton(
-                              icon: const Icon(Broken.edit),
+                              icon: const Icon(Icons.edit_outlined),
                               tooltip: 'Rename',
                               onPressed: () async {
                                 if (provider.selectedPaths.length == 1) {
@@ -1496,7 +1495,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             ),
                             IconButton(
                               icon: const Icon(
-                                Broken.trash,
+                                Icons.delete_outline,
                                 color: Colors.redAccent,
                               ),
                               tooltip: 'Delete Selected',
@@ -1514,7 +1513,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               },
                             ),
                             PopupMenuButton<String>(
-                              icon: const Icon(Broken.more),
+                              icon: const Icon(Icons.more_vert),
                               tooltip: 'More Actions',
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(16),
@@ -1587,7 +1586,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     value: 'select_all',
                                     child: Row(
                                       children: [
-                                        Icon(Broken.tick_square, size: 20),
+                                        Icon(Icons.select_all, size: 20),
                                         SizedBox(width: 12),
                                         Text(
                                           'Select All',
@@ -1642,7 +1641,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     value: 'properties',
                                     child: Row(
                                       children: [
-                                        Icon(Broken.info_circle, size: 20),
+                                        Icon(Icons.info_outline, size: 20),
                                         const SizedBox(width: 12),
                                         Text(
                                           'Properties',
@@ -1660,7 +1659,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   : provider.showBottomActionBar
                   ? [
                       PopupMenuButton<String>(
-                        icon: const Icon(Broken.add_square, size: 26),
+                        icon: const Icon(Icons.add),
                         tooltip: 'Create New',
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -1674,7 +1673,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'file',
                             child: Row(
                               children: [
-                                Icon(Broken.document, size: 20),
+                                Icon(Icons.description_outlined, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New File',
@@ -1687,7 +1686,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'folder',
                             child: Row(
                               children: [
-                                Icon(Broken.folder, size: 20),
+                                Icon(Icons.folder, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New Folder',
@@ -1700,7 +1699,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'archive',
                             child: Row(
                               children: [
-                                Icon(Broken.archive, size: 20),
+                                Icon(Icons.archive_outlined, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New Archive',
@@ -1716,18 +1715,19 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   ? null
                   : [
                       IconButton(
-                        icon: const Icon(Broken.search_normal),
+                        icon: const Icon(Icons.search),
+                        tooltip: 'Search',
                         onPressed: () {
                           provider.toggleSearchForActiveTab();
                         },
                       ),
                       IconButton(
-                        icon: const Icon(Broken.filter_edit),
+                        icon: const Icon(Icons.settings_outlined),
                         tooltip: 'View & Sort Options',
                         onPressed: () => _showSortModal(context, provider),
                       ),
                       PopupMenuButton<String>(
-                        icon: const Icon(Broken.add_square, size: 26),
+                        icon: const Icon(Icons.add),
                         tooltip: 'Create New',
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -1741,7 +1741,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'file',
                             child: Row(
                               children: [
-                                Icon(Broken.document, size: 20),
+                                Icon(Icons.description_outlined, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New File',
@@ -1754,7 +1754,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'folder',
                             child: Row(
                               children: [
-                                Icon(Broken.folder, size: 20),
+                                Icon(Icons.folder, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New Folder',
@@ -1767,7 +1767,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             value: 'archive',
                             child: Row(
                               children: [
-                                Icon(Broken.archive, size: 20),
+                                Icon(Icons.archive_outlined, size: 20),
                                 SizedBox(width: 12),
                                 Text(
                                   'New Archive',
@@ -1912,7 +1912,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                         child: Row(
                                           children: [
                                             Icon(
-                                              Broken.folder,
+                                              Icons.folder,
                                               size: 16,
                                               color: Theme.of(context)
                                                   .colorScheme
@@ -1933,7 +1933,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                             ),
                                             const SizedBox(width: 20),
                                             Icon(
-                                              Broken.document,
+                                              Icons.description_outlined,
                                               size: 16,
                                               color: Theme.of(context)
                                                   .colorScheme
@@ -1995,8 +1995,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                   .circle,
                                                             ),
                                                             child: Icon(
-                                                              Broken
-                                                                  .search_normal_1,
+                                                              Icons.search,
                                                               size: 72,
                                                               color:
                                                                   Theme.of(
@@ -2091,8 +2090,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                                   .circle,
                                                             ),
                                                             child: Icon(
-                                                              Broken
-                                                                  .document_filter,
+                                                              Icons.filter_list,
                                                               size: 72,
                                                               color:
                                                                   Theme.of(
@@ -2158,7 +2156,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                         shape: BoxShape.circle,
                                                       ),
                                                       child: Icon(
-                                                        Broken.folder_open,
+                                                        Icons.folder_open,
                                                         size: 72,
                                                         color: Theme.of(context)
                                                             .colorScheme
@@ -2557,7 +2555,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           );
                         }
                       },
-                      icon: const Icon(Broken.clipboard),
+                      icon: const Icon(Icons.content_paste),
                       label: const Text('Paste Here'),
                     ),
                   ),
@@ -2578,7 +2576,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             borderRadius: BorderRadius.circular(18),
                           )
                         : null,
-                    child: const Icon(Broken.add, size: 28),
+                    child: const Icon(Icons.add, size: 28),
                   ),
                 );
               }
@@ -2598,7 +2596,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
                         IconButton(
-                          icon: const Icon(Broken.tick_square),
+                          icon: const Icon(Icons.check_box_outlined),
                           tooltip: 'Select Mode',
                           onPressed: () {
                             if (provider.currentFiles.isNotEmpty) {
@@ -2609,7 +2607,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           },
                         ),
                         IconButton(
-                          icon: const Icon(Broken.search_normal),
+                          icon: const Icon(Icons.search),
                           tooltip: 'Global Search',
                           onPressed: () {
                             provider.toggleSearchForActiveTab();
@@ -2617,7 +2615,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         const SizedBox(width: 48), // Center dock slot for FAB
                         IconButton(
-                          icon: const Icon(Broken.filter_edit),
+                          icon: const Icon(Icons.filter_list),
                           tooltip: 'View & Sort Options',
                           onPressed: () => _showSortModal(context, provider),
                         ),
@@ -2643,7 +2641,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     final theme = Theme.of(context);
     final filter = provider.filterType;
     String label = '';
-    IconData icon = Broken.category;
+    IconData icon = Icons.category_outlined;
     Color color = theme.colorScheme.primary;
 
     switch (filter) {
@@ -2651,27 +2649,27 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case FileFilterType.documents:
         label = 'Documents only';
-        icon = Broken.document;
+        icon = Icons.description_outlined;
         color = Colors.blueAccent;
         break;
       case FileFilterType.images:
         label = 'Images only';
-        icon = Broken.image;
+        icon = Icons.image_outlined;
         color = Colors.purpleAccent;
         break;
       case FileFilterType.audio:
         label = 'Audio only';
-        icon = Broken.music;
+        icon = Icons.music_note;
         color = Colors.greenAccent;
         break;
       case FileFilterType.videos:
         label = 'Videos only';
-        icon = Broken.video;
+        icon = Icons.movie_outlined;
         color = Colors.redAccent;
         break;
       case FileFilterType.archives:
         label = 'Archives only';
-        icon = Broken.archive;
+        icon = Icons.archive_outlined;
         color = Colors.brown;
         break;
     }
@@ -2713,8 +2711,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
               onPressed: () => provider.toggleHideFoldersInFilter(),
               icon: Icon(
                 provider.hideFoldersInFilter
-                    ? Broken.folder
-                    : Broken.folder_connection,
+                    ? Icons.folder
+                    : Icons.lan_outlined,
                 color: color,
                 size: 15,
               ),
@@ -2737,7 +2735,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   color: color.withOpacity(0.2),
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Broken.close_square, color: color, size: 16),
+                child: Icon(Icons.close, color: color, size: 16),
               ),
             ),
           ],
@@ -2796,7 +2794,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   children: [
                     if (isSelected) ...[
                       Icon(
-                        Broken.tick_circle,
+                        Icons.check_circle,
                         size: 16,
                         color: theme.colorScheme.primary,
                       ),
@@ -2899,7 +2897,7 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
-                      Broken.arrow_down_2,
+                      Icons.keyboard_arrow_down,
                       size: 16,
                       color: theme.colorScheme.primary,
                     ),

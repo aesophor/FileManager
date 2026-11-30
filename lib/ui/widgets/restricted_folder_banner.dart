@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class RestrictedFolderBanner extends StatelessWidget {
@@ -50,7 +49,7 @@ class RestrictedFolderBanner extends StatelessWidget {
                     color: theme.colorScheme.primary.withOpacity(0.2),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Broken.lock, size: 48, color: theme.colorScheme.primary),
+                  child: Icon(Icons.lock_outline, size: 48, color: theme.colorScheme.primary),
                 ),
                 const SizedBox(height: 24),
                 Text(
@@ -74,7 +73,7 @@ class RestrictedFolderBanner extends StatelessWidget {
                       elevation: 6,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                     ),
-                    icon: const Icon(Broken.key, size: 24),
+                    icon: const Icon(Icons.key, size: 24),
                     label: const Text('Use Root Access (Superuser)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     onPressed: onEnableRoot,
                   ),
@@ -88,13 +87,13 @@ class RestrictedFolderBanner extends StatelessWidget {
                     elevation: 6,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
-                  icon: const Icon(Broken.shield_tick, size: 24),
+                  icon: const Icon(Icons.verified_user_outlined, size: 24),
                   label: const Text('Grant Shizuku Access (No Root)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   onPressed: onEnableShizuku,
                 ),
                 const SizedBox(height: 20),
                 TextButton.icon(
-                  icon: Icon(Broken.info_circle, size: 18, color: theme.colorScheme.primary),
+                  icon: Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary),
                   label: Text('How to setup Shizuku?', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
                   onPressed: () async {
                     final url = Uri.parse('https://shizuku.rikka.app/guide/setup/');

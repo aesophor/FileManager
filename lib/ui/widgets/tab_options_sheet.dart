@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class TabOptionsSheet extends StatelessWidget {
   final FileManagerProvider provider;
@@ -86,8 +85,8 @@ class TabOptionsSheet extends StatelessWidget {
                       tab.isPinned
                           ? Icons.push_pin_rounded
                           : isRoot 
-                              ? Broken.home_1 
-                              : Broken.folder,
+                              ? Icons.home 
+                              : Icons.folder,
                       color: theme.colorScheme.primary,
                       size: 26,
                     ),
@@ -120,7 +119,7 @@ class TabOptionsSheet extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Broken.close_circle, size: 24),
+                    icon: const Icon(Icons.cancel_outlined, size: 24),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -140,7 +139,7 @@ class TabOptionsSheet extends StatelessWidget {
             ),
             _buildMenuItem(
               context: context,
-              icon: Broken.copy,
+              icon: Icons.content_copy,
               label: 'Duplicate Tab',
               onTap: () {
                 Navigator.pop(context);
@@ -151,7 +150,7 @@ class TabOptionsSheet extends StatelessWidget {
               const Divider(height: 1),
               _buildMenuItem(
                 context: context,
-                icon: Broken.trash,
+                icon: Icons.delete_outline,
                 label: 'Close Tab',
                 color: Colors.redAccent,
                 onTap: () {

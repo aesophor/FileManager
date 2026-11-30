@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/settings_backup_service.dart';
 import 'internal_file_picker_screen.dart';
 
@@ -15,7 +14,7 @@ class BackupSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Backup & Restore'),
         leading: IconButton(
-          icon: const Icon(Broken.arrow_left),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -25,14 +24,14 @@ class BackupSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             _BackupSettingsTile(
-              icon: Broken.document_upload,
+              icon: Icons.file_upload_outlined,
               title: 'Backup Settings',
               subtitle: 'Save all your current settings to NFile/Backups/Settings/',
               onTap: () => SettingsBackupService.backupSettings(context),
             ),
             const SizedBox(height: 8),
             _BackupSettingsTile(
-              icon: Broken.document_download,
+              icon: Icons.file_download_outlined,
               title: 'Restore Settings',
               subtitle: 'Select and restore settings from a JSON backup file',
               onTap: () async {

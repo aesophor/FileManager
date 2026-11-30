@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:nfile/core/icon_fonts/broken_icons.dart';
 
 class VideoControlsOverlay extends StatelessWidget {
   final String title;
@@ -97,7 +96,7 @@ class VideoControlsOverlay extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Broken.lock, color: accentColor, size: 22),
+                  Icon(Icons.lock_outline, color: accentColor, size: 22),
                   const SizedBox(width: 8),
                   const Text(
                     'Slide / Tap to Unlock',
@@ -138,7 +137,7 @@ class VideoControlsOverlay extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton(
-                    icon: Icon(Broken.arrow_down_2, color: itemsColor, size: 28),
+                    icon: Icon(Icons.keyboard_arrow_down, color: itemsColor, size: 28),
                     onPressed: () => Navigator.pop(context),
                   ),
                   const SizedBox(width: 12),
@@ -191,7 +190,7 @@ class VideoControlsOverlay extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Broken.play_cricle, color: itemsColor, size: 16),
+                          Icon(Icons.play_circle_outline, color: itemsColor, size: 16),
                           const SizedBox(width: 6),
                           Text(
                             '${playbackSpeed}x',
@@ -218,7 +217,7 @@ class VideoControlsOverlay extends StatelessWidget {
                   const SizedBox(width: 8),
                   // Lock Toggle Button
                   IconButton(
-                    icon: Icon(Broken.unlock, color: itemsColor, size: 24),
+                    icon: Icon(Icons.lock_open, color: itemsColor, size: 24),
                     tooltip: 'Lock Controls',
                     onPressed: onToggleLock,
                   ),
@@ -243,7 +242,7 @@ class VideoControlsOverlay extends StatelessWidget {
                     child: IconButton(
                       iconSize: 32,
                       padding: const EdgeInsets.all(14),
-                      icon: Icon(Broken.previous, color: itemsColor),
+                      icon: Icon(Icons.skip_previous, color: itemsColor),
                       onPressed: onPrevious != null ? () {
                         onInteract();
                         onPrevious?.call();
@@ -264,7 +263,7 @@ class VideoControlsOverlay extends StatelessWidget {
                   child: IconButton(
                     iconSize: 52,
                     padding: const EdgeInsets.all(20),
-                    icon: Icon(isPlaying ? Broken.pause : Broken.play, color: itemsColor),
+                    icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow, color: itemsColor),
                     onPressed: () {
                       onInteract();
                       onPlayPause();
@@ -279,7 +278,7 @@ class VideoControlsOverlay extends StatelessWidget {
                     child: IconButton(
                       iconSize: 32,
                       padding: const EdgeInsets.all(14),
-                      icon: Icon(Broken.next, color: itemsColor),
+                      icon: Icon(Icons.skip_next, color: itemsColor),
                       onPressed: onNext != null ? () {
                         onInteract();
                         onNext?.call();
@@ -380,7 +379,7 @@ class VideoControlsOverlay extends StatelessWidget {
                           const SizedBox(width: 8),
                           // Mute Button
                           IconButton(
-                            icon: Icon(isMuted ? Broken.volume_slash : Broken.volume_high, color: itemsColor, size: 22),
+                            icon: Icon(isMuted ? Icons.volume_off : Icons.volume_up, color: itemsColor, size: 22),
                             tooltip: isMuted ? 'Unmute' : 'Mute',
                             onPressed: () {
                               onInteract();

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 class OpenWithSheet extends StatefulWidget {
   final String fileName;
@@ -95,7 +94,7 @@ class _OpenWithSheetState extends State<OpenWithSheet> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          Broken.eye,
+                          Icons.visibility_outlined,
                           color: theme.colorScheme.primary,
                           size: 24,
                         ),
@@ -167,7 +166,7 @@ class _OpenWithSheetState extends State<OpenWithSheet> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          Broken.export_1,
+                          Icons.output,
                           color: theme.colorScheme.primary,
                           size: 24,
                         ),

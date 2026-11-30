@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 
 enum ConflictResult {
@@ -97,7 +96,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
     return AlertDialog(
       title: Row(
         children: [
-          Icon(Broken.warning_2, color: Colors.orange, size: 28),
+          Icon(Icons.warning_amber, color: Colors.orange, size: 28),
           const SizedBox(width: 12),
           const Expanded(
             child: Text(

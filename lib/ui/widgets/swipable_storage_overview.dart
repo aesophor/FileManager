@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
@@ -164,13 +163,13 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
               Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.05), const Color(0xFF0C0C0C)),
             ]
           : [theme.colorScheme.primary, theme.colorScheme.primary.withOpacity(0.82)];
-      iconData = Broken.folder_2;
+      iconData = Icons.phone_android_outlined; // same glyph as Files by Google
       accentColor = isDark ? theme.colorScheme.primary : Colors.white;
     } else if (vol.name.toLowerCase().contains('sd')) {
       gradientColors = isDark
           ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
           : const [Color(0xFF4F46E5), Color(0xFF4338CA)];
-      iconData = Icons.sd_storage_rounded;
+      iconData = Icons.sd_card_outlined; // same glyph as Files by Google
       accentColor = isDark ? const Color(0xFF818CF8) : Colors.white;
     } else {
       gradientColors = isDark

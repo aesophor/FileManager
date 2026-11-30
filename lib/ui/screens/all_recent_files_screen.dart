@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
@@ -322,9 +321,9 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         leading: _isSelectionMode
-            ? IconButton(icon: const Icon(Broken.close_square), onPressed: _clearSelection)
+            ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSelection)
             : IconButton(
-                icon: const Icon(Broken.arrow_left),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.pop(context),
               ),
         title: Text(
@@ -334,12 +333,12 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
         actions: _isSelectionMode
             ? [
                 IconButton(
-                  icon: const Icon(Broken.document_copy),
+                  icon: const Icon(Icons.content_copy),
                   tooltip: 'Copy',
                   onPressed: _handleCopySelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.scissor),
+                  icon: const Icon(Icons.content_cut),
                   tooltip: 'Cut',
                   onPressed: _handleCutSelected,
                 ),
@@ -349,12 +348,12 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                   onPressed: _handleShareSelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.trash, color: Colors.red),
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
                   tooltip: 'Delete',
                   onPressed: _handleDeleteSelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.task_square),
+                  icon: const Icon(Icons.checklist),
                   tooltip: 'Select All',
                   onPressed: _selectAll,
                 ),
@@ -382,7 +381,7 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                         Container(
                           padding: const EdgeInsets.all(24),
                           decoration: BoxDecoration(color: theme.colorScheme.primary.withAlpha(20), shape: BoxShape.circle),
-                          child: Icon(Broken.document_filter, size: 64, color: theme.colorScheme.primary),
+                          child: Icon(Icons.filter_list, size: 64, color: theme.colorScheme.primary),
                         ),
                         const SizedBox(height: 24),
                         Text('No recent files', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),

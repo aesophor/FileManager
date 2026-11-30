@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import '../../../../core/icon_fonts/broken_icons.dart';
 import '../../../../models/app_info_model.dart';
 import '../../../../services/app_manager_service.dart';
 import '../../../../services/apk_installer_service.dart';
@@ -158,7 +157,7 @@ class _BackupListTabState extends State<BackupListTab> {
                 // Actions List
                 _buildBottomSheetActionItem(
                   theme: theme,
-                  icon: Broken.document_upload,
+                  icon: Icons.file_upload_outlined,
                   label: 'Restore / Install App',
                   color: theme.colorScheme.primary,
                   onTap: () async {
@@ -168,7 +167,7 @@ class _BackupListTabState extends State<BackupListTab> {
                 ),
                 _buildBottomSheetActionItem(
                   theme: theme,
-                  icon: Broken.export_1,
+                  icon: Icons.output,
                   label: 'Share Backup File',
                   color: Colors.teal,
                   onTap: () {
@@ -189,7 +188,7 @@ class _BackupListTabState extends State<BackupListTab> {
                 ),
                 _buildBottomSheetActionItem(
                   theme: theme,
-                  icon: Broken.trash,
+                  icon: Icons.delete_outline,
                   label: 'Delete Backup File',
                   color: Colors.redAccent,
                   onTap: () async {
@@ -229,7 +228,7 @@ class _BackupListTabState extends State<BackupListTab> {
         label,
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
       ),
-      trailing: const Icon(Broken.arrow_right_3, size: 16),
+      trailing: const Icon(Icons.chevron_right, size: 16),
       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
     );
   }
@@ -256,7 +255,7 @@ class _BackupListTabState extends State<BackupListTab> {
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Broken.document_download,
+                  Icons.file_download_outlined,
                   size: 48,
                   color: theme.colorScheme.primary,
                 ),
@@ -405,7 +404,7 @@ class _ApkIconWidget extends StatelessWidget {
             fit: BoxFit.contain,
           );
         }
-        return Icon(Broken.box, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
+        return Icon(Icons.archive_outlined, size: size * 0.8, color: Theme.of(context).colorScheme.primary.withOpacity(0.5));
       },
     );
   }

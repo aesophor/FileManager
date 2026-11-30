@@ -6,7 +6,6 @@ import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
 import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'drag_drop_action_dialog.dart';
 import 'package:flutter/services.dart';
 
@@ -300,7 +299,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                 return ListTile(
                                   dense: true,
                                   leading: Icon(
-                                    isDir ? Broken.folder : Broken.document,
+                                    isDir ? Icons.folder : Icons.description_outlined,
                                     size: 20,
                                     color: isDir ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.6),
                                   ),
@@ -432,7 +431,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
             // Left Edit/Breadcrumb Action Toggle
             IconButton(
               icon: Icon(
-                _isEditing ? Broken.arrow_left : Broken.edit,
+                _isEditing ? Icons.arrow_back : Icons.edit_outlined,
                 size: 20,
                 color: theme.colorScheme.onSurface.withOpacity(0.6),
               ),
@@ -538,7 +537,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Icon(
-                                                Broken.folder,
+                                                Icons.folder,
                                                 color: theme.colorScheme.primary,
                                                 size: 22,
                                               ),
@@ -633,7 +632,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                 ),
                                 if (!isLast)
                                   Icon(
-                                    Broken.arrow_right_3,
+                                    Icons.chevron_right,
                                     size: 14,
                                     color: theme.colorScheme.onSurface.withOpacity(0.35),
                                   ),

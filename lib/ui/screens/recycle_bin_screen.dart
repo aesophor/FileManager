@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../models/file_item_model.dart';
 import '../../services/recycle_bin_service.dart';
 import '../../core/utils.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import 'package:path/path.dart' as p;
 
 class RecycleBinScreen extends StatefulWidget {
@@ -253,7 +252,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                 onPressed: _clearSelection,
               )
             : IconButton(
-                icon: const Icon(Broken.arrow_left),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.pop(context),
               ),
         actions: [
@@ -272,7 +271,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
               )
             else
               IconButton(
-                icon: const Icon(Broken.search_normal),
+                icon: const Icon(Icons.search),
                 onPressed: () {
                   setState(() {
                     _isSearching = true;
@@ -280,7 +279,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                 },
               ),
             IconButton(
-              icon: const Icon(Broken.trash, color: Colors.redAccent),
+              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
               onPressed: _allItems.isEmpty ? null : _emptyRecycleBin,
               tooltip: 'Empty Recycle Bin',
             ),
@@ -348,7 +347,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: isSelected
-                                        ? Icon(Broken.tick_circle,
+                                        ? Icon(Icons.check_circle,
                                             color: theme.colorScheme.onPrimary, size: 24)
                                         : Icon(icon, color: iconColor, size: 24),
                                   ),
@@ -391,7 +390,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                   // Trailing popup menu for quick actions
                                   if (!_isSelectionMode)
                                     PopupMenuButton<String>(
-                                      icon: const Icon(Broken.more, size: 20),
+                                      icon: const Icon(Icons.more_vert, size: 20),
                                       shape: RoundedRectangleBorder(
                                           borderRadius: BorderRadius.circular(16)),
                                       position: PopupMenuPosition.under,
@@ -422,7 +421,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                           value: 'delete',
                                           child: Row(
                                             children: [
-                                              Icon(Broken.trash,
+                                              Icon(Icons.delete_outline,
                                                   size: 20, color: Colors.redAccent),
                                               SizedBox(width: 12),
                                               Text('Delete Permanently',
@@ -481,7 +480,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                 ),
                               ),
                               onPressed: _deleteSelectedPermanently,
-                              icon: const Icon(Broken.trash),
+                              icon: const Icon(Icons.delete_outline),
                               label: const Text('Delete'),
                             ),
                           ),
@@ -508,7 +507,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Broken.trash,
+                Icons.delete_outline,
                 size: 84,
                 color: theme.colorScheme.primary.withOpacity(0.7),
               ),

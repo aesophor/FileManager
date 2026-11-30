@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../widgets/swipable_storage_overview.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../widgets/recent_files_section.dart';
@@ -118,7 +117,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                         shape: BoxShape.circle,
                       ),
                       child: NfileIcon(
-                        Broken.logout,
+                        Icons.logout,
                         color: theme.colorScheme.error,
                         size: 32,
                       ),
@@ -269,16 +268,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
+                        onPressed: () => openGlobalSearch(context, _switchTab),
+                        tooltip: 'Global Search',
+                        icon: const Icon(Icons.search),
+                      ),
+                      IconButton(
                         onPressed: _handleRefresh,
                         tooltip: 'Refresh Dashboard',
                         icon: RotationTransition(
                           turns: _refreshIconController,
-                          child: const NfileIcon(Broken.refresh),
+                          child: const NfileIcon(Icons.refresh),
                         ),
                       ),
                     ],
                   ),
                 ],
+              ),
+            ),
+            // Section title, same style as "Recent Files" / "Quick Categories"
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
+              child: Text(
+                'All Storage',
+                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ),
             SwipableStorageOverview(
@@ -289,11 +301,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
               },
             ),
             const SizedBox(height: 8),
-            QuickCategoriesGrid(
+            RecentFilesSection(
               onNavigateTab: _switchTab,
             ),
             const SizedBox(height: 8),
-            RecentFilesSection(
+            QuickCategoriesGrid(
               onNavigateTab: _switchTab,
             ),
             const SizedBox(height: 24),

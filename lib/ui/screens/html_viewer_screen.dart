@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html/flutter_widget_from_html.dart';
 import 'package:path/path.dart' as p;
-import '../../core/icon_fonts/broken_icons.dart';
 
 class HtmlViewerScreen extends StatefulWidget {
   final String filePath;
@@ -51,7 +50,7 @@ class _HtmlViewerScreenState extends State<HtmlViewerScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Broken.arrow_left),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -63,7 +62,7 @@ class _HtmlViewerScreenState extends State<HtmlViewerScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Broken.refresh_2),
+            icon: const Icon(Icons.refresh),
             tooltip: 'Reload',
             onPressed: () {
               setState(() => _isLoading = true);

@@ -11,7 +11,6 @@ import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/batch_rename_dialog.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../services/folder_share_service.dart';
 import '../widgets/directory_tab_bar.dart';
 import '../../core/utils.dart';
@@ -452,11 +451,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         backgroundColor: theme.colorScheme.surface,
         leading: _isSelectionMode
             ? IconButton(
-                icon: const Icon(Broken.close_square),
+                icon: const Icon(Icons.close),
                 onPressed: _clearSelection,
               )
             : IconButton(
-                icon: const Icon(Broken.arrow_left),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.pop(context),
               ),
         title: _isSelectionMode
@@ -475,7 +474,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                   border: InputBorder.none,
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Broken.close_square, size: 20),
+                          icon: const Icon(Icons.close, size: 20),
                           onPressed: () {
                             _searchController.clear();
                             _onSearchChanged('');
@@ -490,27 +489,27 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         actions: _isSelectionMode
             ? [
                 IconButton(
-                  icon: const Icon(Broken.document_copy),
+                  icon: const Icon(Icons.content_copy),
                   tooltip: 'Copy',
                   onPressed: _handleCopySelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.scissor),
+                  icon: const Icon(Icons.content_cut),
                   tooltip: 'Cut',
                   onPressed: _handleCutSelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.edit),
+                  icon: const Icon(Icons.edit_outlined),
                   tooltip: 'Rename',
                   onPressed: _handleRenameSelected,
                 ),
                 IconButton(
-                  icon: const Icon(Broken.trash, color: Colors.red),
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
                   tooltip: 'Delete',
                   onPressed: _handleDeleteSelected,
                 ),
                 PopupMenuButton<String>(
-                  icon: const Icon(Broken.more),
+                  icon: const Icon(Icons.more_vert),
                   tooltip: 'More Actions',
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   position: PopupMenuPosition.under,
@@ -535,7 +534,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       value: 'select_all',
                       child: Row(
                         children: [
-                          Icon(Broken.tick_square, size: 20),
+                          Icon(Icons.check_box_outlined, size: 20),
                           SizedBox(width: 12),
                           Text('Select All', style: TextStyle(fontWeight: FontWeight.w500)),
                         ],
@@ -555,7 +554,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       value: 'properties',
                       child: Row(
                         children: [
-                          Icon(Broken.info_circle, size: 20),
+                          Icon(Icons.info_outline, size: 20),
                           SizedBox(width: 12),
                           Text('Properties', style: TextStyle(fontWeight: FontWeight.w500)),
                         ],
@@ -625,7 +624,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                       child: Row(
                         children: [
                           if (isSelected) ...[
-                            Icon(Broken.tick_circle, size: 16, color: theme.colorScheme.primary),
+                            Icon(Icons.check_circle, size: 16, color: theme.colorScheme.primary),
                             const SizedBox(width: 6),
                           ],
                           Text(
@@ -661,7 +660,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
             child: _query.isEmpty
                 ? _buildEmptyState(
                     theme,
-                    Broken.search_normal_1,
+                    Icons.search,
                     isGlobal ? 'Search your storage' : 'Search this folder',
                     isGlobal
                         ? 'Find any file, folder, document or media instantly across your device'
@@ -670,7 +669,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 : _results.isEmpty && !_isSearching
                     ? _buildEmptyState(
                         theme,
-                        Broken.document_filter,
+                        Icons.filter_list,
                         'No results found',
                         'We could not find anything matching "$_query" under $_selectedFilter',
                       )

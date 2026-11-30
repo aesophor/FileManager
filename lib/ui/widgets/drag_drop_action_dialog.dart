@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 import '../../core/utils.dart';
 import 'create_archive_dialog.dart';
 import '../screens/internal_file_picker_screen.dart';
@@ -69,11 +68,11 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
 
   IconData _getFileIcon() {
     if (widget.sourcePaths.length > 1) {
-      return Broken.document_copy;
+      return Icons.content_copy;
     }
     final path = widget.sourcePaths.first;
     if (Directory(path).existsSync()) {
-      return Broken.folder;
+      return Icons.folder;
     }
     return FileUtils.getIconForFile(path);
   }
@@ -202,21 +201,21 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                     title: 'Dropped Folder',
                     subtitle: targetDirName.isEmpty ? 'Root' : targetDirName,
                     pathValue: widget.initialTargetPath,
-                    icon: Broken.folder_connection,
+                    icon: Icons.lan_outlined,
                   ),
                 _buildDestinationCard(
                   theme: theme,
                   title: 'Current Folder',
                   subtitle: currentDirName.isEmpty ? 'Root' : currentDirName,
                   pathValue: provider.currentPath,
-                  icon: Broken.folder,
+                  icon: Icons.folder,
                 ),
                 _buildDestinationCard(
                   theme: theme,
                   title: _customPath != null ? 'Custom Location' : 'Select Custom Location...',
                   subtitle: _customPath != null ? p.basename(_customPath!) : 'Choose any destination',
                   pathValue: _customPath ?? 'custom_action',
-                  icon: Broken.folder_add,
+                  icon: Icons.create_new_folder_outlined,
                   onTapCustom: () {
                     if (_customPath == null || _selectedDestPath == _customPath) {
                       _pickCustomLocation(provider);
@@ -238,7 +237,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                   ),
                   child: Row(
                     children: [
-                      Icon(Broken.info_circle, size: 18, color: theme.colorScheme.primary.withOpacity(0.7)),
+                      Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary.withOpacity(0.7)),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -274,7 +273,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                   action: 'move',
                   title: 'Move here',
                   subtitle: 'Cut & paste item into destination folder',
-                  icon: Broken.scissor,
+                  icon: Icons.content_cut,
                   color: Colors.orange,
                   isDisabled: widget.sourcePaths.every((path) => p.dirname(path) == _selectedDestPath),
                 ),
@@ -283,7 +282,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                   action: 'copy',
                   title: 'Copy here',
                   subtitle: 'Leaves original file intact and duplicates here',
-                  icon: Broken.document_copy,
+                  icon: Icons.content_copy,
                   color: Colors.blue,
                 ),
                 _buildActionCard(
@@ -291,7 +290,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
                   action: 'archive',
                   title: 'Archive here',
                   subtitle: 'Compress item into a zip/tar archive here',
-                  icon: Broken.box_add,
+                  icon: Icons.folder_zip_outlined,
                   color: Colors.teal,
                 ),
 

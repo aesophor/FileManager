@@ -7,7 +7,6 @@ import 'package:mime/mime.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'package:flutter_avif/flutter_avif.dart';
 import '../../providers/media_provider.dart';
-import '../../core/icon_fonts/broken_icons.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -284,7 +283,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Broken.image, size: 64, color: Colors.white.withOpacity(0.5)),
+                          Icon(Icons.image_outlined, size: 64, color: Colors.white.withOpacity(0.5)),
                           const SizedBox(height: 16),
                           Text(
                             'Failed to load image',

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../../core/icon_fonts/broken_icons.dart';
 import '../../../../models/app_info_model.dart';
 import '../../../../services/app_manager_service.dart';
 
@@ -146,7 +145,7 @@ class AppBatchActionBar extends StatelessWidget {
                   // Batch Backup
                   Expanded(
                     child: ElevatedButton.icon(
-                      icon: const Icon(Broken.document_download, size: 18),
+                      icon: const Icon(Icons.file_download_outlined, size: 18),
                       label: const Text('Backup', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.orange.withOpacity(0.15),
@@ -162,7 +161,7 @@ class AppBatchActionBar extends StatelessWidget {
                   // Batch Share
                   Expanded(
                     child: ElevatedButton.icon(
-                      icon: const Icon(Broken.export_1, size: 18),
+                      icon: const Icon(Icons.output, size: 18),
                       label: const Text('Share', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.teal.withOpacity(0.15),
@@ -179,7 +178,7 @@ class AppBatchActionBar extends StatelessWidget {
                     // Batch Uninstall
                     Expanded(
                       child: ElevatedButton.icon(
-                        icon: const Icon(Broken.trash, size: 18),
+                        icon: const Icon(Icons.delete_outline, size: 18),
                         label: const Text('Uninstall', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.red.withOpacity(0.15),

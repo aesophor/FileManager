@@ -224,7 +224,7 @@ class _FtpServerScreenState extends State<FtpServerScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'FTP Server',
+          'Local FTP Server',
           style: TextStyle(color: theme.colorScheme.onSurface, fontWeight: FontWeight.bold, fontSize: 20),
         ),
         actions: [

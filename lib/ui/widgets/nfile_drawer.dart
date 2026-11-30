@@ -81,15 +81,6 @@ class NFileDrawer extends StatelessWidget {
                         onNavigateTab?.call(0);
                       },
                     ),
-                    _buildDrawerTile(
-                      context,
-                      icon: Icons.search,
-                      title: 'Global Search',
-                      onTap: () {
-                        Navigator.pop(context);
-                        openGlobalSearch(context, onNavigateTab);
-                      },
-                    ),
                     for (final vol in fileManager.storageVolumes)
                       _buildDrawerTile(
                         context,
@@ -105,6 +96,15 @@ class NFileDrawer extends StatelessWidget {
                       ),
                     _buildDrawerTile(
                       context,
+                      icon: Icons.lock_outline,
+                      title: 'Secure Vault',
+                      onTap: () {
+                        Navigator.pop(context);
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const VaultLockScreen()));
+                      },
+                    ),
+                    _buildDrawerTile(
+                      context,
                       icon: Icons.delete_outline,
                       title: 'Recycle Bin',
                       onTap: () {
@@ -115,100 +115,15 @@ class NFileDrawer extends StatelessWidget {
 
                     _buildDivider(context),
                     _buildSectionTitle(context, 'Navigation'),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-                      child: Theme(
-                        data: theme.copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          leading: NfileIcon(Icons.wifi, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                          title: Text(
-                            'Servers & Tools',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
-                          ),
-                          iconColor: theme.colorScheme.primary,
-                          textColor: theme.colorScheme.primary,
-                          collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
-                          tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
-                          children: [
-                            _buildDrawerTile(
-                              context,
-                              icon: Icons.lock_outline,
-                              title: 'Secure Vault',
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const VaultLockScreen()));
-                              },
-                            ),
-                            _buildDrawerTile(
-                              context,
-                              icon: Icons.wifi,
-                              title: 'FTP Server',
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const FtpServerScreen()));
-                              },
-                            ),
-                            _buildDrawerTile(
-                              context,
-                              icon: Icons.language_rounded,
-                              title: 'Web Sharing',
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const WebSharingScreen()));
-                              },
-                            ),
-                            ...connections.map((conn) {
-                              IconData iconData;
-                              switch (conn.type) {
-                                case 'LAN/SMB':
-                                  iconData = Icons.dns_rounded;
-                                  break;
-                                case 'FTP':
-                                  iconData = Icons.swap_horizontal_circle_rounded;
-                                  break;
-                                case 'SFTP':
-                                  iconData = Icons.vpn_lock_rounded;
-                                  break;
-                                case 'WebDav':
-                                  iconData = Icons.web_rounded;
-                                  break;
-                                default:
-                                  iconData = Icons.wifi;
-                              }
-                              return _buildDrawerTile(
-                                context,
-                                icon: iconData,
-                                title: conn.name,
-                                onTap: () {
-                                  Navigator.pop(context);
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RemoteExplorerScreen(connection: conn),
-                                    ),
-                                  );
-                                },
-                              );
-                            }),
-                            _buildDrawerTile(
-                              context,
-                              icon: Icons.add_link_rounded,
-                              title: 'Add Remote Connection',
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const NetworkConnectionWizardScreen(),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
+                    _buildDrawerTile(
+                      context,
+                      icon: Icons.search,
+                      title: 'Global Search',
+                      onTap: () {
+                        Navigator.pop(context);
+                        openGlobalSearch(context, onNavigateTab);
+                      },
                     ),
-
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                       child: Theme(
@@ -216,7 +131,7 @@ class NFileDrawer extends StatelessWidget {
                         child: ExpansionTile(
                           leading: NfileIcon(Icons.category_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
-                            'Quick Categories',
+                            'Categories',
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
                           ),
                           iconColor: theme.colorScheme.primary,
@@ -257,6 +172,90 @@ class NFileDrawer extends StatelessWidget {
                                 }
                               },
                             ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+                      child: Theme(
+                        data: theme.copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          leading: NfileIcon(Icons.wifi, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                          title: Text(
+                            'Network Storage',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
+                          ),
+                          iconColor: theme.colorScheme.primary,
+                          textColor: theme.colorScheme.primary,
+                          collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
+                          tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          children: [
+                            _buildDrawerTile(
+                              context,
+                              icon: Icons.add_link_rounded,
+                              title: 'Connect to Server',
+                              onTap: () {
+                                Navigator.pop(context);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const NetworkConnectionWizardScreen(),
+                                  ),
+                                );
+                              },
+                            ),
+                            _buildDrawerTile(
+                              context,
+                              icon: Icons.wifi,
+                              title: 'Start Local FTP Server',
+                              onTap: () {
+                                Navigator.pop(context);
+                                Navigator.push(context, MaterialPageRoute(builder: (_) => const FtpServerScreen()));
+                              },
+                            ),
+                            _buildDrawerTile(
+                              context,
+                              icon: Icons.language_rounded,
+                              title: 'Web Sharing Hub',
+                              onTap: () {
+                                Navigator.pop(context);
+                                Navigator.push(context, MaterialPageRoute(builder: (_) => const WebSharingScreen()));
+                              },
+                            ),
+                            ...connections.map((conn) {
+                              IconData iconData;
+                              switch (conn.type) {
+                                case 'LAN/SMB':
+                                  iconData = Icons.dns_rounded;
+                                  break;
+                                case 'FTP':
+                                  iconData = Icons.swap_horizontal_circle_rounded;
+                                  break;
+                                case 'SFTP':
+                                  iconData = Icons.vpn_lock_rounded;
+                                  break;
+                                case 'WebDav':
+                                  iconData = Icons.web_rounded;
+                                  break;
+                                default:
+                                  iconData = Icons.wifi;
+                              }
+                              return _buildDrawerTile(
+                                context,
+                                icon: iconData,
+                                title: conn.name,
+                                onTap: () {
+                                  Navigator.pop(context);
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => RemoteExplorerScreen(connection: conn),
+                                    ),
+                                  );
+                                },
+                              );
+                            }),
                           ],
                         ),
                       ),

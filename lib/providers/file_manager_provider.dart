@@ -2769,6 +2769,11 @@ class FileManagerProvider extends ChangeNotifier {
     return kind != null && !isBuiltInViewerEnabled(kind);
   }
 
+  /// Opens [path] in the built-in text editor regardless of its type ("Edit" menu item).
+  void openInTextEditor(BuildContext context, String path) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+  }
+
   Future<void> openFileNatively(BuildContext context, String path) async {
     if (shouldOpenExternally(path)) {
       await OpenWithService.open(context, path);

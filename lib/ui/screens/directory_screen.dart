@@ -157,6 +157,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       case 'open_with':
         OpenWithService.open(context, path);
         break;
+      case 'edit_text':
+        provider.openInTextEditor(context, path);
+        break;
       case 'copy':
         provider.copyFile(path);
         // ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));

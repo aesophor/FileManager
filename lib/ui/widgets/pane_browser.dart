@@ -127,6 +127,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
       case 'open_with':
         OpenWithService.open(context, path);
         break;
+      case 'edit_text':
+        provider.openInTextEditor(context, path);
+        break;
       case 'copy':
         provider.copyFile(path);
         break;

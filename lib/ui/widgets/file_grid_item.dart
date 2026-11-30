@@ -173,6 +173,9 @@ class FileGridItem extends StatelessWidget {
                   itemBuilder: (context) {
                     return [
                       const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      // "Edit" in the built-in text editor; hidden when that editor is turned off
+                      if (context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
+                        const PopupMenuItem(value: 'edit_text', child: Row(children: [Icon(Icons.edit_note, size: 20), SizedBox(width: 12), Text('Edit', style: TextStyle(fontWeight: FontWeight.w500))])),
                       if (isArchive)
                         const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),

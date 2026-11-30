@@ -154,6 +154,9 @@ class FileItem extends StatelessWidget {
                   itemBuilder: (context) {
                     return [
                       const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      // "Edit" in the built-in text editor; hidden when that editor is turned off
+                      if (context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
+                        const PopupMenuItem(value: 'edit_text', child: Row(children: [Icon(Icons.edit_note, size: 20), SizedBox(width: 12), Text('Edit', style: TextStyle(fontWeight: FontWeight.w500))])),
                       if (showShowInLocationOption)
                         const PopupMenuItem(
                           value: 'show_in_location',

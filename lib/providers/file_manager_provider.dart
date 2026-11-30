@@ -2726,6 +2726,13 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Text/code files that open in the text editor on tap. Files without an
+  /// extension are excluded: they go to "Open with" (⋮ > Edit still works).
+  bool _isOpenableAsText(String path) {
+    if (p.extension(path).isEmpty) return false;
+    return FileUtils.isTextOrCode(path);
+  }
+
   bool hasNativeViewer(String path) {
     final mimeType = lookupMimeType(path) ?? '';
     final ext = p.extension(path).toLowerCase();
@@ -2735,7 +2742,7 @@ class FileManagerProvider extends ChangeNotifier {
     if (mimeType.startsWith('image/')) return true;
     if (mimeType.startsWith('video/')) return true;
     if (mimeType.startsWith('audio/')) return true;
-    if (FileUtils.isTextOrCode(path)) return true;
+    if (_isOpenableAsText(path)) return true;
     if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) return true;
     if (docExts.contains(ext)) return true;
     if (ApkInstallerService.isApk(path)) return true;
@@ -2752,7 +2759,7 @@ class FileManagerProvider extends ChangeNotifier {
     if (mimeType.startsWith('video/') || FileUtils.isVideo(path)) return 'video';
     if (mimeType.startsWith('audio/')) return 'audio';
     if (p.extension(path).toLowerCase() == '.pdf') return 'pdf';
-    if (FileUtils.isTextOrCode(path)) return 'text';
+    if (_isOpenableAsText(path)) return 'text';
     return null;
   }
 
@@ -2855,7 +2862,7 @@ class FileManagerProvider extends ChangeNotifier {
           ),
         ),
       );
-    } else if (FileUtils.isTextOrCode(path)) {
+    } else if (_isOpenableAsText(path)) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
     } else if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => DatabaseReaderScreen(filePath: path)));

@@ -6,8 +6,12 @@ import 'package:excel/excel.dart' as excel_pkg;
 import 'package:excel2003/excel2003.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
+import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:xml/xml.dart';
+import '../../providers/file_manager_provider.dart';
+import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 
 class DocumentViewerScreen extends StatefulWidget {
   final String filePath;
@@ -51,6 +55,14 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   PdfScrollDirection _pdfScrollDirection = PdfScrollDirection.vertical;
   bool _pdfEnableTextSelection = true;
 
+  // PDF viewer state (search + page indicator, modelled on Files by Google)
+  final PdfViewerController _pdfController = PdfViewerController();
+  final TextEditingController _searchController = TextEditingController();
+  PdfTextSearchResult? _searchResult;
+  bool _isSearching = false;
+  int _pdfPage = 1;
+  int _pdfPageCount = 0;
+
   @override
   void initState() {
     super.initState();
@@ -71,6 +83,9 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   @override
   void dispose() {
     _textController.dispose();
+    _searchResult?.removeListener(_onSearchUpdate);
+    _searchController.dispose();
+    _pdfController.dispose();
     super.dispose();
   }
 
@@ -602,6 +617,111 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     }
   }
 
+  // ── PDF actions ──
+
+  void _sharePdf() => Share.shareXFiles([XFile(widget.filePath)]);
+
+  Future<void> _deletePdf() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this file?'),
+        content: Text(_fileName),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // Honours the recycle bin setting
+    await context.read<FileManagerProvider>().deleteFile(widget.filePath);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Deleted $_fileName'), behavior: SnackBarBehavior.floating),
+    );
+    Navigator.pop(context);
+  }
+
+  void _showFileInfo() {
+    showDialog(
+      context: context,
+      builder: (_) => PropertiesModalDialog(
+        selectedPaths: [widget.filePath],
+        provider: context.read<FileManagerProvider>(),
+      ),
+    );
+  }
+
+  void _startSearch() => setState(() => _isSearching = true);
+
+  void _closeSearch() {
+    _searchResult?.removeListener(_onSearchUpdate);
+    _searchResult?.clear();
+    _searchController.clear();
+    setState(() {
+      _searchResult = null;
+      _isSearching = false;
+    });
+  }
+
+  void _runSearch(String query) {
+    _searchResult?.removeListener(_onSearchUpdate);
+    _searchResult?.clear();
+    if (query.trim().isEmpty) {
+      setState(() => _searchResult = null);
+      return;
+    }
+    final result = _pdfController.searchText(query.trim());
+    result.addListener(_onSearchUpdate);
+    setState(() => _searchResult = result);
+  }
+
+  void _onSearchUpdate() {
+    if (mounted) setState(() {});
+  }
+
+  void _onPdfMenu(String value) {
+    switch (value) {
+      case 'find': _startSearch(); break;
+      case 'open_with': _openExternal(); break;
+      case 'display': _showPdfSettings(); break;
+      case 'info': _showFileInfo(); break;
+    }
+  }
+
+  PreferredSizeWidget _buildPdfSearchBar() {
+    final result = _searchResult;
+    final count = result?.totalInstanceCount ?? 0;
+    final label = result == null
+        ? ''
+        : (count == 0 && result.isSearchCompleted ? '0/0' : '${result.currentInstanceIndex}/$count');
+    return AppBar(
+      leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Close search', onPressed: _closeSearch),
+      title: TextField(
+        controller: _searchController,
+        autofocus: true,
+        textInputAction: TextInputAction.search,
+        decoration: const InputDecoration(hintText: 'Find in file', border: InputBorder.none),
+        onSubmitted: _runSearch,
+      ),
+      actions: [
+        if (label.isNotEmpty)
+          Center(child: Text(label, style: const TextStyle(fontSize: 13))),
+        IconButton(
+          icon: const Icon(Icons.keyboard_arrow_up),
+          tooltip: 'Previous match',
+          onPressed: count > 0 ? () => result!.previousInstance() : null,
+        ),
+        IconButton(
+          icon: const Icon(Icons.keyboard_arrow_down),
+          tooltip: 'Next match',
+          onPressed: count > 0 ? () => result!.nextInstance() : null,
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -609,7 +729,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-      appBar: AppBar(
+      appBar: _isPdf && _isSearching ? _buildPdfSearchBar() : AppBar(
         title: Text(
           _fileName,
           style: const TextStyle(fontSize: 14),
@@ -651,17 +771,34 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                 tooltip: 'Edit',
               ),
           ],
-          if (_isPdf)
+          if (_isPdf) ...[
             IconButton(
-              icon: const Icon(Icons.tune_rounded),
-              onPressed: _showPdfSettings,
-              tooltip: 'Display Settings',
+              icon: const Icon(Icons.share_outlined),
+              onPressed: _sharePdf,
+              tooltip: 'Share',
             ),
-          IconButton(
-            icon: const Icon(Icons.open_in_new_rounded),
-            onPressed: _openExternal,
-            tooltip: 'Open with',
-          ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _deletePdf,
+              tooltip: 'Delete',
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'More options',
+              icon: const Icon(Icons.more_vert),
+              onSelected: _onPdfMenu,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'find', child: Text('Find in file')),
+                PopupMenuItem(value: 'open_with', child: Text('Open with')),
+                PopupMenuItem(value: 'display', child: Text('Display settings')),
+                PopupMenuItem(value: 'info', child: Text('File info')),
+              ],
+            ),
+          ] else
+            IconButton(
+              icon: const Icon(Icons.open_in_new_rounded),
+              onPressed: _openExternal,
+              tooltip: 'Open with',
+            ),
         ],
       ),
       body: _isLoading
@@ -683,14 +820,40 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   Widget _buildPdfViewer(ThemeData theme, bool isDark) {
     return Container(
       color: isDark ? const Color(0xFF0D0D1A) : const Color(0xFFF9F9FF),
-      child: SfPdfViewer.file(
-        File(widget.filePath),
-        canShowScrollHead: true,
-        canShowScrollStatus: true,
-        canShowPaginationDialog: true,
-        pageLayoutMode: _pdfLayoutMode,
-        scrollDirection: _pdfScrollDirection,
-        enableTextSelection: _pdfEnableTextSelection,
+      child: Stack(
+        children: [
+          SfPdfViewer.file(
+            File(widget.filePath),
+            controller: _pdfController,
+            canShowScrollHead: true,
+            canShowScrollStatus: true,
+            canShowPaginationDialog: true,
+            pageLayoutMode: _pdfLayoutMode,
+            scrollDirection: _pdfScrollDirection,
+            enableTextSelection: _pdfEnableTextSelection,
+            onDocumentLoaded: (details) => setState(() => _pdfPageCount = details.document.pages.count),
+            onPageChanged: (details) => setState(() => _pdfPage = details.newPageNumber),
+          ),
+          // "current / total" page pill, like Files by Google
+          if (_pdfPageCount > 0)
+            Positioned(
+              top: 12,
+              right: 56,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$_pdfPage / $_pdfPageCount',
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

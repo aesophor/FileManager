@@ -13,6 +13,7 @@ import '../../services/remote/sftp_client.dart';
 import '../../services/remote/webdav_client.dart';
 import '../../services/remote/lan_client.dart';
 import '../../services/remote/saf_client.dart';
+import '../../services/network_connections_service.dart';
 
 // Clipboard for remote→local operations
 class _RemoteClipboard {
@@ -753,6 +754,32 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
   // BUILD
   // ─────────────────────────────────────────────────────────────────────────
 
+  /// Disconnect: close the session and remove this saved connection
+  /// (drawer / storage switcher), then leave the screen.
+  Future<void> _confirmDisconnect() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Disconnect "${widget.connection.name}"?'),
+        content: const Text('The connection will be closed and removed from your saved connections.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Disconnect')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _client?.disconnect();
+    } catch (_) {}
+    await NetworkConnectionsService.deleteConnection(widget.connection.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Disconnected from ${widget.connection.name}'), behavior: SnackBarBehavior.floating),
+    );
+    Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -915,8 +942,19 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
                     tooltip: 'New Folder',
                     onPressed: _showAddFolderDialog,
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.link_off, size: 20),
+                    tooltip: 'Disconnect',
+                    onPressed: _confirmDisconnect,
+                  ),
                 ]
-              : null,
+              : [
+                  IconButton(
+                    icon: const Icon(Icons.link_off, size: 20),
+                    tooltip: 'Disconnect',
+                    onPressed: _confirmDisconnect,
+                  ),
+                ],
         ),
 
         body: Stack(

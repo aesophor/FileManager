@@ -14,6 +14,8 @@ import 'audio_player/audio_player_screen.dart';
 import 'text_editor_screen.dart';
 import 'internal_file_picker_screen.dart';
 import 'archive_viewer_screen.dart';
+import 'document_viewer_screen.dart';
+import 'database_reader_screen.dart';
 
 class VaultExplorerScreen extends StatefulWidget {
   final String password;
@@ -414,12 +416,21 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
           );
         } else if (FileUtils.isTextOrCode(path)) {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+        } else if (const ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'].contains(ext)) {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => DocumentViewerScreen(filePath: path)));
+        } else if (FileUtils.isArchive(path)) {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => ArchiveViewerScreen(archivePath: path)));
+        } else if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) {
+          await Navigator.push(context, MaterialPageRoute(builder: (_) => DatabaseReaderScreen(filePath: path)));
         } else {
+          // Another app reads the file after this returns: keep the decrypted copy
+          // (it's in the app's private temp dir) instead of deleting it right away
           await OpenFilex.open(path);
+          return;
         }
       }
 
-      // Cleanup temporary file safely
+      // Built-in viewer closed: remove the decrypted copy
       try {
         if (await tempFile.exists()) {
           await tempFile.delete();

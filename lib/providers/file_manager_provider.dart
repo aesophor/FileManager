@@ -2839,7 +2839,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> openFile(BuildContext context, String path, {bool showOpenWithPopup = false, bool forceOpenWith = false}) async {
+  Future<void> openFile(BuildContext context, String path, {bool showOpenWithPopup = true, bool forceOpenWith = false}) async {
     _highlightedPaths.clear();
     _highlightedPaths.add(path);
     notifyListeners();
@@ -2896,6 +2896,9 @@ class FileManagerProvider extends ChangeNotifier {
       
       final result = await showModalBottomSheet<String>(
         context: context,
+        // Size to content instead of the default 9/16 screen cap, which cut off
+        // the Just once / Always buttons on short (square) screens
+        isScrollControlled: true,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),

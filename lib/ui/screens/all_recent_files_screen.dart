@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
+import '../../core/utils.dart';
 import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_action_dialogs.dart';
@@ -57,7 +58,13 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
       try {
         final List<String> pathsToScan = [];
         
+        // Top-level folders of internal storage and of SD cards / USB drives
         final rootEntities = await rootDir.list(recursive: false).toList();
+        for (final root in await FileUtils.removableVolumeRoots()) {
+          try {
+            rootEntities.addAll(await Directory(root).list(recursive: false).toList());
+          } catch (_) {}
+        }
         for (final entity in rootEntities) {
           if (entity is Directory) {
             final name = p.basename(entity.path);

@@ -1,8 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mime/mime.dart';
+import 'package:path_provider/path_provider.dart';
 
 class FileUtils {
+  /// Root paths of removable volumes (SD cards, USB drives), e.g. /storage/F929-FA97.
+  /// Apps can't list /storage itself, so derive them from the app-specific dirs.
+  static Future<List<String>> removableVolumeRoots() async {
+    final roots = <String>[];
+    try {
+      for (final dir in await getExternalStorageDirectories() ?? <dynamic>[]) {
+        final path = dir.path as String;
+        final i = path.indexOf('/Android/');
+        if (i <= 0) continue;
+        final root = path.substring(0, i);
+        if (!root.startsWith('/storage/emulated') && !roots.contains(root)) roots.add(root);
+      }
+    } catch (_) {}
+    return roots;
+  }
+
   static String formatBytes(int bytes, int decimals) {
     if (bytes <= 0) return "0 B";
     const suffixes = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];

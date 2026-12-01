@@ -1408,7 +1408,13 @@ class MediaProvider extends ChangeNotifier {
     if (await rootDir.exists()) {
       try {
         final List<String> pathsToScan = [];
+        // Top-level folders of internal storage and of SD cards / USB drives
         final rootEntities = await rootDir.list(recursive: false).toList();
+        for (final root in await FileUtils.removableVolumeRoots()) {
+          try {
+            rootEntities.addAll(await Directory(root).list(recursive: false).toList());
+          } catch (_) {}
+        }
         for (final entity in rootEntities) {
           if (entity is Directory) {
             final name = p.basename(entity.path);

@@ -144,12 +144,11 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
           : 0;
     }
 
-    final int freeBytes = totalBytes - usedBytes;
     final double usedPercentage = totalBytes > 0 ? (usedBytes / totalBytes) : 0.0;
 
-    // Format with 2 decimals to display precise storage e.g. 6.22 GB free / 128.00 GB total
+    // Format with 2 decimals to display precise storage e.g. 64.82 GB used / 128.00 GB total
     final String totalStorageStr = FileUtils.formatBytes(totalBytes, compact ? 1 : 2);
-    final String freeStorageStr = FileUtils.formatBytes(freeBytes, compact ? 1 : 2);
+    final String usedStorageStr = FileUtils.formatBytes(usedBytes, compact ? 1 : 2);
 
     // Gradients & Colors tailored by storage type
     List<Color> gradientColors;
@@ -284,7 +283,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                     ),
                   ),
                   const SizedBox(height: 8.0),
-                  // free / total on one line; half-width cards drop the word "total",
+                  // used / total on one line; half-width cards drop the word "total",
                   // and each value scales down rather than overflowing
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -293,7 +292,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '$freeStorageStr free',
+                            '$usedStorageStr used',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5),
                           ),
                         ),

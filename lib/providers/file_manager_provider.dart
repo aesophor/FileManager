@@ -1389,12 +1389,17 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Re-detect volumes (e.g. when the app comes back to the foreground).
+  Future<void> refreshStorageVolumes() => _onStorageVolumesChanged();
+
   Future<void> _onStorageVolumesChanged() async {
+    final before = _storageVolumes.map((v) => v.path).toList();
     await _detectStorageVolumes();
-    // The volume being browsed went away: fall back to internal storage
+    // The volume being browsed was removed: fall back to internal storage
     final current = currentPath;
-    final stillThere = _storageVolumes.any((v) => current == v.path || current.startsWith('${v.path}/'));
-    if (!stillThere && _storageVolumes.isNotEmpty) {
+    bool inside(String root) => current == root || current.startsWith('$root/');
+    final removed = before.where((path) => !_storageVolumes.any((v) => v.path == path));
+    if (removed.any(inside) && _storageVolumes.isNotEmpty) {
       setRootPath(_storageVolumes.first.path);
       await loadDirectory(_storageVolumes.first.path);
     }
@@ -1415,7 +1420,9 @@ class FileManagerProvider extends ChangeNotifier {
           volumes.insert(0, StorageVolume(name: 'Internal Storage', path: '/storage/emulated/0', isInternal: true));
           continue;
         }
-        final isUsb = m['isUsb'] == true;
+        // Volumes the system mounts only under /mnt/media_rw (not /storage) are
+        // external drives such as USB sticks or card readers
+        final isUsb = m['isUsb'] == true || path.startsWith('/mnt/');
         final id = (m['uuid'] as String?) ?? p.basename(path);
         // Same label as the system Files app, e.g. "Samsung SD card" / "SanDisk USB drive"
         final description = (m['description'] as String?)?.trim() ?? '';
@@ -1429,7 +1436,14 @@ class FileManagerProvider extends ChangeNotifier {
       if (!volumes.any((v) => v.isInternal)) {
         volumes.insert(0, StorageVolume(name: 'Internal Storage', path: '/storage/emulated/0', isInternal: true));
       }
-      return volumes;
+      // Order: Internal Storage, SD cards, then external (USB) drives
+      int rank(StorageVolume v) => v.isInternal ? 0 : (v.isUsb ? 2 : 1);
+      final indexed = volumes.asMap().entries.toList()
+        ..sort((a, b) {
+          final r = rank(a.value).compareTo(rank(b.value));
+          return r != 0 ? r : a.key.compareTo(b.key);
+        });
+      return [for (final e in indexed) e.value];
     } catch (_) {
       return null;
     }

@@ -58,6 +58,10 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    // ACTION_MEDIA_* is only sent for user-visible volumes; USB drives mounted under
+    // /mnt/media_rw aren't, so also watch every volume's state (API 30+)
+    private var storageVolumeCallback: StorageManager.StorageVolumeCallback? = null
+
     /** Mounted volumes from StorageManager: path, label, primary / removable / USB. */
     private fun listStorageVolumes(): List<Map<String, Any?>> {
         val sm = getSystemService(StorageManager::class.java) ?: return emptyList()
@@ -132,6 +136,20 @@ class MainActivity : FlutterFragmentActivity() {
             e.printStackTrace()
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val cb = object : StorageManager.StorageVolumeCallback() {
+                    override fun onStateChanged(volume: android.os.storage.StorageVolume) {
+                        storageChannel?.invokeMethod("storageVolumesChanged", volume.state)
+                    }
+                }
+                getSystemService(StorageManager::class.java)?.registerStorageVolumeCallback(mainExecutor, cb)
+                storageVolumeCallback = cb
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+
         try {
             val filter = IntentFilter(ACTION_CANCEL_OPERATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -159,6 +177,15 @@ class MainActivity : FlutterFragmentActivity() {
             unregisterReceiver(mediaMountReceiver)
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                storageVolumeCallback?.let {
+                    getSystemService(StorageManager::class.java)?.unregisterStorageVolumeCallback(it)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
         super.onDestroy()
     }

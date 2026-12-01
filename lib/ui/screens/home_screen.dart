@@ -53,6 +53,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       context.read<MediaProvider>().refreshMediaBackground();
+      // Pick up drives plugged in / removed while the app was in the background
+      context.read<FileManagerProvider>().refreshStorageVolumes();
     }
   }
 

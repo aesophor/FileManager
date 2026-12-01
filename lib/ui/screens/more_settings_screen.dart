@@ -110,6 +110,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final defaultBrowseVis = _shouldShow('Default to Browse Screen', 'Directly launch into the Browse storage explorer on app start');
     final showFloatingVis = _shouldShow("Show Floating '+' Button", 'Enable quick creation (+) button at bottom of Browse screen');
     final showHiddenVis = _shouldShow('Show Hidden Files', 'Display system files and folders starting with a dot (.)');
+    final showRestrictedVis = _shouldShow('Restricted Directories', 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)');
     final folderFileCountVis = _shouldShow('Show Folder & File Count Header', 'Display total folders and files count under storage title bar');
     final use24HourVis = _shouldShow('Use 24-Hour Time Format', 'Toggle between 12-hour (AM/PM) and 24-hour time formatting across lists');
     final hideTimeDateVis = _shouldShow('Hide Time & Date from Lists', 'Completely hide modification dates and times under files and folders');
@@ -142,6 +143,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       showAddressBarVis,
       showFloatingVis,
       showHiddenVis,
+      showRestrictedVis,
       highlightFolderVis,
       multipleTabsVis,
       splitScreenVis,
@@ -613,6 +615,21 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           ),
                         ),
                         onTap: () => fileManager.toggleHiddenFiles(),
+                      ),
+                    if (showRestrictedVis)
+                      SettingsTile(
+                        icon: Icons.lock_outline,
+                        title: 'Restricted Directories',
+                        subtitle: 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.showRestrictedDirectories,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleRestrictedDirectories(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleRestrictedDirectories(),
                       ),
                     if (highlightFolderVis)
                       SettingsTile(
@@ -1305,6 +1322,20 @@ class ExplorerSettingsScreen extends StatelessWidget {
                 ),
               ),
               onTap: () => fileManager.toggleHiddenFiles(),
+            ),
+            SettingsTile(
+              icon: Icons.lock_outline,
+              title: 'Restricted Directories',
+              subtitle: 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showRestrictedDirectories,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleRestrictedDirectories(),
+                ),
+              ),
+              onTap: () => fileManager.toggleRestrictedDirectories(),
             ),
             SettingsTile(
               icon: Icons.palette_outlined,

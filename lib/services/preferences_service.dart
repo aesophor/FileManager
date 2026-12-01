@@ -75,6 +75,13 @@ class PreferencesService {
     await _prefs?.setBool(_keyRememberLastFolder, val);
   }
 
+  // Back past a volume's top folder continues into restricted system folders (/storage, /)
+  static bool getShowRestrictedDirectories() => _prefs?.getBool('show_restricted_directories') ?? false;
+
+  static Future<void> saveShowRestrictedDirectories(bool val) async {
+    await _prefs?.setBool('show_restricted_directories', val);
+  }
+
   static bool getShowHiddenFiles() {
     return _prefs?.getBool(_keyShowHiddenFiles) ?? false;
   }

@@ -540,6 +540,16 @@ class FileManagerProvider extends ChangeNotifier {
   bool _showHiddenFiles = false;
   bool get showHiddenFiles => _showHiddenFiles;
 
+  /// Back from a volume's top folder goes up into /storage (restricted) instead of Home.
+  bool _showRestrictedDirectories = PreferencesService.getShowRestrictedDirectories();
+  bool get showRestrictedDirectories => _showRestrictedDirectories;
+
+  void toggleRestrictedDirectories() {
+    _showRestrictedDirectories = !_showRestrictedDirectories;
+    PreferencesService.saveShowRestrictedDirectories(_showRestrictedDirectories);
+    notifyListeners();
+  }
+
   void toggleHiddenFiles() {
     _showHiddenFiles = !_showHiddenFiles;
     PreferencesService.saveShowHiddenFiles(_showHiddenFiles);
@@ -1284,9 +1294,9 @@ class FileManagerProvider extends ChangeNotifier {
   bool get canGoBack {
     final path = currentPath;
     if (path.isEmpty || _rootPath.isEmpty) return false;
-    if (path == _rootPath || path == '/' || p.dirname(path) == path) {
-      return false;
-    }
+    if (path == '/' || p.dirname(path) == path) return false;
+    // At a volume's top folder: stop (Back goes Home) unless Restricted Directories is on
+    if (path == _rootPath && !_showRestrictedDirectories) return false;
     return true;
   }
 

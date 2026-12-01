@@ -165,7 +165,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
           : [theme.colorScheme.primary, theme.colorScheme.primary.withOpacity(0.82)];
       iconData = Icons.phone_android_outlined; // same glyph as Files by Google
       accentColor = isDark ? theme.colorScheme.primary : Colors.white;
-    } else if (vol.name.toLowerCase().contains('sd')) {
+    } else if (!vol.isUsb) {
       gradientColors = isDark
           ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
           : const [Color(0xFF4F46E5), Color(0xFF4338CA)];

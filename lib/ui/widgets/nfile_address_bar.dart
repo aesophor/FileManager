@@ -405,8 +405,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     }
     if (vol == null) return Icons.folder_outlined;
     if (vol.isInternal) return Icons.phone_android_outlined;
-    if (vol.name.toLowerCase().contains('sd')) return Icons.sd_card_outlined;
-    return Icons.usb_rounded;
+    return vol.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined;
   }
 
   @override

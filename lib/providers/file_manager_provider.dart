@@ -51,6 +51,8 @@ class StorageVolume {
   final String name;
   final String path;
   final bool isInternal;
+  /// USB drive (OTG) rather than an SD card
+  final bool isUsb;
   int totalBytes;
   int usedBytes;
 
@@ -58,6 +60,7 @@ class StorageVolume {
     required this.name,
     required this.path,
     required this.isInternal,
+    this.isUsb = false,
     this.totalBytes = 0,
     this.usedBytes = 0,
   });
@@ -86,7 +89,13 @@ int _calculateDirectorySizeSync(String path) {
 }
 
 class FileManagerProvider extends ChangeNotifier {
+  static const MethodChannel _storageChannel = MethodChannel('dev.aesophor.filemanager/storage');
+
   FileManagerProvider() {
+    // SD card / USB drive mounted or removed while the app runs: refresh the volumes
+    _storageChannel.setMethodCallHandler((call) async {
+      if (call.method == 'storageVolumesChanged') await _onStorageVolumesChanged();
+    });
     _sortType = PreferencesService.getSortType();
     _isGridView = PreferencesService.getIsGridView();
     _iconScale = PreferencesService.getIconScale();
@@ -1380,7 +1389,61 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _onStorageVolumesChanged() async {
+    await _detectStorageVolumes();
+    // The volume being browsed went away: fall back to internal storage
+    final current = currentPath;
+    final stillThere = _storageVolumes.any((v) => current == v.path || current.startsWith('${v.path}/'));
+    if (!stillThere && _storageVolumes.isNotEmpty) {
+      setRootPath(_storageVolumes.first.path);
+      await loadDirectory(_storageVolumes.first.path);
+    }
+    notifyListeners();
+  }
+
+  /// Mounted volumes from Android's StorageManager (labels SD cards vs USB drives).
+  /// Returns null if unavailable, so the path-based detection below is used.
+  Future<List<StorageVolume>?> _queryNativeVolumes() async {
+    try {
+      final res = await _storageChannel.invokeMethod<List<dynamic>>('getStorageVolumes');
+      if (res == null || res.isEmpty) return null;
+      final volumes = <StorageVolume>[];
+      for (final e in res) {
+        final m = Map<String, dynamic>.from(e as Map);
+        final path = m['path'] as String;
+        if (m['isPrimary'] == true) {
+          volumes.insert(0, StorageVolume(name: 'Internal Storage', path: '/storage/emulated/0', isInternal: true));
+          continue;
+        }
+        final isUsb = m['isUsb'] == true;
+        final id = (m['uuid'] as String?) ?? p.basename(path);
+        // Same label as the system Files app, e.g. "Samsung SD card" / "SanDisk USB drive"
+        final description = (m['description'] as String?)?.trim() ?? '';
+        volumes.add(StorageVolume(
+          name: description.isNotEmpty ? description : (isUsb ? 'USB Drive ($id)' : 'SD Card ($id)'),
+          path: path,
+          isInternal: false,
+          isUsb: isUsb,
+        ));
+      }
+      if (!volumes.any((v) => v.isInternal)) {
+        volumes.insert(0, StorageVolume(name: 'Internal Storage', path: '/storage/emulated/0', isInternal: true));
+      }
+      return volumes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _detectStorageVolumes() async {
+    if (Platform.isAndroid) {
+      final native = await _queryNativeVolumes();
+      if (native != null) {
+        _storageVolumes = native;
+        await updateStorageSpace();
+        return;
+      }
+    }
     final volumes = <StorageVolume>[];
     if (Platform.isAndroid) {
       volumes.add(StorageVolume(name: 'Internal Storage', path: '/storage/emulated/0', isInternal: true));

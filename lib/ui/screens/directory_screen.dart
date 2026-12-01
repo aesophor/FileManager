@@ -1032,7 +1032,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         child: Icon(
                           vol.isInternal
                               ? Icons.folder_open
-                              : Icons.sd_storage_rounded,
+                              : (vol.isUsb ? Icons.usb_rounded : Icons.sd_storage_rounded),
                           color: isSelected
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurface,

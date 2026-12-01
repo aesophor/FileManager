@@ -48,6 +48,44 @@ class MainActivity : FlutterFragmentActivity() {
     private val ACTION_CANCEL_OPERATION = "dev.aesophor.filemanager.ACTION_CANCEL_OPERATION"
     private var notificationsChannel: MethodChannel? = null
 
+    // Storage volumes (internal, SD cards, USB drives) and mount / unmount events
+    private val STORAGE_CHANNEL = "dev.aesophor.filemanager/storage"
+    private var storageChannel: MethodChannel? = null
+
+    private val mediaMountReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            storageChannel?.invokeMethod("storageVolumesChanged", intent?.action)
+        }
+    }
+
+    /** Mounted volumes from StorageManager: path, label, primary / removable / USB. */
+    private fun listStorageVolumes(): List<Map<String, Any?>> {
+        val sm = getSystemService(StorageManager::class.java) ?: return emptyList()
+        val out = mutableListOf<Map<String, Any?>>()
+        for (vol in sm.storageVolumes) {
+            val state = vol.state
+            if (state != Environment.MEDIA_MOUNTED && state != Environment.MEDIA_MOUNTED_READ_ONLY) continue
+            val path: String? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                vol.directory?.absolutePath
+            } else {
+                try { vol.javaClass.getMethod("getPath").invoke(vol) as? String } catch (e: Exception) { null }
+            }
+            if (path == null) continue
+            val description = vol.getDescription(this) ?: ""
+            out.add(mapOf(
+                "path" to path,
+                "description" to description,
+                "uuid" to vol.uuid,
+                "isPrimary" to vol.isPrimary,
+                "isRemovable" to vol.isRemovable,
+                // The system labels public volumes "SD card" or "USB drive" (DiskInfo)
+                "isUsb" to description.contains("USB", ignoreCase = true),
+                "readOnly" to (state == Environment.MEDIA_MOUNTED_READ_ONLY)
+            ))
+        }
+        return out
+    }
+
     private val cancelReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_CANCEL_OPERATION) {
@@ -76,6 +114,25 @@ class MainActivity : FlutterFragmentActivity() {
         }
 
         try {
+            // System broadcasts: delivered even to a non-exported receiver
+            val mediaFilter = IntentFilter().apply {
+                addAction(Intent.ACTION_MEDIA_MOUNTED)
+                addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+                addAction(Intent.ACTION_MEDIA_REMOVED)
+                addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+                addAction(Intent.ACTION_MEDIA_EJECT)
+                addDataScheme("file")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(mediaMountReceiver, mediaFilter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(mediaMountReceiver, mediaFilter)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        try {
             val filter = IntentFilter(ACTION_CANCEL_OPERATION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(cancelReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -95,6 +152,11 @@ class MainActivity : FlutterFragmentActivity() {
         }
         try {
             unregisterReceiver(cancelReceiver)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        try {
+            unregisterReceiver(mediaMountReceiver)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -140,6 +202,20 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        storageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getStorageVolumes" -> {
+                        try {
+                            result.success(listStorageVolumes())
+                        } catch (e: Exception) {
+                            result.error("STORAGE_ERROR", e.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "checkStatus" -> {

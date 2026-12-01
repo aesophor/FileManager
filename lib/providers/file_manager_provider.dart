@@ -2714,14 +2714,19 @@ class FileManagerProvider extends ChangeNotifier {
 
   // ── Built-in viewer toggles (Settings > File Actions & Viewers) ──
 
-  /// Which built-in viewer handles [path]: 'text', 'pdf', 'image', 'audio', 'video', or null.
+  /// Which built-in viewer handles [path]: 'archive', 'text', 'pdf', 'image', 'audio',
+  /// 'video', 'database', 'document', or null. Same precedence as [openFileNatively].
   String? viewerKindFor(String path) {
     final mimeType = lookupMimeType(path) ?? '';
+    final ext = p.extension(path).toLowerCase();
+    if (FileUtils.isArchive(path)) return 'archive';
     if (mimeType.startsWith('image/')) return 'image';
     if (mimeType.startsWith('video/') || FileUtils.isVideo(path)) return 'video';
     if (mimeType.startsWith('audio/')) return 'audio';
-    if (p.extension(path).toLowerCase() == '.pdf') return 'pdf';
+    if (ext == '.pdf') return 'pdf';
     if (_isOpenableAsText(path)) return 'text';
+    if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) return 'database';
+    if (const ['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'].contains(ext)) return 'document';
     return null;
   }
 

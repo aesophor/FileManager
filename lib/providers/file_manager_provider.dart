@@ -1646,6 +1646,18 @@ class FileManagerProvider extends ChangeNotifier {
       _detectStorageVolumes();
     }
 
+    // Jumped into another volume (Recents, search, Show in location, ...): make that
+    // volume the browsing root so Back stops at its top instead of going up into the
+    // restricted /storage folder. Paths outside every volume keep the current root.
+    bool within(String root) => path == root || path.startsWith('$root/');
+    if (_rootPath.isEmpty || !within(_rootPath)) {
+      StorageVolume? owner;
+      for (final v in _storageVolumes) {
+        if (within(v.path) && (owner == null || v.path.length > owner.path.length)) owner = v;
+      }
+      if (owner != null) _rootPath = owner.path;
+    }
+
     if (showLoading) {
       activeTab.isLoading = true;
       notifyListeners();

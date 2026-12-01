@@ -942,6 +942,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     final theme = Theme.of(context);
     showModalBottomSheet(
       context: context,
+      // Size to content (default caps at 9/16 of the square screen) and scroll if long
+      isScrollControlled: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
       backgroundColor: theme.scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -951,7 +954,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         return SafeArea(
           child: SingleChildScrollView(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -966,7 +969,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12.0),
                     child: Row(
@@ -1020,9 +1023,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   ...provider.storageVolumes.map((vol) {
                     final isSelected = provider.rootPath == vol.path;
                     return ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
                       leading: Container(
-                        width: 42,
-                        height: 42,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
                           color: isSelected
                               ? theme.colorScheme.primary.withOpacity(0.2)
@@ -1030,13 +1035,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
+                          // Same glyphs as the Home storage cards
                           vol.isInternal
-                              ? Icons.folder_open
-                              : (vol.isUsb ? Icons.usb_rounded : Icons.sd_storage_rounded),
+                              ? Icons.phone_android_outlined
+                              : (vol.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined),
                           color: isSelected
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurface,
-                          size: 24,
+                          size: 22,
                         ),
                       ),
                       title: Text(
@@ -1045,7 +1051,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.w600,
-                          fontSize: 16,
+                          fontSize: 15,
                         ),
                       ),
                       subtitle: Text(

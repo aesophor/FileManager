@@ -167,7 +167,8 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
     }));
 
     items.sort((a, b) => b.modified.compareTo(a.modified));
-    return items;
+    // Show only the 30 most recent files
+    return items.take(30).toList();
   }
 
   void _toggleSelection(String path) {

@@ -376,6 +376,47 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                     }
                 }
+                "getDefaultViewers" -> {
+                    // For each MIME type, the app Android opens it with by default
+                    // (set via "Always" in the Open with chooser), if any
+                    val mimes = call.argument<List<String>>("mimes") ?: emptyList()
+                    val out = mutableListOf<Map<String, String>>()
+                    for (mime in mimes) {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(Uri.parse("content://dev.aesophor.filemanager/probe"), mime)
+                        }
+                        val resolved = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                        val pkg = resolved?.activityInfo?.packageName ?: continue
+                        // No default: resolves to the system chooser, not one of the candidates
+                        val candidates = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                        if (candidates.size < 2 || candidates.none { it.activityInfo.packageName == pkg }) continue
+                        val label = try {
+                            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                        } catch (e: Exception) { pkg }
+                        out.add(mapOf("mime" to mime, "packageName" to pkg, "label" to label))
+                    }
+                    result.success(out)
+                }
+                "clearDefaultViewer" -> {
+                    // Our own defaults can be cleared directly; other apps' defaults only by
+                    // the user, so open that app's "Open by default" settings page
+                    val pkg = call.argument<String>("packageName") ?: ""
+                    try {
+                        if (pkg == packageName) {
+                            packageManager.clearPackagePreferredActivities(pkg)
+                            result.success("cleared")
+                        } else {
+                            val page = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                                android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
+                            else
+                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                            startActivity(Intent(page, Uri.parse("package:$pkg")))
+                            result.success("settings")
+                        }
+                    } catch (e: Exception) {
+                        result.error("CLEAR_DEFAULT_ERROR", e.message, null)
+                    }
+                }
                 "launchApp" -> {
                     val packageName = call.argument<String>("packageName") ?: ""
                     executor.execute {

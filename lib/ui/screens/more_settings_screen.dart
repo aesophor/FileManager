@@ -5,6 +5,7 @@ import '../../core/utils.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../../services/preferences_service.dart';
 import '../widgets/nfile_icon.dart';
+import '../widgets/default_apps_sheet.dart';
 import '../../services/recycle_bin_service.dart';
 import 'package:path/path.dart' as p;
 import 'internal_file_picker_screen.dart';
@@ -104,7 +105,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final showAddressBarVis = _shouldShow('Show Address Bar', 'Display an editable Windows-Explorer-style address bar at the top of file list');
     final preferFoldersVis = _shouldShow('Default Album Preferred View', 'Open Images/Videos categories directly in Folders (Albums) preferred view');
     final hideNavBarVis = _shouldShow('Hide Android Navigation Bar', 'Hide bottom navigation bar to maximize screen real estate (swiping up displays it)');
-    final resetViewersVis = _shouldShow('Reset Default File Viewers', 'Clear all remembered "Open With" associations for file viewers');
+    final resetViewersVis = _shouldShow('Reset Default Apps', 'See which apps open each file type by default and clear them');
     final skipDialogVis = _shouldShow('Always Show "Open With" Dialog', "Pick an app from Android's chooser each time (File Manager opens the built-in viewer)");
     final defaultBrowseVis = _shouldShow('Default to Browse Screen', 'Directly launch into the Browse storage explorer on app start');
     final showFloatingVis = _shouldShow("Show Floating '+' Button", 'Enable quick creation (+) button at bottom of Browse screen');
@@ -870,19 +871,9 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     if (resetViewersVis)
                       SettingsTile(
                         icon: Icons.refresh,
-                        title: 'Reset Default File Viewers',
-                        subtitle: 'Clear all remembered "Open With" associations for file viewers',
-                        onTap: () async {
-                          await PreferencesService.clearAllDefaultOpenActions();
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('All default viewer choices have been reset'),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        },
+                        title: 'Reset Default Apps',
+                        subtitle: 'See which apps open each file type by default and clear them',
+                        onTap: () => DefaultAppsSheet.show(context),
                       ),
                   ],
                   if (_shouldShowHeader(recycleBinList)) ...[
@@ -1673,19 +1664,9 @@ class ActionsSettingsScreen extends StatelessWidget {
               ),
             SettingsTile(
               icon: Icons.refresh,
-              title: 'Reset Default File Viewers',
-              subtitle: 'Clear all remembered "Open With" associations for file viewers',
-              onTap: () async {
-                await PreferencesService.clearAllDefaultOpenActions();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('All default viewer choices have been reset'),
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                }
-              },
+              title: 'Reset Default Apps',
+              subtitle: 'See which apps open each file type by default and clear them',
+              onTap: () => DefaultAppsSheet.show(context),
             ),
           ],
         ),

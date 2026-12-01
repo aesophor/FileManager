@@ -2491,16 +2491,18 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   padding: EdgeInsets.only(
                     bottom: provider.showBottomActionBar ? 0 : 16,
                   ),
-                  child: GestureDetector(
-                    onLongPress: () {
-                      provider.clearClipboard();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Action cancelled / Clipboard cleared'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                  // Cancel: drop the copied / cut items
+                  FloatingActionButton.small(
+                    heroTag: 'cancel_paste',
+                    tooltip: 'Cancel',
+                    onPressed: () => provider.clearClipboard(),
+                    child: const Icon(Icons.close),
+                  ),
+                  const SizedBox(width: 12),
+                  GestureDetector(
                     onDoubleTap: () async {
                       FileOperationProgressDialog.show(context, provider);
                       await provider.pasteFile(context, clearAfterPaste: false);
@@ -2516,6 +2518,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       }
                     },
                     child: FloatingActionButton.extended(
+                      heroTag: 'paste_here',
                       onPressed: () async {
                         FileOperationProgressDialog.show(context, provider);
                         await provider.pasteFile(
@@ -2534,6 +2537,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       icon: const Icon(Icons.content_paste),
                       label: const Text('Paste Here'),
                     ),
+                  ),
+                    ],
                   ),
                 );
               }

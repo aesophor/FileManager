@@ -167,11 +167,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                 children: [
                   Builder(
                     builder: (context) => IconButton(
-                      icon: Icon(
-                        context.select<FileManagerProvider, String>((p) => p.menuIconStyle) == 'category'
-                            ? Icons.category
-                            : Icons.menu,
-                      ),
+                      icon: const Icon(Icons.menu),
                       onPressed: () => Scaffold.of(context).openDrawer(),
                     ),
                   ),

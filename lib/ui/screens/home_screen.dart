@@ -156,82 +156,90 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
   Widget _buildHomeTab() {
     final theme = Theme.of(context);
     return SafeArea(
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4.0, 8.0, 16.0, 8.0),
-              child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header stays put while the content below scrolls
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4.0, 8.0, 16.0, 8.0),
+            child: Row(
+              children: [
+                Builder(
+                  builder: (context) => IconButton(
+                    icon: const Icon(Icons.menu),
+                    onPressed: () => Scaffold.of(context).openDrawer(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Home',
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontSize: 22, // same size as the drawer title
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      onPressed: () => openGlobalSearch(context, _switchTab),
+                      tooltip: 'Global Search',
+                      icon: const Icon(Icons.search),
+                    ),
+                    IconButton(
+                      onPressed: _handleRefresh,
+                      tooltip: 'Refresh Dashboard',
+                      icon: RotationTransition(
+                        turns: _refreshIconController,
+                        child: const NfileIcon(Icons.refresh),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Builder(
-                    builder: (context) => IconButton(
-                      icon: const Icon(Icons.menu),
-                      onPressed: () => Scaffold.of(context).openDrawer(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
+                  // Section title, same style as "Recents" / "Categories"
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
                     child: Text(
-                      'Home',
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontSize: 22, // same size as the drawer title
-                        fontWeight: FontWeight.bold,
-                      ),
+                      'All Storage',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
                     ),
                   ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        onPressed: () => openGlobalSearch(context, _switchTab),
-                        tooltip: 'Global Search',
-                        icon: const Icon(Icons.search),
-                      ),
-                      IconButton(
-                        onPressed: _handleRefresh,
-                        tooltip: 'Refresh Dashboard',
-                        icon: RotationTransition(
-                          turns: _refreshIconController,
-                          child: const NfileIcon(Icons.refresh),
-                        ),
-                      ),
-                    ],
+                  SwipableStorageOverview(
+                    onBrowseVolume: (path) {
+                      final provider = context.read<FileManagerProvider>();
+                      // Make the volume the browsing root (like the drawer does), so Back at
+                      // its top returns Home instead of going up into restricted /storage
+                      provider.setRootPath(path);
+                      provider.loadDirectory(path);
+                      setState(() => _currentIndex = 1);
+                    },
                   ),
+                  const SizedBox(height: 8),
+                  RecentFilesSection(
+                    onNavigateTab: _switchTab,
+                  ),
+                  const SizedBox(height: 8),
+                  QuickCategoriesGrid(
+                    onNavigateTab: _switchTab,
+                  ),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
-            // Section title, same style as "Recents" / "Categories"
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
-              child: Text(
-                'All Storage',
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-            ),
-            SwipableStorageOverview(
-              onBrowseVolume: (path) {
-                final provider = context.read<FileManagerProvider>();
-                // Make the volume the browsing root (like the drawer does), so Back at
-                // its top returns Home instead of going up into restricted /storage
-                provider.setRootPath(path);
-                provider.loadDirectory(path);
-                setState(() => _currentIndex = 1);
-              },
-            ),
-            const SizedBox(height: 8),
-            RecentFilesSection(
-              onNavigateTab: _switchTab,
-            ),
-            const SizedBox(height: 8),
-            QuickCategoriesGrid(
-              onNavigateTab: _switchTab,
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

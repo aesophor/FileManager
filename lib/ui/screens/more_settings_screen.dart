@@ -106,7 +106,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final preferFoldersVis = _shouldShow('Default Album Preferred View', 'Open Images/Videos categories directly in Folders (Albums) preferred view');
     final hideNavBarVis = _shouldShow('Hide Android Navigation Bar', 'Hide bottom navigation bar to maximize screen real estate (swiping up displays it)');
     final resetViewersVis = _shouldShow('Reset Default Apps', 'See which apps open each file type by default and clear them');
-    final skipDialogVis = _shouldShow('Always Show "Open With" Dialog', "Pick an app from Android's chooser each time (File Manager opens the built-in viewer)");
+    final skipDialogVis = _shouldShow('Always Show "Open With" Dialog', 'Choose the built-in viewer or another app, just once or always');
     final defaultBrowseVis = _shouldShow('Default to Browse Screen', 'Directly launch into the Browse storage explorer on app start');
     final showFloatingVis = _shouldShow("Show Floating '+' Button", 'Enable quick creation (+) button at bottom of Browse screen');
     final showHiddenVis = _shouldShow('Show Hidden Files', 'Display system files and folders starting with a dot (.)');
@@ -857,7 +857,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.tune,
                         title: 'Always Show "Open With" Dialog',
-                        subtitle: "Pick an app from Android's chooser each time (File Manager opens the built-in viewer)",
+                        subtitle: 'Choose the built-in viewer or another app, just once or always',
                         trailing: Transform.scale(
                           scale: 0.85,
                           child: Switch(
@@ -1624,7 +1624,7 @@ class ActionsSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.tune,
               title: 'Always Show "Open With" Dialog',
-              subtitle: "Pick an app from Android's chooser each time (File Manager opens the built-in viewer)",
+              subtitle: 'Choose the built-in viewer or another app, just once or always',
               trailing: Transform.scale(
                 scale: 0.85,
                 child: Switch(

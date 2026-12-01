@@ -1,0 +1,178 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import '../../services/app_manager_service.dart';
+
+class OpenWithApp {
+  final String packageName;
+  final String activityName;
+  final String label;
+  const OpenWithApp(this.packageName, this.activityName, this.label);
+}
+
+/// [app] null means File Manager's built-in viewer.
+class OpenWithChoice {
+  final OpenWithApp? app;
+  final bool always;
+  const OpenWithChoice(this.app, this.always);
+}
+
+/// App chooser: tap an app to select it, then Just once or Always
+/// (tapping the selected app again opens it just once).
+class OpenWithChooserSheet extends StatefulWidget {
+  final String fileName;
+  final List<OpenWithApp> apps;
+  final bool includeBuiltIn;
+  final bool canRemember;
+
+  const OpenWithChooserSheet({
+    super.key,
+    required this.fileName,
+    required this.apps,
+    required this.includeBuiltIn,
+    required this.canRemember,
+  });
+
+  static Future<OpenWithChoice?> show(
+    BuildContext context, {
+    required String fileName,
+    required List<OpenWithApp> apps,
+    required bool includeBuiltIn,
+    required bool canRemember,
+  }) {
+    return showModalBottomSheet<OpenWithChoice>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => OpenWithChooserSheet(
+        fileName: fileName,
+        apps: apps,
+        includeBuiltIn: includeBuiltIn,
+        canRemember: canRemember,
+      ),
+    );
+  }
+
+  @override
+  State<OpenWithChooserSheet> createState() => _OpenWithChooserSheetState();
+}
+
+class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
+  // Index into the combined list (built-in first when included); -1 = nothing selected
+  int _selected = -1;
+  static final Map<String, Future<Uint8List?>> _iconCache = {};
+
+  List<OpenWithApp?> get _entries => [if (widget.includeBuiltIn) null, ...widget.apps];
+
+  void _finish(bool always) {
+    if (_selected < 0) return;
+    Navigator.pop(context, OpenWithChoice(_entries[_selected], always));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final entries = _entries;
+    final maxListHeight = MediaQuery.of(context).size.height * 0.55;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onSurface.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text('Open with', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                widget.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxListHeight),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: entries.length,
+                itemBuilder: (_, i) {
+                  final app = entries[i];
+                  final selected = i == _selected;
+                  return ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    selected: selected,
+                    selectedTileColor: theme.colorScheme.primary.withOpacity(0.12),
+                    leading: SizedBox(width: 36, height: 36, child: _icon(theme, app)),
+                    title: Text(app == null ? 'Built-in Viewer' : app.label, style: const TextStyle(fontSize: 15)),
+                    subtitle: app == null ? const Text('File Manager') : null,
+                    onTap: () {
+                      if (selected) {
+                        _finish(false);
+                      } else {
+                        setState(() => _selected = i);
+                      }
+                    },
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _selected < 0 ? null : () => _finish(false),
+                    child: const Text('Just once'),
+                  ),
+                ),
+                if (widget.canRemember) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _selected < 0 ? null : () => _finish(true),
+                      child: const Text('Always'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _icon(ThemeData theme, OpenWithApp? app) {
+    if (app == null) {
+      return CircleAvatar(
+        backgroundColor: theme.colorScheme.primary.withOpacity(0.12),
+        child: Icon(Icons.visibility_outlined, color: theme.colorScheme.primary, size: 20),
+      );
+    }
+    final future = _iconCache.putIfAbsent(app.packageName, () => AppManagerService.getAppIcon(app.packageName));
+    return FutureBuilder<Uint8List?>(
+      future: future,
+      builder: (_, snap) => snap.data != null
+          ? Image.memory(snap.data!, gaplessPlayback: true)
+          : Icon(Icons.android, color: theme.colorScheme.onSurface.withOpacity(0.4)),
+    );
+  }
+}

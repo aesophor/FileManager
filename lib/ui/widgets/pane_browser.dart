@@ -125,7 +125,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
         await provider.extractArchiveDirectly(context, path);
         break;
       case 'open_with':
-        OpenWithService.open(context, path);
+        OpenWithService.open(context, path, ask: true);
         break;
       case 'edit_text':
         provider.openInTextEditor(context, path);

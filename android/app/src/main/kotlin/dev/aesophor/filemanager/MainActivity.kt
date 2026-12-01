@@ -362,7 +362,13 @@ class MainActivity : AudioServiceFragmentActivity() {
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     if (kind == "edit") addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                                 }
-                                if (kind == "view") {
+                                val targetPkg = call.argument<String>("packageName")
+                                val targetActivity = call.argument<String>("activityName")
+                                if (kind == "view" && targetPkg != null && targetActivity != null) {
+                                    // App picked in File Manager's own Open with chooser
+                                    intent.setClassName(targetPkg, targetActivity)
+                                    startActivity(intent)
+                                } else if (kind == "view") {
                                     // Plain intent: Android's resolver offers "Just once / Always",
                                     // so a default app can be set per file type
                                     startActivity(intent)
@@ -376,46 +382,29 @@ class MainActivity : AudioServiceFragmentActivity() {
                         }
                     }
                 }
-                "getDefaultViewers" -> {
-                    // For each MIME type, the app Android opens it with by default
-                    // (set via "Always" in the Open with chooser), if any
-                    val mimes = call.argument<List<String>>("mimes") ?: emptyList()
-                    val out = mutableListOf<Map<String, String>>()
-                    for (mime in mimes) {
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(Uri.parse("content://dev.aesophor.filemanager/probe"), mime)
-                        }
-                        val resolved = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                        val pkg = resolved?.activityInfo?.packageName ?: continue
-                        // No default: resolves to the system chooser, not one of the candidates
-                        val candidates = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
-                        if (candidates.size < 2 || candidates.none { it.activityInfo.packageName == pkg }) continue
-                        val label = try {
-                            packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                        } catch (e: Exception) { pkg }
-                        out.add(mapOf("mime" to mime, "packageName" to pkg, "label" to label))
+                "queryViewers" -> {
+                    // Apps (other than File Manager) that can open a file of this type,
+                    // for File Manager's own Open with chooser
+                    val path = call.argument<String>("path") ?: ""
+                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                        File(path).extension.lowercase()
+                    ) ?: "*/*"
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse("content://dev.aesophor.filemanager/probe"), mime)
                     }
+                    val seen = HashSet<String>()
+                    val out = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+                        .filter { it.activityInfo.packageName != packageName }
+                        .filter { seen.add(it.activityInfo.packageName + "/" + it.activityInfo.name) }
+                        .map {
+                            mapOf(
+                                "packageName" to it.activityInfo.packageName,
+                                "activityName" to it.activityInfo.name,
+                                "label" to it.loadLabel(packageManager).toString()
+                            )
+                        }
+                        .sortedBy { it["label"]?.lowercase() }
                     result.success(out)
-                }
-                "clearDefaultViewer" -> {
-                    // Our own defaults can be cleared directly; other apps' defaults only by
-                    // the user, so open that app's "Open by default" settings page
-                    val pkg = call.argument<String>("packageName") ?: ""
-                    try {
-                        if (pkg == packageName) {
-                            packageManager.clearPackagePreferredActivities(pkg)
-                            result.success("cleared")
-                        } else {
-                            val page = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                                android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS
-                            else
-                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-                            startActivity(Intent(page, Uri.parse("package:$pkg")))
-                            result.success("settings")
-                        }
-                    } catch (e: Exception) {
-                        result.error("CLEAR_DEFAULT_ERROR", e.message, null)
-                    }
                 }
                 "launchApp" -> {
                     val packageName = call.argument<String>("packageName") ?: ""

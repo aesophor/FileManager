@@ -359,6 +359,32 @@ class PreferencesService {
     await _prefs?.setString('$_keyDefaultOpenActionPrefix$sanitizedExt', action);
   }
 
+  // --- File Manager's own "Always" choices from its Open with chooser ---
+  // Value: 'builtin' or 'package|activity|label'. Key per lowercase extension.
+  static const String _keyDefaultAppPrefix = 'default_app_';
+
+  static String? getDefaultApp(String ext) =>
+      _prefs?.getString('$_keyDefaultAppPrefix${ext.toLowerCase().replaceAll('.', '')}');
+
+  static Future<void> saveDefaultApp(String ext, String value) async {
+    await _prefs?.setString('$_keyDefaultAppPrefix${ext.toLowerCase().replaceAll('.', '')}', value);
+  }
+
+  static Future<void> clearDefaultApp(String ext) async {
+    await _prefs?.remove('$_keyDefaultAppPrefix${ext.toLowerCase().replaceAll('.', '')}');
+  }
+
+  /// extension (no dot) -> saved value
+  static Map<String, String> getAllDefaultApps() {
+    final out = <String, String>{};
+    for (final k in _prefs?.getKeys() ?? <String>{}) {
+      if (!k.startsWith(_keyDefaultAppPrefix)) continue;
+      final v = _prefs?.getString(k);
+      if (v != null) out[k.substring(_keyDefaultAppPrefix.length)] = v;
+    }
+    return out;
+  }
+
   static bool getPdfResetDone() {
     return _prefs?.getBool('pdf_reset_done_v1') ?? false;
   }

@@ -2895,8 +2895,8 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    // "Show Open With Dialog": hand off to Android's app chooser, which also lists
-    // File Manager itself (opens the built-in viewer) and offers Just once / Always
+    // "Always Show Open With Dialog": File Manager's chooser (built-in viewer + apps,
+    // Just once / Always); a remembered Always choice opens directly
     if (showOpenWithPopup && !_skipOpenWithDialog && hasNativeViewer(targetPath)) {
       if (context.mounted) await OpenWithService.open(context, targetPath);
       return;

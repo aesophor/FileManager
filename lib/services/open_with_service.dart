@@ -1,19 +1,93 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+import '../providers/file_manager_provider.dart';
+import '../ui/widgets/open_with_chooser_sheet.dart';
+import 'preferences_service.dart';
 
-/// Shows Android's "Open with" app chooser for a local file.
+/// "Open with": File Manager's own app chooser. Every app (and the built-in viewer)
+/// can be picked Just once or Always; Always is remembered per file extension.
 class OpenWithService {
   static const _channel = MethodChannel('dev.aesophor.filemanager/root_shizuku');
 
-  static Future<void> open(BuildContext context, String path) async {
-    try {
-      await _channel.invokeMethod('imageIntent', {'path': path, 'action': 'view'});
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No app available to open this file')),
-        );
+  /// Opens [path] with the remembered app for its extension, or shows the chooser.
+  /// [ask] always shows the chooser (the explicit "Open with" menu item).
+  static Future<void> open(BuildContext context, String path, {bool ask = false}) async {
+    final provider = context.read<FileManagerProvider>();
+    final ext = p.extension(path).toLowerCase().replaceAll('.', '');
+    final builtInAvailable = provider.hasNativeViewer(path) && !provider.shouldOpenExternally(path);
+
+    if (!ask && ext.isNotEmpty) {
+      final saved = PreferencesService.getDefaultApp(ext);
+      if (saved != null) {
+        if (saved == 'builtin' && builtInAvailable) {
+          await provider.openFileNatively(context, path);
+          return;
+        }
+        final parts = saved.split('|');
+        if (parts.length >= 2 && await _launch(path, parts[0], parts[1])) return;
+        // Remembered app gone (uninstalled / built-in turned off): ask again
+        await PreferencesService.clearDefaultApp(ext);
       }
     }
+
+    List<OpenWithApp> apps = const [];
+    try {
+      final res = await _channel.invokeMethod<List<dynamic>>('queryViewers', {'path': path});
+      apps = (res ?? [])
+          .map((e) => Map<String, String>.from(e as Map))
+          .map((m) => OpenWithApp(m['packageName']!, m['activityName']!, m['label'] ?? m['packageName']!))
+          .toList();
+    } catch (_) {}
+
+    if (!context.mounted) return;
+    if (apps.isEmpty && !builtInAvailable) {
+      _snack(context, 'No app available to open this file');
+      return;
+    }
+
+    final choice = await OpenWithChooserSheet.show(
+      context,
+      fileName: p.basename(path),
+      apps: apps,
+      includeBuiltIn: builtInAvailable,
+      canRemember: ext.isNotEmpty,
+    );
+    if (choice == null || !context.mounted) return;
+
+    final app = choice.app;
+    if (choice.always) {
+      await PreferencesService.saveDefaultApp(
+        ext,
+        app == null ? 'builtin' : '${app.packageName}|${app.activityName}|${app.label}',
+      );
+    }
+    if (!context.mounted) return;
+    if (app == null) {
+      await provider.openFileNatively(context, path);
+    } else if (!await _launch(path, app.packageName, app.activityName) && context.mounted) {
+      _snack(context, 'Could not open with ${app.label}');
+    }
+  }
+
+  static Future<bool> _launch(String path, String packageName, String activityName) async {
+    try {
+      await _channel.invokeMethod('imageIntent', {
+        'path': path,
+        'action': 'view',
+        'packageName': packageName,
+        'activityName': activityName,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static void _snack(BuildContext context, String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
   }
 }

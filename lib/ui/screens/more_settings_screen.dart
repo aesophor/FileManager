@@ -1639,7 +1639,7 @@ class ActionsSettingsScreen extends StatelessWidget {
             for (final v in const [
               ('text', Icons.text_snippet_outlined, 'Built-in Text Editor', 'Text and code files'),
               ('pdf', Icons.picture_as_pdf_outlined, 'Built-in PDF Viewer', 'PDF documents'),
-              ('image', Icons.image_outlined, 'Built-in Photo Viewer', 'Images and photos'),
+              ('image', Icons.image_outlined, 'Built-in Image Viewer', 'Images and photos'),
               ('document', Icons.article_outlined, 'Built-in Office Viewer', 'Word, Excel and PowerPoint files'),
               ('archive', Icons.folder_zip_outlined, 'Built-in Archive Viewer', 'ZIP, RAR, 7z and TAR archives'),
               ('database', Icons.storage_outlined, 'Built-in Database Viewer', 'SQLite database files'),

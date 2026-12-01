@@ -39,26 +39,13 @@ class AboutNFileScreen extends StatelessWidget {
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          // Elegant transparent App Bar
+          // Plain app bar with just the back button; the icon, name and version below
+          // act as the page header
           SliverAppBar(
-            expandedHeight: 120,
-            floating: false,
             pinned: true,
             elevation: 0,
             backgroundColor: scaffoldBg.withOpacity(0.9),
             iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
-            flexibleSpace: FlexibleSpaceBar(
-              centerTitle: true,
-              title: Text(
-                'About File Manager',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                  color: theme.colorScheme.onSurface,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            ),
           ),
 
           // Scrollable content
@@ -160,7 +147,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: theme.colorScheme.primary.withOpacity(0.2)),
                     ),
                     child: Text(
-                      'v1.0.42 (Stable)',
+                      'v1.1.0 (Stable)',
                       style: TextStyle(
                         color: theme.colorScheme.primary,
                         fontSize: 12.5,

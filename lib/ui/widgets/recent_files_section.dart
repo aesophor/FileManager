@@ -192,7 +192,12 @@ class RecentFilesSection extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(isFolder ? Icons.folder : Icons.description_outlined, size: 16, color: theme.dividerColor.withAlpha(51)),
+                    // Where the file lives: internal storage or an SD card / USB drive
+                    Icon(
+                      file.path.startsWith('/storage/emulated/') ? Icons.phone_android_outlined : Icons.sd_card_outlined,
+                      size: 16,
+                      color: theme.colorScheme.onSurface.withOpacity(0.35),
+                    ),
                   ],
                 ),
                 Column(

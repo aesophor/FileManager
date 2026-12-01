@@ -332,7 +332,7 @@ class PreferencesService {
   }
 
   static bool getSkipOpenWithDialog() {
-    return _prefs?.getBool(_keySkipOpenWithDialog) ?? true;
+    return _prefs?.getBool(_keySkipOpenWithDialog) ?? false;
   }
 
   static Future<void> saveSkipOpenWithDialog(bool val) async {

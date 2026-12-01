@@ -712,7 +712,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _skipOpenWithDialog = true;
+  bool _skipOpenWithDialog = false;
   bool get skipOpenWithDialog => _skipOpenWithDialog;
 
   void toggleSkipOpenWithDialog() {

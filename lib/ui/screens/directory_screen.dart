@@ -48,6 +48,9 @@ class DirectoryScreen extends StatefulWidget {
 
 class _DirectoryScreenState extends State<DirectoryScreen> {
   final ScrollController _scrollController = ScrollController();
+  // Drawer state: Back closes an open drawer before going up a folder
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
   late final TextEditingController _searchController;
   late final FocusNode _searchFocusNode;
   int _lastActiveTabIndex = -1;
@@ -1318,10 +1321,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         }
 
         return PopScope(
-          canPop: !isSelectionMode && !provider.canGoBack && !_addressBarFocused,
+          canPop: !isSelectionMode && !provider.canGoBack && !_addressBarFocused && !_drawerOpen,
           onPopInvoked: (didPop) {
             if (didPop) return;
-            if (_addressBarFocused) {
+            if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+              _scaffoldKey.currentState!.closeDrawer();
+            } else if (_addressBarFocused) {
               FocusManager.instance.primaryFocus?.unfocus();
             } else if (isSelectionMode) {
               provider.clearSelection();
@@ -1330,6 +1335,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             }
           },
           child: Scaffold(
+            key: _scaffoldKey,
+            onDrawerChanged: (open) => setState(() => _drawerOpen = open),
             drawer: NFileDrawer(
               toggleTheme: widget.toggleTheme,
               onNavigateTab: widget.onNavigateTab,

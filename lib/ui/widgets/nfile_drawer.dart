@@ -37,7 +37,15 @@ class NFileDrawer extends StatelessWidget {
   final VoidCallback toggleTheme;
   final Function(int)? onNavigateTab;
 
-  const NFileDrawer({super.key, required this.toggleTheme, this.onNavigateTab});
+  /// Opened from the Home screen: highlight Home instead of the last browsed volume.
+  final bool isHome;
+
+  const NFileDrawer({super.key, required this.toggleTheme, this.onNavigateTab, this.isHome = false});
+
+  /// Number of NFileDrawers currently shown. Home and the embedded directory tab
+  /// have separate drawers; Back handlers check this so only the drawer closes.
+  static int _openCount = 0;
+  static bool get isAnyOpen => _openCount > 0;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +60,8 @@ class NFileDrawer extends StatelessWidget {
         .map((label) => allCategoriesMap[label]!)
         .toList();
 
-    return Drawer(
+    return _DrawerOpenTracker(
+      child: Drawer(
       backgroundColor: theme.scaffoldBackgroundColor,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.only(topRight: Radius.circular(28), bottomRight: Radius.circular(28)),
@@ -76,6 +85,7 @@ class NFileDrawer extends StatelessWidget {
                       context,
                       icon: Icons.home_outlined,
                       title: 'Home',
+                      isSelected: isHome,
                       onTap: () {
                         Navigator.pop(context); // Close drawer
                         onNavigateTab?.call(0);
@@ -86,7 +96,7 @@ class NFileDrawer extends StatelessWidget {
                         context,
                         icon: vol.isInternal ? Icons.folder_open : Icons.sd_storage_rounded,
                         title: vol.name,
-                        isSelected: fileManager.rootPath == vol.path,
+                        isSelected: !isHome && fileManager.rootPath == vol.path,
                         onTap: () {
                           Navigator.pop(context);
                           fileManager.setRootPath(vol.path);
@@ -301,6 +311,7 @@ class NFileDrawer extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -385,4 +396,30 @@ class NFileDrawer extends StatelessWidget {
     );
   }
 
+}
+
+/// Counts itself in [NFileDrawer._openCount] while mounted (the drawer is open).
+class _DrawerOpenTracker extends StatefulWidget {
+  final Widget child;
+  const _DrawerOpenTracker({required this.child});
+
+  @override
+  State<_DrawerOpenTracker> createState() => _DrawerOpenTrackerState();
+}
+
+class _DrawerOpenTrackerState extends State<_DrawerOpenTracker> {
+  @override
+  void initState() {
+    super.initState();
+    NFileDrawer._openCount++;
+  }
+
+  @override
+  void dispose() {
+    NFileDrawer._openCount--;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

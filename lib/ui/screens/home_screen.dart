@@ -22,6 +22,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   int _currentIndex = 0;
   DateTime? _lastPressedAt;
+  // Drawer state: Back closes an open drawer before any navigation / exit logic
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  bool _drawerOpen = false;
   late AnimationController _refreshIconController;
   bool _isRefreshing = false;
 
@@ -96,9 +99,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
         (_currentIndex == 0 && provider.exitOption != 'double_press');
 
     return PopScope(
-      canPop: canPopHomeScreen,
+      canPop: canPopHomeScreen && !_drawerOpen,
       onPopInvoked: (didPop) {
         if (didPop) return;
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState!.closeDrawer();
+          return;
+        }
+        // The directory tab's own drawer is open: it closes itself, nothing else
+        if (NFileDrawer.isAnyOpen) return;
         // Back while editing the address bar only unfocuses it
         if (NFileAddressBar.isEditingFocused()) {
           FocusManager.instance.primaryFocus?.unfocus();
@@ -135,9 +144,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
         }
       },
       child: Scaffold(
+        key: _scaffoldKey,
+        onDrawerChanged: (open) => setState(() => _drawerOpen = open),
         drawer: NFileDrawer(
           toggleTheme: widget.toggleTheme,
           onNavigateTab: _switchTab,
+          // This drawer also opens (edge swipe) while browsing a volume in the
+          // embedded directory tab, so only highlight Home on the Home tab
+          isHome: _currentIndex == 0,
         ),
         body: IndexedStack(
           index: _currentIndex,

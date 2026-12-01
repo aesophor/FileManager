@@ -306,8 +306,8 @@ class _NFileAppState extends State<NFileApp> {
         final currentAccentOption = fileManager.accentColorOption;
         final baseSeedColor = PreferencesService.getSeedColor(currentAccentOption);
 
-        // No in-app theme toggle: always follow the system light/dark setting
-        const activeThemeMode = ThemeMode.system;
+        // Set in Settings > Appearance & Themes > Theme (default: follow system)
+        final activeThemeMode = PreferencesService.getThemeMode();
 
         return DynamicColorBuilder(
           builder: (ColorScheme? dynamicLight, ColorScheme? dynamicDark) {

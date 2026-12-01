@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
@@ -178,9 +177,10 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
 
     final accentColorVis = _shouldShow('Accent Color / Dynamic Theme', _getAccentColorLabel(fileManager.accentColorOption));
     final folderIconVis = _shouldShow('Folder Icon Style', _getFolderIconLabel(fileManager.folderIconOption));
+    final themeModeVis = _shouldShow('Theme', _getThemeModeLabel());
     final amoledVis = _shouldShow('AMOLED Black Mode', 'Use pitch black background in Dark Mode for AMOLED screens');
     final typographyVis = _shouldShow('App Typography / Font Family', _getFontFamilyLabel(fileManager.fontFamilyOption));
-    final appearanceList = [accentColorVis, folderIconVis, amoledVis, typographyVis];
+    final appearanceList = [themeModeVis, amoledVis, accentColorVis, folderIconVis, typographyVis];
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
     final showRecentVis = _shouldShow('Show Recent Files', 'Display the list of recently accessed files on the Home screen');
@@ -520,21 +520,15 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   if (_shouldShowHeader(appearanceList)) ...[
                     const SizedBox(height: 24),
                     _buildSectionHeader(theme, 'Appearance & Themes'),
-                    if (accentColorVis)
+                    if (themeModeVis)
                       SettingsTile(
-                        icon: Icons.palette_outlined,
-                        title: 'Accent Color / Dynamic Theme',
-                        subtitle: _getAccentColorLabel(fileManager.accentColorOption),
-                        onTap: () => _showThemePickerDialog(context, fileManager, theme),
+                        icon: Icons.brightness_6_outlined,
+                        title: 'Theme',
+                        subtitle: _getThemeModeLabel(),
+                        onTap: () => _showThemeModePickerDialog(context, fileManager, theme),
                       ),
-                    if (folderIconVis)
-                      SettingsTile(
-                        icon: FileUtils.getFolderIcon(fileManager.folderIconOption),
-                        title: 'Folder Icon Style',
-                        subtitle: _getFolderIconLabel(fileManager.folderIconOption),
-                        onTap: () => _showFolderIconPickerDialog(context, fileManager, theme),
-                      ),
-                    if (amoledVis)
+                    // Only meaningful while the app is in dark mode
+                    if (amoledVis && theme.brightness == Brightness.dark)
                       SettingsTile(
                         icon: Icons.dark_mode_outlined,
                         title: 'AMOLED Black Mode',
@@ -548,6 +542,20 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           ),
                         ),
                         onTap: () => fileManager.toggleAmoledMode(),
+                      ),
+                    if (accentColorVis)
+                      SettingsTile(
+                        icon: Icons.palette_outlined,
+                        title: 'Accent Color / Dynamic Theme',
+                        subtitle: _getAccentColorLabel(fileManager.accentColorOption),
+                        onTap: () => _showThemePickerDialog(context, fileManager, theme),
+                      ),
+                    if (folderIconVis)
+                      SettingsTile(
+                        icon: FileUtils.getFolderIcon(fileManager.folderIconOption),
+                        title: 'Folder Icon Style',
+                        subtitle: _getFolderIconLabel(fileManager.folderIconOption),
+                        onTap: () => _showFolderIconPickerDialog(context, fileManager, theme),
                       ),
                     if (typographyVis)
                       SettingsTile(
@@ -1198,6 +1206,28 @@ class AppearanceSettingsScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
+              icon: Icons.brightness_6_outlined,
+              title: 'Theme',
+              subtitle: _getThemeModeLabel(),
+              onTap: () => _showThemeModePickerDialog(context, fileManager, theme),
+            ),
+            // Only meaningful while the app is in dark mode
+            if (theme.brightness == Brightness.dark)
+              SettingsTile(
+                icon: Icons.dark_mode_outlined,
+                title: 'AMOLED Black Mode',
+                subtitle: 'Use pitch black background in Dark Mode for AMOLED screens',
+                trailing: Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: fileManager.amoledMode,
+                    activeColor: theme.colorScheme.primary,
+                    onChanged: (_) => fileManager.toggleAmoledMode(),
+                  ),
+                ),
+                onTap: () => fileManager.toggleAmoledMode(),
+              ),
+            SettingsTile(
               icon: Icons.palette_outlined,
               title: 'Accent Color / Dynamic Theme',
               subtitle: _getAccentColorLabel(fileManager.accentColorOption),
@@ -1208,20 +1238,6 @@ class AppearanceSettingsScreen extends StatelessWidget {
               title: 'Folder Icon Style',
               subtitle: _getFolderIconLabel(fileManager.folderIconOption),
               onTap: () => _showFolderIconPickerDialog(context, fileManager, theme),
-            ),
-            SettingsTile(
-              icon: Icons.dark_mode_outlined,
-              title: 'AMOLED Black Mode',
-              subtitle: 'Use pitch black background in Dark Mode for AMOLED screens',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.amoledMode,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleAmoledMode(),
-                ),
-              ),
-              onTap: () => fileManager.toggleAmoledMode(),
             ),
             SettingsTile(
               icon: Icons.text_fields,
@@ -1773,6 +1789,7 @@ String _getFolderIconLabel(String option) {
   }
 }
 
+
 String _getFontFamilyLabel(String option) {
   switch (option) {
     case 'custom': return 'Custom Imported Font';
@@ -2126,6 +2143,91 @@ void _showFolderIconPickerDialog(BuildContext context, FileManagerProvider fileM
       );
     },
   );
+}
+
+void _showThemeModePickerDialog(BuildContext context, FileManagerProvider fileManager, ThemeData theme) {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: theme.scaffoldBackgroundColor,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (ctx) {
+      final current = PreferencesService.getThemeMode().name;
+      final options = [
+        {'key': 'system', 'name': 'Follow System', 'icon': Icons.brightness_auto_outlined},
+        {'key': 'light', 'name': 'Light', 'icon': Icons.light_mode_outlined},
+        {'key': 'dark', 'name': 'Dark', 'icon': Icons.dark_mode_outlined},
+      ];
+
+      return SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom,
+          ),
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.withOpacity(0.3), borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                    child: Text('Choose Theme', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                  ),
+                  const SizedBox(height: 16),
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: options.length,
+                    itemBuilder: (_, i) {
+                      final opt = options[i];
+                      final key = opt['key'] as String;
+                      final name = opt['name'] as String;
+                      final icon = opt['icon'] as IconData;
+                      final isSelected = current == key;
+
+                      return ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: isSelected ? theme.colorScheme.primary : theme.colorScheme.primary.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(icon, color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary, size: 20),
+                        ),
+                        title: Text(name, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                        trailing: isSelected ? Icon(Icons.radio_button_checked, color: theme.colorScheme.primary) : const Icon(Icons.radio_button_unchecked, color: Colors.grey),
+                        onTap: () async {
+                          Navigator.pop(ctx);
+                          await PreferencesService.saveThemeMode(ThemeMode.values.byName(key));
+                          fileManager.reloadPreferences();
+                        },
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+String _getThemeModeLabel() {
+  switch (PreferencesService.getThemeMode()) {
+    case ThemeMode.light: return 'Light';
+    case ThemeMode.dark: return 'Dark';
+    case ThemeMode.system: return 'Follow System';
+  }
 }
 
 void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileManager, ThemeData theme) {

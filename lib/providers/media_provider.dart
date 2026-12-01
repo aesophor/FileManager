@@ -1055,9 +1055,12 @@ class MediaProvider extends ChangeNotifier {
 
   Future<List<String>> _getUserSearchDirs() async {
     final searchDirs = <String>[];
-    try {
-      final rootDir = Directory('/storage/emulated/0');
-      if (await rootDir.exists()) {
+    // Top-level folders of internal storage and of SD cards / USB drives
+    final roots = ['/storage/emulated/0', ...await FileUtils.removableVolumeRoots()];
+    for (final root in roots) {
+      try {
+        final rootDir = Directory(root);
+        if (!await rootDir.exists()) continue;
         await for (final entity in rootDir.list(recursive: false)) {
           try {
             if (entity is Directory) {
@@ -1068,8 +1071,8 @@ class MediaProvider extends ChangeNotifier {
             }
           } catch (_) {}
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
     if (searchDirs.isEmpty) {
       searchDirs.addAll([
         '/storage/emulated/0/Download',
@@ -1152,7 +1155,12 @@ class MediaProvider extends ChangeNotifier {
     final apkList = <FileSystemEntity>[];
 
     // For downloads
-    final dlDirs = ['/storage/emulated/0/Download', '/storage/emulated/0/Downloads'];
+    final dlDirs = [
+      '/storage/emulated/0/Download',
+      '/storage/emulated/0/Downloads',
+      // Download folders on SD cards / USB drives
+      for (final root in await FileUtils.removableVolumeRoots()) ...['$root/Download', '$root/Downloads'],
+    ];
     final customDlPaths = _customCategoryPaths['Downloads'] ?? [];
     final allDlDirs = {...dlDirs, ...customDlPaths};
     final excludedDl = _excludedDefaultPaths['Downloads'] ?? [];

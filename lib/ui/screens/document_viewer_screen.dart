@@ -11,6 +11,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:xml/xml.dart';
 import '../../providers/file_manager_provider.dart';
+import '../../services/intent_handler_service.dart';
+import '../../services/save_copy_service.dart';
 import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 
 class DocumentViewerScreen extends StatefulWidget {
@@ -619,6 +621,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 
   // ── PDF actions ──
 
+  /// Move the file elsewhere; this viewer's path is then gone, so close it
+  Future<void> _moveTo() async {
+    final dest = await SaveCopyService.copyOrMoveTo(context, widget.filePath, move: true);
+    if (dest != null && mounted) Navigator.pop(context);
+  }
+
   void _sharePdf() => Share.shareXFiles([XFile(widget.filePath)]);
 
   Future<void> _deletePdf() async {
@@ -685,6 +693,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     switch (value) {
       case 'find': _startSearch(); break;
       case 'open_with': _openExternal(); break;
+      case 'move': _moveTo(); break;
+      case 'copy': SaveCopyService.copyOrMoveTo(context, widget.filePath, move: false); break;
       case 'display': _showPdfSettings(); break;
       case 'info': _showFileInfo(); break;
     }
@@ -777,11 +787,19 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               onPressed: _sharePdf,
               tooltip: 'Share',
             ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              onPressed: _deletePdf,
-              tooltip: 'Delete',
-            ),
+            // Opened from another app (only a cached copy): offer Save instead of Delete
+            if (IntentHandlerService.isIncomingCacheFile(widget.filePath))
+              IconButton(
+                icon: const Icon(Icons.save_alt),
+                onPressed: () => SaveCopyService.copyOrMoveTo(context, widget.filePath, move: false),
+                tooltip: 'Copy to',
+              )
+            else
+              IconButton(
+                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                onPressed: _deletePdf,
+                tooltip: 'Delete',
+              ),
             PopupMenuButton<String>(
               tooltip: 'More options',
               icon: const Icon(Icons.more_vert),
@@ -789,6 +807,8 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'find', child: Row(children: [Icon(Icons.search, size: 20), SizedBox(width: 12), Text('Find in file')])),
                 PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with')])),
+                PopupMenuItem(value: 'move', child: Row(children: [Icon(Icons.drive_file_move_outline, size: 20), SizedBox(width: 12), Text('Move to')])),
+                PopupMenuItem(value: 'copy', child: Row(children: [Icon(Icons.file_copy_outlined, size: 20), SizedBox(width: 12), Text('Copy to')])),
                 PopupMenuItem(value: 'display', child: Row(children: [Icon(Icons.tune, size: 20), SizedBox(width: 12), Text('Display settings')])),
                 PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('File info')])),
               ],

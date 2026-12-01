@@ -12,7 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
-import 'internal_file_picker_screen.dart';
+import '../../services/save_copy_service.dart';
 import '../../services/preferences_service.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
@@ -240,39 +240,8 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   Future<void> _copyOrMove({required bool move}) async {
     final path = _currentPath();
     if (path == null) return;
-    final picked = await InternalFilePickerScreen.show(context, rootPath: '/storage/emulated/0', pickDirectory: true);
-    if (picked == null || picked.isEmpty || !mounted) return;
-    final destDir = picked.first;
-    if (p.dirname(path) == destDir) {
-      _toast('Already in this folder');
-      return;
-    }
-    // Avoid overwriting: name.jpg -> name (1).jpg ...
-    var dest = p.join(destDir, p.basename(path));
-    for (var i = 1; File(dest).existsSync(); i++) {
-      dest = p.join(destDir, '${p.basenameWithoutExtension(path)} ($i)${p.extension(path)}');
-    }
-    try {
-      if (move) {
-        try {
-          await File(path).rename(dest);
-        } on FileSystemException {
-          // Different volume (e.g. internal -> SD card): copy, then delete
-          await File(path).copy(dest);
-          await File(path).delete();
-        }
-      } else {
-        await File(path).copy(dest);
-      }
-    } catch (e) {
-      _toast('${move ? 'Move' : 'Copy'} failed: $e');
-      return;
-    }
-    if (!mounted) return;
-    final provider = context.read<FileManagerProvider>();
-    provider.loadDirectory(provider.currentPath, showLoading: false, clearCache: true);
-    _toast('${move ? 'Moved' : 'Copied'} to ${p.basename(destDir)}');
-    if (move) _removeCurrent();
+    final dest = await SaveCopyService.copyOrMoveTo(context, path, move: move);
+    if (dest != null && move && mounted) _removeCurrent();
   }
 
   void _showInfo() {

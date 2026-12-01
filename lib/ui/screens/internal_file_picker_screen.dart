@@ -13,12 +13,17 @@ class InternalFilePickerScreen extends StatefulWidget {
   final String rootPath;
   final bool pickDirectory;
 
-  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false});
+  /// Destination mode (e.g. "Save Here"): pick the current folder only, with this
+  /// button label and [title] instead of the folder-pinning wording.
+  final String? confirmLabel;
+  final String? title;
 
-  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false}) {
+  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title});
+
+  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title}) {
     return Navigator.push<List<String>>(
       context,
-      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory)),
+      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title)),
     );
   }
 
@@ -351,7 +356,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.pickDirectory ? 'Select & Pin Folders' : 'Select Files & Folders', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(widget.title ?? (widget.pickDirectory ? 'Select & Pin Folders' : 'Select Files & Folders'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               Text(_currentPath, style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
             ],
           ),
@@ -475,7 +480,15 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                       );
                     },
                   ),
-        floatingActionButton: widget.pickDirectory
+        floatingActionButton: widget.confirmLabel != null
+            ? FloatingActionButton.extended(
+                onPressed: () => Navigator.pop(context, [_currentPath]),
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: theme.colorScheme.onPrimary,
+                icon: const Icon(Icons.save_alt),
+                label: Text(widget.confirmLabel!),
+              )
+            : widget.pickDirectory
             ? _selectedPaths.isNotEmpty
                 ? FloatingActionButton.extended(
                     onPressed: () => Navigator.pop(context, _selectedPaths.toList()),

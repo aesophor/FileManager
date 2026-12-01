@@ -26,7 +26,6 @@ import '../models/custom_shortcut_model.dart';
 import '../services/root_shizuku_service.dart';
 import '../services/recycle_bin_service.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import '../ui/widgets/open_with_sheet.dart';
 import '../ui/widgets/conflict_dialog.dart';
 import '../ui/widgets/file_action_dialogs.dart';
 import '../services/background_archive_service.dart';
@@ -2896,42 +2895,10 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
+    // "Show Open With Dialog": hand off to Android's app chooser, which also lists
+    // File Manager itself (opens the built-in viewer) and offers Just once / Always
     if (showOpenWithPopup && !_skipOpenWithDialog && hasNativeViewer(targetPath)) {
-      if (!context.mounted) return;
-      
-      final result = await showModalBottomSheet<String>(
-        context: context,
-        // Size to content instead of the default 9/16 screen cap, which cut off
-        // the Just once / Always buttons on short (square) screens
-        isScrollControlled: true,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (ctx) => OpenWithSheet(
-          fileName: p.basename(path),
-          fileExtension: ext,
-        ),
-      );
-
-      if (result == null) return;
-
-      if (result.startsWith('always_')) {
-        final selectedType = result.substring('always_'.length);
-        await PreferencesService.saveDefaultOpenAction(ext, selectedType);
-        if (selectedType == 'native') {
-          await openFileNatively(context, targetPath);
-        } else {
-          await OpenFilex.open(targetPath);
-        }
-      } else if (result.startsWith('just_once_')) {
-        final selectedType = result.substring('just_once_'.length);
-        if (selectedType == 'native') {
-          await openFileNatively(context, targetPath);
-        } else {
-          await OpenFilex.open(targetPath);
-        }
-      }
+      if (context.mounted) await OpenWithService.open(context, targetPath);
       return;
     }
 

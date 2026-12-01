@@ -173,7 +173,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     ];
 
     final recycleBinVis = _shouldShow('Enable Recycle Bin', 'Move deleted files and folders to a hidden Recycle Bin instead of deleting permanently');
-    final autoDeleteDurationVis = RecycleBinService.isEnabled() && _shouldShow('Auto-Delete Trash Duration', _getAutoDeleteDaysLabel(RecycleBinService.getAutoDeleteDays()));
+    final autoDeleteDurationVis = RecycleBinService.isEnabled() && _shouldShow('Retention Period', _getAutoDeleteDaysLabel(RecycleBinService.getAutoDeleteDays()));
     final recycleBinList = [recycleBinVis, autoDeleteDurationVis];
 
     final accentColorVis = _shouldShow('Accent Color / Dynamic Theme', _getAccentColorLabel(fileManager.accentColorOption));
@@ -344,7 +344,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   context,
                   theme,
                   icon: Icons.delete_outline,
-                  title: 'Recycle Bin (Trash)',
+                  title: 'Recycle Bin',
                   subtitle: 'Recycle bin toggles and auto-delete duration',
                   targetScreen: const TrashSettingsScreen(),
                 ),
@@ -878,7 +878,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   ],
                   if (_shouldShowHeader(recycleBinList)) ...[
                     const SizedBox(height: 24),
-                    _buildSectionHeader(theme, 'Recycle Bin (Trash)'),
+                    _buildSectionHeader(theme, 'Recycle Bin'),
                     if (recycleBinVis)
                       SettingsTile(
                         icon: Icons.delete_outline,
@@ -906,7 +906,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     if (autoDeleteDurationVis)
                       SettingsTile(
                         icon: Icons.access_time_rounded,
-                        title: 'Auto-Delete Trash Duration',
+                        title: 'Retention Period',
                         subtitle: _getAutoDeleteDaysLabel(RecycleBinService.getAutoDeleteDays()),
                         onTap: () => _showAutoDeleteDaysPickerDialog(context, theme, () {
                           setState(() {});
@@ -1689,7 +1689,7 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Recycle Bin (Trash)'),
+        title: const Text('Recycle Bin'),
         leading: IconButton(
           icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -1726,7 +1726,7 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
             if (RecycleBinService.isEnabled())
               SettingsTile(
                 icon: Icons.access_time_rounded,
-                title: 'Auto-Delete Trash Duration',
+                title: 'Retention Period',
                 subtitle: _getAutoDeleteDaysLabel(RecycleBinService.getAutoDeleteDays()),
                 onTap: () => _showAutoDeleteDaysPickerDialog(context, theme, () {
                   setState(() {});
@@ -1785,8 +1785,8 @@ String _getFontFamilyLabel(String option) {
 
 String _getAutoDeleteDaysLabel(int days) {
   if (days <= 0) return 'Never (Auto-delete disabled)';
-  if (days == 1) return 'After 1 Day';
-  return 'After $days Days';
+  if (days == 1) return '1 Day';
+  return '$days Days';
 }
 
 String _getTrailingInfoTypeLabel(String option) {
@@ -2376,6 +2376,8 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
 void _showAutoDeleteDaysPickerDialog(BuildContext context, ThemeData theme, VoidCallback onChanged) {
   showModalBottomSheet(
     context: context,
+    // Size to content: the default 9/16 cap hid the last option on the square screen
+    isScrollControlled: true,
     backgroundColor: theme.scaffoldBackgroundColor,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (ctx) {
@@ -2388,6 +2390,7 @@ void _showAutoDeleteDaysPickerDialog(BuildContext context, ThemeData theme, Void
       ];
 
       return SafeArea(
+        child: SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
           child: Column(
@@ -2408,7 +2411,7 @@ void _showAutoDeleteDaysPickerDialog(BuildContext context, ThemeData theme, Void
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8.0),
                 child: Text(
-                  'Auto-Delete Trash Duration',
+                  'Retention Period',
                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
                 ),
               ),
@@ -2464,6 +2467,7 @@ void _showAutoDeleteDaysPickerDialog(BuildContext context, ThemeData theme, Void
               }),
             ],
           ),
+        ),
         ),
       );
     },

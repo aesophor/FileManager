@@ -126,7 +126,6 @@ class FileManagerProvider extends ChangeNotifier {
     _adaptiveMultiLineNames = PreferencesService.getAdaptiveMultiLineNames();
     _hideActionMenuButtons = PreferencesService.getHideActionMenuButtons();
     _trailingInfoType = PreferencesService.getTrailingInfoType();
-    _activeAppIcon = PreferencesService.getActiveAppIcon();
     _hideActionText = PreferencesService.getHideActionText();
     _disableLeftBackGesture = PreferencesService.getDisableLeftBackGesture();
     _rememberLastFolder = PreferencesService.getRememberLastFolder();
@@ -205,7 +204,6 @@ class FileManagerProvider extends ChangeNotifier {
     _adaptiveMultiLineNames = PreferencesService.getAdaptiveMultiLineNames();
     _hideActionMenuButtons = PreferencesService.getHideActionMenuButtons();
     _trailingInfoType = PreferencesService.getTrailingInfoType();
-    _activeAppIcon = PreferencesService.getActiveAppIcon();
     _hideActionText = PreferencesService.getHideActionText();
     _disableLeftBackGesture = PreferencesService.getDisableLeftBackGesture();
     _rememberLastFolder = PreferencesService.getRememberLastFolder();
@@ -242,29 +240,6 @@ class FileManagerProvider extends ChangeNotifier {
     if (_accentColorOption == val) return;
     _accentColorOption = val;
     PreferencesService.saveAccentColor(val);
-    notifyListeners();
-  }
-
-  String _activeAppIcon = 'default';
-  String get activeAppIcon => _activeAppIcon;
-
-  Future<void> setActiveAppIcon(String val) async {
-    if (_activeAppIcon == val) return;
-    _activeAppIcon = val;
-    await PreferencesService.saveActiveAppIcon(val);
-
-    String alias = 'dev.aesophor.filemanager.MainActivityDefault';
-    if (val == 'logo1') {
-      alias = 'dev.aesophor.filemanager.MainActivityLogo1';
-    } else if (val == 'logo2') {
-      alias = 'dev.aesophor.filemanager.MainActivityLogo2';
-    } else if (val == 'logo3') {
-      alias = 'dev.aesophor.filemanager.MainActivityLogo3';
-    } else if (val == 'logo4') {
-      alias = 'dev.aesophor.filemanager.MainActivityLogo4';
-    }
-
-    await AppManagerService.changeAppIcon(alias);
     notifyListeners();
   }
 

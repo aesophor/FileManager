@@ -112,58 +112,6 @@
             </intent-filter>
         </activity-alias>
 
-        <activity-alias
-            android:name=".MainActivityLogo1"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/n1"
-            android:label="File Manager"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivityLogo2"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/n2"
-            android:label="File Manager"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivityLogo3"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/n3"
-            android:label="File Manager"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
-        <activity-alias
-            android:name=".MainActivityLogo4"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@drawable/n4"
-            android:label="File Manager"
-            android:targetActivity=".MainActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-
         <!-- Flutter plugin registration metadata -->
         <meta-data
             android:name="flutterEmbedding"

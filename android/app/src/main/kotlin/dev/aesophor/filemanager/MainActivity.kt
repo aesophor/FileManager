@@ -442,37 +442,6 @@ class MainActivity : AudioServiceFragmentActivity() {
                         result.error("PERMISSION_ERROR", e.message, null)
                     }
                 }
-                "changeAppIcon" -> {
-                    val iconAlias = call.argument<String>("alias") ?: "dev.aesophor.filemanager.MainActivityDefault"
-                    executor.execute {
-                        try {
-                            val aliases = listOf(
-                                "dev.aesophor.filemanager.MainActivityDefault",
-                                "dev.aesophor.filemanager.MainActivityLogo1",
-                                "dev.aesophor.filemanager.MainActivityLogo2",
-                                "dev.aesophor.filemanager.MainActivityLogo3",
-                                "dev.aesophor.filemanager.MainActivityLogo4"
-                            )
-
-                            for (alias in aliases) {
-                                val componentName = android.content.ComponentName(packageName, alias)
-                                val state = if (alias == iconAlias) {
-                                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                                } else {
-                                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                                }
-                                packageManager.setComponentEnabledSetting(
-                                    componentName,
-                                    state,
-                                    PackageManager.DONT_KILL_APP
-                                )
-                            }
-                            runOnUiThread { result.success(true) }
-                        } catch (e: Exception) {
-                            runOnUiThread { result.error("ICON_ERROR", e.message, null) }
-                        }
-                    }
-                }
                 else -> result.notImplemented()
             }
         }

@@ -281,90 +281,91 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
     _calculateProperties();
   }
 
-  Future<void> _calculateProperties() async {
-    int bytes = 0;
-    int folders = 0;
-    int files = 0;
+  /// Counts sizes in the background: basic info shows right away, and the size /
+  /// contents rows update as the scan goes (folder trees can take a while).
+  bool _calculating = true;
 
+  Future<void> _calculateProperties() async {
     final currentFilesMap = {for (var f in widget.provider.currentFiles) f.path: f};
+    final isSingle = widget.selectedPaths.length == 1;
+
+    // Static info first (no scanning needed)
+    if (isSingle) {
+      final pStr = widget.selectedPaths.first;
+      try {
+        final type = FileSystemEntity.typeSync(pStr);
+        final stat = FileStat.statSync(pStr);
+        if (type != FileSystemEntityType.notFound) {
+          _lastModified = stat.modified;
+          _permissions = '${(stat.mode & 0x100) != 0 ? "Read" : ""}${(stat.mode & 0x80) != 0 ? " / Write" : ""}';
+        }
+        if (type == FileSystemEntityType.directory || (currentFilesMap[pStr]?.isDirectory ?? false)) {
+          _mimeType = 'Folder / Directory';
+        } else {
+          final ext = pStr.contains('.') ? pStr.substring(pStr.lastIndexOf('.')).toLowerCase() : '';
+          _mimeType = ext.isNotEmpty ? 'File ($ext)' : 'File';
+        }
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _isLoading = false);
+
+    final sw = Stopwatch()..start();
+    void tick() {
+      // Throttled progress update
+      if (sw.elapsedMilliseconds >= 200) {
+        sw.reset();
+        if (mounted) setState(() {});
+      }
+    }
+
+    void addFallback(String path) {
+      final item = currentFilesMap[path];
+      if (item == null) return;
+      if (item.isDirectory) {
+        _folderCount++;
+      } else {
+        _fileCount++;
+        _totalBytes += item.size;
+      }
+    }
 
     for (final path in widget.selectedPaths) {
+      if (!mounted) return;
       try {
         final type = FileSystemEntity.typeSync(path);
         if (type == FileSystemEntityType.directory) {
-          folders++;
-          final dir = Directory(path);
-          if (dir.existsSync()) {
-            if (widget.selectedPaths.length == 1) {
-              final stat = dir.statSync();
-              _lastModified = stat.modified;
-              _permissions = '${(stat.mode & 0x100) != 0 ? "Read" : ""}${(stat.mode & 0x80) != 0 ? " / Write" : ""}';
-            }
-            try {
-              await for (final entity in dir.list(recursive: true, followLinks: false)) {
-                if (entity is File) {
-                  files++;
-                  bytes += await entity.length();
-                } else if (entity is Directory) {
-                  folders++;
-                }
+          _folderCount++;
+          try {
+            await for (final entity in Directory(path).list(recursive: true, followLinks: false)) {
+              if (!mounted) return; // dialog closed: stop scanning
+              if (entity is File) {
+                _fileCount++;
+                try {
+                  _totalBytes += await entity.length();
+                } catch (_) {}
+              } else if (entity is Directory) {
+                _folderCount++;
               }
-            } catch (_) {}
-          }
+              tick();
+            }
+          } catch (_) {}
         } else if (type == FileSystemEntityType.file) {
-          files++;
-          final f = File(path);
-          if (f.existsSync()) {
-            bytes += f.lengthSync();
-            if (widget.selectedPaths.length == 1) {
-              final stat = f.statSync();
-              _lastModified = stat.modified;
-              _permissions = '${(stat.mode & 0x100) != 0 ? "Read" : ""}${(stat.mode & 0x80) != 0 ? " / Write" : ""}';
-            }
-          }
+          _fileCount++;
+          _totalBytes += File(path).lengthSync();
         } else {
-          // Fallback if restricted/Shizuku
-          final item = currentFilesMap[path];
-          if (item != null) {
-            if (item.isDirectory) {
-              folders++;
-            } else {
-              files++;
-              bytes += item.size;
-            }
-          }
+          addFallback(path); // restricted (root / Shizuku) paths
         }
       } catch (_) {
-        final item = currentFilesMap[path];
-        if (item != null) {
-          if (item.isDirectory) {
-            folders++;
-          } else {
-            files++;
-            bytes += item.size;
-          }
-        }
+        addFallback(path);
       }
     }
 
-    if (widget.selectedPaths.length == 1) {
-      final pStr = widget.selectedPaths.first;
-      final ext = pStr.contains('.') ? pStr.substring(pStr.lastIndexOf('.')).toLowerCase() : '';
-      if (folders > 0) {
-        _mimeType = 'Folder / Directory';
-      } else {
-        _mimeType = ext.isNotEmpty ? 'File ($ext)' : 'File';
-      }
-    }
+    if (mounted) setState(() => _calculating = false);
+  }
 
-    if (mounted) {
-      setState(() {
-        _totalBytes = bytes;
-        _folderCount = folders;
-        _fileCount = files;
-        _isLoading = false;
-      });
-    }
+  String get _sizeText {
+    final text = '${FileUtils.formatBytes(_totalBytes, 2)} ($_totalBytes bytes)';
+    return _calculating ? '$text, counting…' : text;
   }
 
   @override
@@ -380,6 +381,10 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
           Icon(Icons.info_outline, color: theme.colorScheme.primary, size: 28),
           const SizedBox(width: 12),
           const Text('Properties', style: TextStyle(fontWeight: FontWeight.bold)),
+          if (_calculating && !_isLoading) ...[
+            const Spacer(),
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
         ],
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -405,12 +410,12 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
                     _CopyablePropertyRow(label: 'Path', value: widget.selectedPaths.first),
                     _CopyablePropertyRow(
                       label: 'Size',
-                      value: '${FileUtils.formatBytes(_totalBytes, 2)} ($_totalBytes bytes)',
+                      value: _sizeText,
                     ),
                     if (_mimeType == 'Folder / Directory')
                       _CopyablePropertyRow(
                         label: 'Contains',
-                        value: '${_folderCount - 1} subfolder(s), $_fileCount file(s)',
+                        value: '${_folderCount > 0 ? _folderCount - 1 : 0} subfolder(s), $_fileCount file(s)${_calculating ? ', counting…' : ''}',
                       ),
                     if (_lastModified != null)
                       _CopyablePropertyRow(label: 'Modified', value: FileUtils.formatDate(_lastModified!)),
@@ -423,7 +428,7 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
                     ),
                     _CopyablePropertyRow(
                       label: 'Total Size',
-                      value: '${FileUtils.formatBytes(_totalBytes, 2)} ($_totalBytes bytes)',
+                      value: _sizeText,
                     ),
                     const SizedBox(height: 12),
                     const Text('Selected Paths:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),

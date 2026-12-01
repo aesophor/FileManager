@@ -4,6 +4,7 @@ import '../../models/file_filter_type.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import 'nfile_icon.dart';
+import 'selection_action_bar.dart';
 import '../../core/utils.dart';
 import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
@@ -254,13 +255,27 @@ class FolderGridItem extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   position: PopupMenuPosition.under,
                   elevation: 8,
-                  onSelected: onAction,
+                  onSelected: (action) {
+                    // Info is handled here so it works on every screen using this item
+                    if (action == 'info') {
+                      showDialog(
+                        context: context,
+                        builder: (_) => PropertiesModalDialog(
+                          selectedPaths: [folder.path],
+                          provider: context.read<FileManagerProvider>(),
+                        ),
+                      );
+                    } else {
+                      onAction(action);
+                    }
+                  },
                   itemBuilder: (context) {
                     return [
                       const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
                         child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),

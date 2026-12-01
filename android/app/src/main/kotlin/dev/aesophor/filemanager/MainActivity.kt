@@ -12,7 +12,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.provider.DocumentsContract
-import com.ryanheise.audioservice.AudioServiceFragmentActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import rikka.shizuku.Shizuku
@@ -37,7 +37,7 @@ import android.app.AppOpsManager
 import android.os.storage.StorageManager
 import android.os.Process
 
-class MainActivity : AudioServiceFragmentActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "dev.aesophor.filemanager/root_shizuku"
     private val SHIZUKU_REQUEST_CODE = 10001
     private val executor = Executors.newCachedThreadPool()

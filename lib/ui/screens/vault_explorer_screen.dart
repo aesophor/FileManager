@@ -9,8 +9,6 @@ import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/vault_service.dart';
 import 'image_viewer_screen.dart';
-import 'video_player/video_player_screen.dart';
-import 'audio_player/audio_player_screen.dart';
 import 'text_editor_screen.dart';
 import 'internal_file_picker_screen.dart';
 import 'archive_viewer_screen.dart';
@@ -403,18 +401,6 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
 
         if (mimeType.startsWith('image/')) {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => ImageViewerScreen(imagePath: path)));
-        } else if (mimeType.startsWith('video/')) {
-          await Navigator.push(context, MaterialPageRoute(builder: (_) => VideoPlayerScreen(videoPath: path)));
-        } else if (mimeType.startsWith('audio/')) {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => AudioPlayerScreen(
-                audioPath: path,
-                title: record.originalName,
-              ),
-            ),
-          );
         } else if (FileUtils.isTextOrCode(path)) {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
         } else if (const ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt'].contains(ext)) {

@@ -11,8 +11,6 @@ import '../models/file_filter_type.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 import '../ui/screens/image_viewer_screen.dart';
-import '../ui/screens/video_player/video_player_screen.dart';
-import '../ui/screens/audio_player/audio_player_screen.dart';
 import '../ui/screens/text_editor_screen.dart';
 import '../ui/screens/document_viewer_screen.dart';
 import '../ui/screens/archive_viewer_screen.dart';
@@ -25,7 +23,6 @@ import '../services/preferences_service.dart';
 import '../models/custom_shortcut_model.dart';
 import '../services/root_shizuku_service.dart';
 import '../services/recycle_bin_service.dart';
-import 'package:on_audio_query/on_audio_query.dart';
 import '../ui/widgets/conflict_dialog.dart';
 import '../ui/widgets/file_action_dialogs.dart';
 import '../services/background_archive_service.dart';
@@ -2701,8 +2698,6 @@ class FileManagerProvider extends ChangeNotifier {
     
     if (FileUtils.isArchive(path)) return true;
     if (mimeType.startsWith('image/')) return true;
-    if (mimeType.startsWith('video/')) return true;
-    if (mimeType.startsWith('audio/')) return true;
     if (_isOpenableAsText(path)) return true;
     if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) return true;
     if (docExts.contains(ext)) return true;
@@ -2729,7 +2724,9 @@ class FileManagerProvider extends ChangeNotifier {
     return null;
   }
 
-  bool isBuiltInViewerEnabled(String kind) => PreferencesService.getBuiltInViewerEnabled(kind);
+  /// Audio and video have no built-in player (removed); they always go to "Open with".
+  bool isBuiltInViewerEnabled(String kind) =>
+      kind != 'audio' && kind != 'video' && PreferencesService.getBuiltInViewerEnabled(kind);
 
   void setBuiltInViewerEnabled(String kind, bool enabled) {
     PreferencesService.saveBuiltInViewerEnabled(kind, enabled);
@@ -2768,66 +2765,9 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (mimeType.startsWith('image/')) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => ImageViewerScreen(imagePath: path)));
-    } else if (mimeType.startsWith('video/')) {
-      final folderVideoFiles = activeTab.currentFiles
-          .where((f) => !f.isDirectory && (lookupMimeType(f.path)?.startsWith('video/') == true || FileUtils.isVideo(f.path)))
-          .map((f) => f.path)
-          .toList();
-      int initialIndex = folderVideoFiles.indexOf(path);
-      if (initialIndex == -1) initialIndex = 0;
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => VideoPlayerScreen(
-            videoPath: path,
-            playlist: folderVideoFiles.isNotEmpty ? folderVideoFiles : [path],
-            initialIndex: initialIndex,
-          ),
-        ),
-      );
-    } else if (mimeType.startsWith('audio/')) {
-      final folderAudioFiles = activeTab.currentFiles
-          .where((f) => !f.isDirectory && (lookupMimeType(f.path)?.startsWith('audio/') == true))
-          .toList();
-      
-      List<SongModel>? allSongs;
-      int initialIndex = 0;
-
-      if (folderAudioFiles.isNotEmpty && folderAudioFiles.any((f) => f.path == path)) {
-        allSongs = [];
-        for (int i = 0; i < folderAudioFiles.length; i++) {
-          final file = folderAudioFiles[i];
-          final songMap = {
-            '_id': i,
-            '_data': file.path,
-            'title': p.basenameWithoutExtension(file.path),
-            'artist': 'Unknown Artist',
-            'album': 'Local Folder',
-            'duration': 0,
-            'size': file.size,
-            'display_name': p.basename(file.path),
-            'display_name_wo_ext': p.basenameWithoutExtension(file.path),
-            'is_music': true,
-          };
-          allSongs.add(SongModel(songMap));
-          if (file.path == path) {
-            initialIndex = i;
-          }
-        }
-      }
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AudioPlayerScreen(
-            audioPath: path,
-            title: p.basename(path),
-            allSongs: allSongs,
-            initialIndex: initialIndex,
-          ),
-        ),
-      );
+    } else if (mimeType.startsWith('video/') || mimeType.startsWith('audio/')) {
+      // No built-in audio / video player: pick an app
+      await OpenWithService.open(context, path);
     } else if (_isOpenableAsText(path)) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
     } else if (const ['.db', '.sqlite', '.sqlite3', '.db3'].contains(ext)) {

@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
@@ -17,15 +16,12 @@ import 'services/network_connections_service.dart';
 import 'services/intent_handler_service.dart';
 import 'services/pin_service.dart';
 import 'services/recycle_bin_service.dart';
-import 'services/audio_background_handler.dart';
-import 'package:audio_service/audio_service.dart';
 import 'ui/screens/home_screen.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  MediaKit.ensureInitialized();
   await PreferencesService.init();
   await PinService.init();
   await NetworkConnectionsService.init();
@@ -46,25 +42,6 @@ void main() async {
     }
   } catch (e) {
     debugPrint('Error loading custom font at startup: $e');
-  }
-
-  // Initialize audio_service for background media notification
-  // Wrapped in try-catch — app must still launch even if this fails
-  try {
-    await AudioService.init(
-      builder: () => getAudioHandler(),
-      config: const AudioServiceConfig(
-        androidNotificationChannelId: 'dev.aesophor.filemanager.audio',
-        androidNotificationChannelName: 'File Manager Audio Player',
-        androidNotificationIcon: 'mipmap/ic_launcher',
-        androidShowNotificationBadge: true,
-        androidStopForegroundOnPause: true,
-        notificationColor: Color(0xFF6200EE),
-      ),
-    );
-  } catch (e) {
-    // audio_service init failed – background playback unavailable but app continues
-    debugPrint('[NFile] AudioService.init failed: $e');
   }
 
   runApp(

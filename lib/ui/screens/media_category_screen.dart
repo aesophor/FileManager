@@ -12,8 +12,6 @@ import '../../services/preferences_service.dart';
 import '../../core/utils.dart';
 import '../../services/app_manager_service.dart';
 import 'image_viewer_screen.dart';
-import 'video_player/video_player_screen.dart';
-import 'audio_player/audio_player_screen.dart';
 import 'document_viewer_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../widgets/file_action_dialogs.dart';
@@ -1423,17 +1421,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               } else {
                 final file = await item.file;
                 if (file != null && mounted) {
-                  if (_openedExternally(file.path)) return;
-                  Navigator.push(
-                    context,
-                    _slideRoute(
-                      VideoPlayerScreen(
-                        videoPath: file.path,
-                        playlist: videoList,
-                        initialIndex: videoList.indexOf(item),
-                      ),
-                    ),
-                  );
+                  // No built-in audio / video player: pick an app
+                  OpenWithService.open(context, file.path);
                 }
               }
             },
@@ -1445,17 +1434,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               if (_isSelectionMode) {
                 _toggleSelection(path, null);
               } else {
-                if (_openedExternally(path)) return;
-                Navigator.push(
-                  context,
-                  _slideRoute(
-                    VideoPlayerScreen(
-                      videoPath: path,
-                      playlist: videoList,
-                      initialIndex: videoList.indexOf(item),
-                    ),
-                  ),
-                );
+                // No built-in audio / video player: pick an app
+                OpenWithService.open(context, path);
               }
             },
             onLongPress: () => _toggleSelection(path, null),
@@ -1599,24 +1579,8 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
         if (_isSelectionMode) {
           _toggleSelection(path, null);
         } else {
-          if (_openedExternally(path)) return;
-          Navigator.push(
-            context,
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) => AudioPlayerScreen(
-                audioPath: path,
-                title: audio.title,
-                artist: audio.artist ?? 'Unknown Artist',
-                allSongs: audios,
-                initialIndex: index,
-              ),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) => SlideTransition(
-                position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-                child: child,
-              ),
-              transitionDuration: const Duration(milliseconds: 400),
-            ),
-          );
+          // No built-in audio / video player: pick an app
+          OpenWithService.open(context, path);
         }
       },
       onLongPress: () => _toggleSelection(path, null),

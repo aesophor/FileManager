@@ -1643,8 +1643,6 @@ class ActionsSettingsScreen extends StatelessWidget {
               ('document', Icons.article_outlined, 'Built-in Office Viewer', 'Word, Excel and PowerPoint files'),
               ('archive', Icons.folder_zip_outlined, 'Built-in Archive Viewer', 'ZIP, RAR, 7z and TAR archives'),
               ('database', Icons.storage_outlined, 'Built-in Database Viewer', 'SQLite database files'),
-              ('audio', Icons.music_note_outlined, 'Built-in Audio Player', 'Music and audio files'),
-              ('video', Icons.movie_outlined, 'Built-in Video Player', 'Video files'),
             ])
               SettingsTile(
                 icon: v.$2,

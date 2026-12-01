@@ -419,6 +419,21 @@ class VaultService {
   }
 
   // Temporarily decrypts a vault file to cache directory for in-app viewing
+  /// Deletes decrypted temp copies left in the cache (viewer killed mid-view,
+  /// or files handed to another app). Called when the vault is opened.
+  static Future<void> cleanupTemporaryFiles() async {
+    try {
+      final cacheDir = await getTemporaryDirectory();
+      await for (final e in cacheDir.list(followLinks: false)) {
+        if (e is File && p.basename(e.path).startsWith('temp_vault_')) {
+          try {
+            await e.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
   static Future<File> decryptTemporary({
     required VaultFileRecord record,
     required String password,

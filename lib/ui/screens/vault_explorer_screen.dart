@@ -38,6 +38,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
   @override
   void initState() {
     super.initState();
+    VaultService.cleanupTemporaryFiles();
     _loadVaultData();
     _searchController.addListener(_onSearchChanged);
     // Don't land on the search field when the vault opens (the keypad / trackpad

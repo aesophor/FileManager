@@ -30,15 +30,24 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
+  // Search only gets focus when tapped: skip keyboard/trackpad focus traversal
+  final FocusNode _searchFocusNode = FocusNode(skipTraversal: true);
+
   @override
   void initState() {
     super.initState();
     _loadVaultData();
     _searchController.addListener(_onSearchChanged);
+    // Don't land on the search field when the vault opens (the keypad / trackpad
+    // event that unlocked it could otherwise move focus there)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.unfocus();
+    });
   }
 
   @override
   void dispose() {
+    _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -572,6 +581,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
                 child: TextField(
                   controller: _searchController,
+                  focusNode: _searchFocusNode,
                   decoration: InputDecoration(
                     hintText: 'Search scrambled files...',
                     prefixIcon: const Icon(Icons.search),

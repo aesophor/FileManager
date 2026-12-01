@@ -334,7 +334,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           onPressed: _prevStep,
         ),
         title: const Text(
-          'Remote Connections',
+          'Connect to Server',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [

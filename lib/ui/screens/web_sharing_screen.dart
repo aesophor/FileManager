@@ -273,7 +273,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
         children: [
           // Elegant broadcast pulsating radar
           Container(
-            height: 180,
+            height: 96,
             width: double.infinity,
             color: theme.colorScheme.onSurface.withOpacity(0.01),
             child: Stack(
@@ -284,7 +284,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                   animation: _pulseController,
                   builder: (context, child) {
                     return CustomPaint(
-                      size: const Size(double.infinity, 180),
+                      size: const Size(double.infinity, 96),
                       painter: RadarPulsePainter(
                         animationValue: _pulseController.value,
                         color: theme.colorScheme.primary,
@@ -295,8 +295,8 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                 ),
                 // Center Icon Node
                 Container(
-                  height: 68,
-                  width: 68,
+                  height: 48,
+                  width: 48,
                   decoration: BoxDecoration(
                     color: isActive ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.04),
                     shape: BoxShape.circle,
@@ -312,7 +312,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                   ),
                   child: Icon(
                     isActive ? Icons.output : Icons.output,
-                    size: 28,
+                    size: 22,
                     color: isActive ? Colors.white : theme.colorScheme.onSurface.withOpacity(0.4),
                   ),
                 ),
@@ -322,9 +322,9 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
 
           // Double Tab Slider Card
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Container(
-              height: 48,
+              height: 40,
               decoration: BoxDecoration(
                 color: isDark ? const Color(0xFF1E293B) : theme.colorScheme.primary.withOpacity(0.04),
                 borderRadius: BorderRadius.circular(16),
@@ -347,9 +347,9 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                         child: Text(
                           'Local Web Share',
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: _activeTab == 0 ? Colors.white : theme.colorScheme.onSurface.withOpacity(0.6),
+                            color: _activeTab == 0 ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface.withOpacity(0.6),
                           ),
                         ),
                       ),
@@ -370,9 +370,9 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
                         child: Text(
                           'Internet Share Link',
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: _activeTab == 1 ? Colors.white : theme.colorScheme.onSurface.withOpacity(0.6),
+                            color: _activeTab == 1 ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface.withOpacity(0.6),
                           ),
                         ),
                       ),
@@ -402,18 +402,18 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
   Widget _buildLocalShareView(ThemeData theme, bool isDark, String shareDir) {
     return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(20.0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       children: [
         const Text(
           'HTTP Local Share Server',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
           'Allows other devices on the same Wi-Fi to access, view, and stream your files in their web browser.',
-          style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5)),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
 
         if (_webService.isLocalActive) ...[
           // Server Information Board
@@ -426,7 +426,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
               side: BorderSide(color: theme.colorScheme.primary.withOpacity(0.12)),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -519,15 +519,15 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
             color: isDark ? const Color(0xFF1E293B) : theme.colorScheme.onSurface.withOpacity(0.02),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             child: Padding(
-              padding: const EdgeInsets.all(24.0),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Column(
                 children: [
                   Icon(
                     Icons.wifi,
-                    size: 44,
+                    size: 30,
                     color: theme.colorScheme.onSurface.withOpacity(0.2),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   const Text(
                     'Server is Idle',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
@@ -544,14 +544,14 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
           ),
         ],
 
-        const SizedBox(height: 40),
+        const SizedBox(height: 16),
 
         // Action Button
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: _webService.isLocalActive ? Colors.redAccent : theme.colorScheme.primary,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             elevation: 2,
           ),
@@ -571,18 +571,18 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
     final shareDir = context.read<FileManagerProvider>().rootPath;
     return ListView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(20.0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       children: [
         const Text(
           'Internet Share Tunnel',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
         Text(
           'Generates a secure temporary public tunnel link. Share this link with anyone anywhere on the internet to let them download files high-speed, no matter the file size.',
-          style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5)),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
 
         if (_webService.isInternetActive) ...[
           // Cloud Server Board
@@ -595,7 +595,7 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
               side: BorderSide(color: theme.colorScheme.primary.withOpacity(0.12)),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(20.0),
+              padding: const EdgeInsets.all(16.0),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -762,15 +762,15 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
             color: isDark ? const Color(0xFF1E293B) : theme.colorScheme.onSurface.withOpacity(0.02),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             child: Padding(
-              padding: const EdgeInsets.all(24.0),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Column(
                 children: [
                   Icon(
                     Icons.alt_route,
-                    size: 44,
+                    size: 30,
                     color: theme.colorScheme.onSurface.withOpacity(0.2),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   const Text(
                     'Internet Sharing Inactive',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
@@ -787,14 +787,14 @@ class _WebSharingScreenState extends State<WebSharingScreen> with SingleTickerPr
           ),
         ],
 
-        const SizedBox(height: 40),
+        const SizedBox(height: 16),
 
         // Action Button
         ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: _webService.isInternetActive ? Colors.redAccent : theme.colorScheme.primary,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 16),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             elevation: 2,
           ),

@@ -782,39 +782,6 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/ftp_service").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "startFtpService" -> {
-                    val ip = call.argument<String>("ip") ?: "127.0.0.1"
-                    val port = call.argument<Int>("port") ?: 9999
-                    try {
-                        val intent = Intent(this, FtpForegroundService::class.java).apply {
-                            putExtra("ip", ip)
-                            putExtra("port", port)
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intent)
-                        } else {
-                            startService(intent)
-                        }
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("START_FAILED", e.message, null)
-                    }
-                }
-                "stopFtpService" -> {
-                    try {
-                        val intent = Intent(this, FtpForegroundService::class.java)
-                        stopService(intent)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("STOP_FAILED", e.message, null)
-                    }
-                }
-                else -> result.notImplemented()
-            }
-        }
-
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/web_sharing_service").setMethodCallHandler { call, result ->
             when (call.method) {
                 "startWebSharingService" -> {

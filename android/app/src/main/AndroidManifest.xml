@@ -135,12 +135,6 @@
         </provider>
 
         <service
-            android:name=".FtpForegroundService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-
-        <service
             android:name=".WebSharingForegroundService"
             android:enabled="true"
             android:exported="false"

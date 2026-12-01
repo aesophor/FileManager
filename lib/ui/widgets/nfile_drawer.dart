@@ -4,7 +4,6 @@ import '../../providers/file_manager_provider.dart';
 import '../screens/global_search_screen.dart';
 import '../screens/more_settings_screen.dart';
 import '../screens/vault_lock_screen.dart';
-import '../screens/ftp_server_screen.dart';
 import '../../services/network_connections_service.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../screens/remote_explorer_screen.dart';
@@ -213,15 +212,6 @@ class NFileDrawer extends StatelessWidget {
                                     builder: (_) => const NetworkConnectionWizardScreen(),
                                   ),
                                 );
-                              },
-                            ),
-                            _buildDrawerTile(
-                              context,
-                              icon: Icons.wifi,
-                              title: 'Start Local FTP Server',
-                              onTap: () {
-                                Navigator.pop(context);
-                                Navigator.push(context, MaterialPageRoute(builder: (_) => const FtpServerScreen()));
                               },
                             ),
                             _buildDrawerTile(

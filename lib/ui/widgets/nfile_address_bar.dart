@@ -18,6 +18,13 @@ class BreadcrumbSegment {
 class NFileAddressBar extends StatefulWidget {
   const NFileAddressBar({super.key});
 
+  /// Whether the path text field is currently focused (being edited).
+  /// Back handlers use this to unfocus it instead of navigating.
+  static bool isEditingFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    return ctx != null && ctx.findAncestorWidgetOfExactType<NFileAddressBar>() != null;
+  }
+
   @override
   State<NFileAddressBar> createState() => _NFileAddressBarState();
 }

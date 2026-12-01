@@ -9,6 +9,7 @@ import '../widgets/recent_files_section.dart';
 import '../widgets/nfile_drawer.dart';
 import '../widgets/nfile_icon.dart';
 import 'directory_screen.dart';
+import '../widgets/nfile_address_bar.dart';
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -98,6 +99,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
       canPop: canPopHomeScreen,
       onPopInvoked: (didPop) {
         if (didPop) return;
+        // Back while editing the address bar only unfocuses it
+        if (NFileAddressBar.isEditingFocused()) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          return;
+        }
         if (_currentIndex == 1) {
           if (!provider.canGoBack) {
             setState(() {

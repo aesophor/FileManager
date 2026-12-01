@@ -65,6 +65,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_onGlobalFocusChanged);
     _searchController = TextEditingController();
     _searchFocusNode = FocusNode();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -77,8 +78,20 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     });
   }
 
+  /// True while the address bar (breadcrumb) text field has focus, so Back
+  /// unfocuses it instead of navigating.
+  bool _addressBarFocused = false;
+
+  void _onGlobalFocusChanged() {
+    final focused = NFileAddressBar.isEditingFocused();
+    if (focused != _addressBarFocused && mounted) {
+      setState(() => _addressBarFocused = focused);
+    }
+  }
+
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_onGlobalFocusChanged);
     try {
       context.read<FileManagerProvider>().removeListener(_onProviderChanged);
     } catch (_) {}
@@ -1305,10 +1318,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         }
 
         return PopScope(
-          canPop: !isSelectionMode && !provider.canGoBack,
+          canPop: !isSelectionMode && !provider.canGoBack && !_addressBarFocused,
           onPopInvoked: (didPop) {
             if (didPop) return;
-            if (isSelectionMode) {
+            if (_addressBarFocused) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            } else if (isSelectionMode) {
               provider.clearSelection();
             } else if (provider.canGoBack) {
               _goBack(provider);

@@ -215,7 +215,7 @@ class QuickCategoriesGrid extends StatelessWidget {
                   crossAxisCount: 5,
                   crossAxisSpacing: 4,
                   mainAxisSpacing: 8,
-                  mainAxisExtent: 80, // fixed compact cell height (icon + label + count)
+                  mainAxisExtent: 98, // fixed compact cell height (icon + label + count)
                 ),
                 itemCount: activeList.length,
                 itemBuilder: (context, index) {
@@ -239,10 +239,10 @@ class QuickCategoriesGrid extends StatelessWidget {
                           splashColor: color.withOpacity(0.25),
                           highlightColor: color.withOpacity(0.15),
                           child: Container(
-                            width: 44,
-                            height: 44,
+                            width: 60,
+                            height: 60,
                             alignment: Alignment.center,
-                            child: NfileIcon(icon, color: color, size: 22),
+                            child: NfileIcon(icon, color: color, size: 31),
                           ),
                         ),
                       ),

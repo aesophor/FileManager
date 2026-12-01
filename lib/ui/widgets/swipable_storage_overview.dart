@@ -256,12 +256,13 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if (!compact) const SizedBox(height: 2),
-                            if (!compact) Text(
+                            const SizedBox(height: 2),
+                            // Mount path, e.g. /storage/emulated/0 or /storage/F929-FA97
+                            Text(
                               vol.path,
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.8),
-                                fontSize: 11.5,
+                                fontSize: compact ? 10.5 : 11.5,
                                 fontWeight: FontWeight.w500,
                               ),
                               maxLines: 1,

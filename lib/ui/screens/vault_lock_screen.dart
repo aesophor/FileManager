@@ -154,6 +154,52 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
 
   @override
   Widget build(BuildContext context) {
+    // Hardware keyboard (Q25): type the PIN digits, Backspace deletes
+    return Focus(
+      autofocus: true,
+      onKeyEvent: _onHardwareKey,
+      child: Builder(builder: _buildLock),
+    );
+  }
+
+  KeyEventResult _onHardwareKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (_checkingPasswordStatus) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
+      _onDelete();
+      return KeyEventResult.handled;
+    }
+    // Digits typed directly or via the keyboard's number layer (Alt / Sym)
+    final ch = event.character;
+    if (ch != null && ch.length == 1 && '0123456789'.contains(ch)) {
+      if (event is KeyDownEvent) _onKeyPress(ch);
+      return KeyEventResult.handled;
+    }
+    final digitKeys = {
+      LogicalKeyboardKey.digit0: '0', LogicalKeyboardKey.digit1: '1', LogicalKeyboardKey.digit2: '2',
+      LogicalKeyboardKey.digit3: '3', LogicalKeyboardKey.digit4: '4', LogicalKeyboardKey.digit5: '5',
+      LogicalKeyboardKey.digit6: '6', LogicalKeyboardKey.digit7: '7', LogicalKeyboardKey.digit8: '8',
+      LogicalKeyboardKey.digit9: '9', LogicalKeyboardKey.numpad0: '0', LogicalKeyboardKey.numpad1: '1',
+      LogicalKeyboardKey.numpad2: '2', LogicalKeyboardKey.numpad3: '3', LogicalKeyboardKey.numpad4: '4',
+      LogicalKeyboardKey.numpad5: '5', LogicalKeyboardKey.numpad6: '6', LogicalKeyboardKey.numpad7: '7',
+      LogicalKeyboardKey.numpad8: '8', LogicalKeyboardKey.numpad9: '9',
+    };
+    // Q25 (BlackBerry-style) number layer without Alt: W E R / S D F / Z X C = 1-9
+    final letterDigits = {
+      LogicalKeyboardKey.keyW: '1', LogicalKeyboardKey.keyE: '2', LogicalKeyboardKey.keyR: '3',
+      LogicalKeyboardKey.keyS: '4', LogicalKeyboardKey.keyD: '5', LogicalKeyboardKey.keyF: '6',
+      LogicalKeyboardKey.keyZ: '7', LogicalKeyboardKey.keyX: '8', LogicalKeyboardKey.keyC: '9',
+    };
+    final digit = digitKeys[key] ?? letterDigits[key];
+    if (digit != null) {
+      if (event is KeyDownEvent) _onKeyPress(digit);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _buildLock(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 

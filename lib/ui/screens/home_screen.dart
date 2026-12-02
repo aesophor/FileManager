@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -7,7 +10,6 @@ import '../widgets/swipable_storage_overview.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../widgets/recent_files_section.dart';
 import '../widgets/nfile_drawer.dart';
-import '../widgets/nfile_icon.dart';
 import 'directory_screen.dart';
 import '../widgets/nfile_address_bar.dart';
 
@@ -19,23 +21,17 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
   DateTime? _lastPressedAt;
   // Drawer state: Back closes an open drawer before any navigation / exit logic
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   bool _drawerOpen = false;
-  late AnimationController _refreshIconController;
-  bool _isRefreshing = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _refreshIconController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 1),
-    );
     _currentIndex = context.read<FileManagerProvider>().defaultToBrowseScreen ? 1 : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<MediaProvider>().loadMedia();
@@ -44,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
 
   @override
   void dispose() {
-    _refreshIconController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -58,33 +53,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
     }
   }
 
+  /// Pull-to-refresh: waits only for the quick parts (storage usage, drives,
+  /// Recents); the slow category scan carries on in the background.
   Future<void> _handleRefresh() async {
-    if (_isRefreshing) return;
-    setState(() {
-      _isRefreshing = true;
-    });
-    _refreshIconController.repeat();
+    final files = context.read<FileManagerProvider>();
+    final media = context.read<MediaProvider>();
+    unawaited(media.refreshMediaBackground());
     try {
       await Future.wait([
-        context.read<FileManagerProvider>().updateStorageSpace(),
-        context.read<MediaProvider>().loadMedia(forceRefresh: true),
-      ]);
-    } catch (_) {
-    } finally {
-      if (mounted) {
-        _refreshIconController.stop();
-        setState(() {
-          _isRefreshing = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Dashboard refreshed successfully'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 1),
-          ),
-        );
-      }
-    }
+        files.updateStorageSpace(),
+        files.refreshStorageVolumes(),
+        media.refreshRecents(),
+      ]).timeout(const Duration(seconds: 6));
+    } catch (_) {}
   }
 
   void _switchTab(int index) {
@@ -97,7 +78,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
     final provider = context.watch<FileManagerProvider>();
     final theme = Theme.of(context);
     // Back on Home exits right away (no confirmation popup) unless double-press-to-exit is on
-    final canPopHomeScreen = (_currentIndex == 1 && !provider.isSelectionMode && provider.canGoBack) ||
+    final canPopHomeScreen =
+        (_currentIndex == 1 && !provider.isSelectionMode && provider.canGoBack) ||
         (_currentIndex == 0 && provider.exitOption != 'double_press');
 
     return PopScope(
@@ -159,10 +141,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
           index: _currentIndex,
           children: [
             _buildHomeTab(),
-            DirectoryScreen(
-              toggleTheme: widget.toggleTheme,
-              onNavigateTab: _switchTab,
-            ),
+            DirectoryScreen(toggleTheme: widget.toggleTheme, onNavigateTab: _switchTab),
           ],
         ),
       ),
@@ -181,10 +160,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
             child: Row(
               children: [
                 Builder(
-                  builder: (context) => IconButton(
-                    icon: const Icon(Icons.menu),
-                    onPressed: () => Scaffold.of(context).openDrawer(),
-                  ),
+                  builder: (context) =>
+                      IconButton(icon: const Icon(Icons.menu), onPressed: () => Scaffold.of(context).openDrawer()),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -205,54 +182,48 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                       tooltip: 'Global Search',
                       icon: const Icon(Icons.search),
                     ),
-                    IconButton(
-                      onPressed: _handleRefresh,
-                      tooltip: 'Refresh Dashboard',
-                      icon: RotationTransition(
-                        turns: _refreshIconController,
-                        child: const NfileIcon(Icons.refresh),
-                      ),
-                    ),
                   ],
                 ),
               ],
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Section title, same style as "Recents" / "Categories"
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
-                    child: Text(
-                      'Local Storage',
-                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
+            // Same pull-to-refresh as the folder view
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+              slivers: [
+                CupertinoSliverRefreshControl(onRefresh: _handleRefresh),
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Section title, same style as "Recents" / "Categories"
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
+                        child: Text(
+                          'Local Storage',
+                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                        ),
+                      ),
+                      SwipableStorageOverview(
+                        onBrowseVolume: (path) {
+                          final provider = context.read<FileManagerProvider>();
+                          // Make the volume the browsing root (like the drawer does), so Back at
+                          // its top returns Home instead of going up into restricted /storage
+                          provider.setRootPath(path);
+                          provider.loadDirectory(path);
+                          setState(() => _currentIndex = 1);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      RecentFilesSection(onNavigateTab: _switchTab),
+                      const SizedBox(height: 8),
+                      QuickCategoriesGrid(onNavigateTab: _switchTab),
+                      const SizedBox(height: 24),
+                    ],
                   ),
-                  SwipableStorageOverview(
-                    onBrowseVolume: (path) {
-                      final provider = context.read<FileManagerProvider>();
-                      // Make the volume the browsing root (like the drawer does), so Back at
-                      // its top returns Home instead of going up into restricted /storage
-                      provider.setRootPath(path);
-                      provider.loadDirectory(path);
-                      setState(() => _currentIndex = 1);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  RecentFilesSection(
-                    onNavigateTab: _switchTab,
-                  ),
-                  const SizedBox(height: 8),
-                  QuickCategoriesGrid(
-                    onNavigateTab: _switchTab,
-                  ),
-                  const SizedBox(height: 24),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ],

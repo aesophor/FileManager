@@ -1213,10 +1213,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ],
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12.0),
-                      child: Divider(height: 8, thickness: 1),
-                    ),
                     ...connections.map((conn) {
                       IconData iconData;
                       switch (conn.type) {
@@ -1276,13 +1272,26 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           ),
                         ),
                         trailing: IconButton(
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            size: 20,
-                            color: Colors.redAccent,
+                          icon: Icon(
+                            Icons.eject_rounded,
+                            size: 22,
+                            color: theme.colorScheme.onSurface.withOpacity(0.7),
                           ),
-                          tooltip: 'Remove Connection',
+                          tooltip: 'Unmount',
                           onPressed: () async {
+                            // Same confirmation as the drawer's ⏏
+                            final ok = await showDialog<bool>(
+                              context: ctx,
+                              builder: (dctx) => AlertDialog(
+                                title: Text('Unmount "${conn.displayName}"?'),
+                                content: const Text('The connection will be removed from your saved connections.'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
+                                  TextButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Unmount')),
+                                ],
+                              ),
+                            );
+                            if (ok != true || !ctx.mounted) return;
                             await NetworkConnectionsService.deleteConnection(
                               conn.id,
                             );

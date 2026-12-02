@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/unmount_dialog.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
@@ -1299,22 +1300,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             ),
                           ),
                           onTap: () async {
-                            // Same confirmation as the drawer's ⏏
-                            final ok = await showDialog<bool>(
-                              context: ctx,
-                              builder: (dctx) => AlertDialog(
-                                title: Text('Unmount "${conn.displayName}"?'),
-                                content: const Text('The connection will be removed from your saved connections.'),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.pop(dctx, false), child: const Text('Cancel')),
-                                  TextButton(onPressed: () => Navigator.pop(dctx, true), child: const Text('Unmount')),
-                                ],
-                              ),
-                            );
-                            if (ok != true || !ctx.mounted) return;
-                            await NetworkConnectionsService.deleteConnection(
-                              conn.id,
-                            );
+                            if (!await confirmUnmount(ctx, conn) || !ctx.mounted) return;
                             Navigator.pop(ctx);
                             _showStorageVolumeModal(context, provider);
                           },

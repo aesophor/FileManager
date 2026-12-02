@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'unmount_dialog.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../screens/global_search_screen.dart';
@@ -156,10 +157,7 @@ class NFileDrawer extends StatelessWidget {
                                         tooltip: 'Unmount',
                                         visualDensity: VisualDensity.compact,
                                         onPressed: () async {
-                                          if (await _confirmUnmount(context, conn.displayName)) {
-                                            await NetworkConnectionsService.deleteConnection(conn.id);
-                                            setConnState(() {});
-                                          }
+                                          if (await confirmUnmount(context, conn)) setConnState(() {});
                                         },
                                       )
                                     : null,
@@ -357,21 +355,6 @@ class NFileDrawer extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<bool> _confirmUnmount(BuildContext context, String name) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Unmount "$name"?'),
-        content: const Text('The connection will be removed from your saved connections.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unmount')),
-        ],
-      ),
-    );
-    return ok == true;
   }
 
   Widget _buildDrawerTile(

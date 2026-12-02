@@ -5,6 +5,7 @@ import '../../core/utils.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
 import '../../services/remote/remote_paths.dart';
 import 'storage_card_colors.dart';
+import 'unmount_dialog.dart';
 import '../../services/remote/remote_client.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../../models/network_connection_model.dart';
@@ -216,6 +217,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
         child: InkWell(
           // Browse it in the normal folder view, like a storage volume
           onTap: () => widget.onBrowseVolume(RemotePaths.rootFor(conn)),
+          onLongPress: () => confirmUnmount(context, conn),
           borderRadius: BorderRadius.circular(24),
           splashColor: Colors.white.withOpacity(0.15),
           highlightColor: Colors.white.withOpacity(0.08),

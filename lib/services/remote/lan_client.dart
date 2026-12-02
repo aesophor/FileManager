@@ -178,8 +178,10 @@ class LanClient implements RemoteClient {
   Future<List<RemoteFileItem>> listDirectory(String path) async {
     final raw = await _call<List<dynamic>>('list', {'id': _id, 'path': path}) ?? const [];
     final base = path.endsWith('/') ? path : '$path/';
-    return raw.map((e) {
-      final m = Map<String, dynamic>.from(e as Map);
+    return raw
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .where((m) => isSafeRemoteName(m['name'] as String))
+        .map((m) {
       final name = m['name'] as String;
       return RemoteFileItem(
         name: name,

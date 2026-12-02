@@ -3233,7 +3233,9 @@ class FileManagerProvider extends ChangeNotifier {
   Future<List<FileItemModel>> _listRemote(String path) async {
     final items = await _remote(path, (c, rp) => c.listDirectory(rp), retry: true);
     final list = items
-        .where((e) => e.name.isNotEmpty && e.name != '.' && e.name != '..')
+        // Server-supplied names end up in local paths (downloads): drop '..',
+        // names with '/' etc. so a hostile server can't write outside the target
+        .where((e) => isSafeRemoteName(e.name))
         .map((e) => FileItemModel.fromCustom(
               path: p.join(path, e.name),
               isDirectory: e.isDirectory,

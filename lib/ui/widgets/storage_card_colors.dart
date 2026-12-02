@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../providers/file_manager_provider.dart';
+import '../../core/catppuccin.dart';
 
 /// Gradient + accent for a Home storage card built from one base color.
 class StorageCardStyle {
@@ -10,8 +11,23 @@ class StorageCardStyle {
 
   /// Dark mode: a deep two-tone of the color with a light accent (bar / icon);
   /// light mode: the color itself with white accents (same scheme as the
-  /// built-in SD / USB / remote cards).
+  /// built-in SD / USB / remote cards). Catppuccin colors get their own look.
   factory StorageCardStyle.from(Color base, bool isDark) {
+    final cat = Catppuccin.byMocha(base);
+    if (cat != null) {
+      if (isDark) {
+        // Mocha base / mantle tinted with the accent; the accent itself for bar / icon
+        return StorageCardStyle([
+          Color.alphaBlend(cat.mocha.withValues(alpha: 0.26), Catppuccin.mochaBase),
+          Color.alphaBlend(cat.mocha.withValues(alpha: 0.10), Catppuccin.mochaMantle),
+        ], cat.mocha);
+      }
+      final hsl = HSLColor.fromColor(cat.latte);
+      return StorageCardStyle(
+        [cat.latte, hsl.withLightness((hsl.lightness - 0.07).clamp(0.0, 1.0)).toColor()],
+        Colors.white,
+      );
+    }
     final hsl = HSLColor.fromColor(base);
     HSLColor at(double l) => hsl.withLightness(l.clamp(0.0, 1.0));
     if (isDark) {
@@ -91,20 +107,6 @@ class StorageCardColorsSheet extends StatelessWidget {
         _ => const Color(0xFF7C3AED),
       };
 
-  static const palette = <Color>[
-    Color(0xFF4F46E5), // indigo
-    Color(0xFF2563EB), // blue
-    Color(0xFF0284C7), // sky
-    Color(0xFF0D9488), // teal
-    Color(0xFF16A34A), // green
-    Color(0xFF65A30D), // lime
-    Color(0xFFD97706), // amber
-    Color(0xFFEA580C), // orange
-    Color(0xFFDC2626), // red
-    Color(0xFFDB2777), // pink
-    Color(0xFF7C3AED), // purple
-    Color(0xFF475569), // slate
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -177,13 +179,14 @@ class StorageCardColorsSheet extends StatelessWidget {
                 isDefault: true,
                 onTap: () => provider.setCardColor(kind, null),
               ),
-              for (final c in palette)
+              // Catppuccin: stored as the Mocha color, shown as Mocha / Latte
+              for (final c in Catppuccin.all)
                 _swatch(
                   context,
-                  color: c,
-                  selected: custom?.toARGB32() == c.toARGB32(),
-                  tooltip: null,
-                  onTap: () => provider.setCardColor(kind, c),
+                  color: isDark ? c.mocha : c.latte,
+                  selected: custom?.toARGB32() == c.mocha.toARGB32(),
+                  tooltip: c.name,
+                  onTap: () => provider.setCardColor(kind, c.mocha),
                 ),
             ],
           ),
@@ -217,7 +220,9 @@ class StorageCardColorsSheet extends StatelessWidget {
         ),
         child: isDefault
             ? const Icon(Icons.restart_alt_rounded, size: 16, color: Colors.white)
-            : (selected ? const Icon(Icons.check, size: 16, color: Colors.white) : null),
+            : (selected
+                ? Icon(Icons.check, size: 16, color: isDefault || theme.brightness == Brightness.light ? Colors.white : Catppuccin.mochaBase)
+                : null),
       ),
     );
     return tooltip == null ? dot : Tooltip(message: tooltip, child: dot);

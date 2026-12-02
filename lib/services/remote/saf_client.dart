@@ -18,6 +18,9 @@ class SafRemoteClient implements RemoteClient {
   }
 
   @override
+  Future<RemoteSpace?> getSpace(String path) async => null;
+
+  @override
   Future<void> rename(String from, String to) =>
       Future.error(UnsupportedError('Rename is not supported for SAF folders'));
 

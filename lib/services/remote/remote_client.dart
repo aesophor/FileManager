@@ -28,6 +28,14 @@ class RemoteFileItem {
   }
 }
 
+/// Capacity of the volume behind a remote folder.
+class RemoteSpace {
+  final int total;
+  final int free;
+  const RemoteSpace({required this.total, required this.free});
+  int get used => (total - free).clamp(0, total);
+}
+
 abstract class RemoteClient {
   Future<void> connect();
   Future<void> disconnect();
@@ -36,6 +44,9 @@ abstract class RemoteClient {
   Future<void> delete(String path, bool isDir);
   /// Renames / moves [from] to [to] on the same server (full remote paths).
   Future<void> rename(String from, String to);
+  /// Total / free space of the volume holding [path], or null when the protocol
+  /// can't tell (FTP) or [path] isn't on one volume (the SMB share list).
+  Future<RemoteSpace?> getSpace(String path);
   Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress);
   Future<void> uploadFile(String localPath, String remotePath, Function(double progress) onProgress);
 }

@@ -89,6 +89,16 @@ class SftpRemoteClient implements RemoteClient {
     }
   }
 
+  /// Via the statvfs@openssh.com extension (most OpenSSH servers).
+  @override
+  Future<RemoteSpace?> getSpace(String path) async {
+    if (_sftpClient == null) throw Exception('SFTP not connected');
+    final st = await _sftpClient!.statvfs(path.isEmpty ? '/' : path);
+    final unit = st.fundamentalBlockSize > 0 ? st.fundamentalBlockSize : st.blockSize;
+    if (unit <= 0 || st.totalBlocks <= 0) return null;
+    return RemoteSpace(total: unit * st.totalBlocks, free: unit * st.freeBlocksForNonRoot);
+  }
+
   @override
   Future<void> rename(String from, String to) async {
     if (_sftpClient == null) throw Exception('SFTP not connected');

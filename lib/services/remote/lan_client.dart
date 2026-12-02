@@ -199,6 +199,13 @@ class LanClient implements RemoteClient {
       _call<void>('delete', {'id': _id, 'path': path, 'isDir': isDir});
 
   @override
+  Future<RemoteSpace?> getSpace(String path) async {
+    final m = await _call<Map<dynamic, dynamic>>('space', {'id': _id, 'path': path});
+    if (m == null) return null;
+    return RemoteSpace(total: (m['total'] as num).toInt(), free: (m['free'] as num).toInt());
+  }
+
+  @override
   Future<void> rename(String from, String to) =>
       _call<void>('rename', {'id': _id, 'path': from, 'to': to});
 

@@ -3120,6 +3120,23 @@ class FileManagerProvider extends ChangeNotifier {
   // Remote folders use virtual paths (see RemotePaths). Every operation below is
   // the remote counterpart of a local one and is called from it when a path is remote.
 
+  final Map<String, ({DateTime at, Future<RemoteSpace?> space})> _remoteSpaceCache = {};
+
+  /// Used / total space of a connection's start folder, for Home's Remote Storage
+  /// cards. Cached for 5 minutes; null when unknown (FTP, the SMB share list,
+  /// server unreachable). Never waits longer than 20 s.
+  Future<RemoteSpace?> remoteSpace(NetworkConnectionModel conn) {
+    final cached = _remoteSpaceCache[conn.id];
+    if (cached != null && DateTime.now().difference(cached.at) < const Duration(minutes: 5)) {
+      return cached.space;
+    }
+    final future = RemoteSessions.run(conn, (c) => c.getSpace(conn.rootPath))
+        .timeout(const Duration(seconds: 20))
+        .then<RemoteSpace?>((v) => v, onError: (_) => null);
+    _remoteSpaceCache[conn.id] = (at: DateTime.now(), space: future);
+    return future;
+  }
+
   /// Opens a saved network connection in the active folder tab.
   Future<void> openConnection(NetworkConnectionModel conn) async {
     final root = RemotePaths.rootFor(conn);

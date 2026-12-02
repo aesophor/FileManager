@@ -4,6 +4,8 @@ import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
 import '../../services/remote/remote_paths.dart';
+import '../../services/remote/remote_client.dart';
+import '../screens/network_connection_wizard_screen.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 
@@ -137,10 +139,26 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
         if (connections.isNotEmpty) ...[
           Padding(
             // Same style as the "Local Storage" title above (home_screen.dart)
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 2.0),
-            child: Text(
-              'Remote Storage',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 4.0, 2.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Remote Storage',
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                  ),
+                ),
+                // Same Connect to Server button as the storage switcher's
+                IconButton(
+                  icon: const Icon(Icons.add_link_rounded, size: 20),
+                  tooltip: 'Connect to Server',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const NetworkConnectionWizardScreen()),
+                  ),
+                ),
+              ],
             ),
           ),
           ...rowsOf([for (final conn in connections) (c) => _buildNetworkCard(context, conn, c)]),
@@ -241,19 +259,71 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                   ],
                 ),
                 SizedBox(height: compact ? 14.0 : 12.0),
-                Row(
-                  children: [
-                    Icon(Icons.lan_outlined, size: 14, color: Colors.white.withOpacity(0.82)),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
-                        style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                // Volume usage like the local cards when the server reports it;
+                // otherwise (FTP, share list, offline, still asking) type · user
+                FutureBuilder<RemoteSpace?>(
+                  future: context.read<FileManagerProvider>().remoteSpace(conn),
+                  builder: (context, snap) {
+                    final space = snap.data;
+                    if (space == null || space.total <= 0) {
+                      return Row(
+                        children: [
+                          Icon(Icons.lan_outlined, size: 14, color: Colors.white.withOpacity(0.82)),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
+                              style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: space.used / space.total,
+                            backgroundColor: isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.3),
+                            valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                            minHeight: 8,
+                          ),
+                        ),
+                        const SizedBox(height: 8.0),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${FileUtils.formatBytes(space.used, compact ? 1 : 2)} used',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12.5),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  compact
+                                      ? FileUtils.formatBytes(space.total, 1)
+                                      : '${FileUtils.formatBytes(space.total, 2)} total',
+                                  style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

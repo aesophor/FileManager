@@ -128,6 +128,10 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                         if (call.argument<Boolean>("isDir") == true) deleteFolder(s, name, inner) else s.share(name).rm(inner)
                         null
                     }
+                    "space" -> if (shareName == null) serverSpace(s) else {
+                        val info = s.share(shareName).shareInformation
+                        mapOf("total" to info.totalSpace, "free" to info.callerFreeSpace)
+                    }
                     "rename" -> {
                         val share = s.share(requireShare(shareName, "rename"))
                         require(inner.isNotEmpty()) { "Cannot rename a share" }
@@ -296,6 +300,23 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         val share = s.openShare(shareName)
         s.shares[shareName] = share
         return listDir(share, inner)
+    }
+
+    /**
+     * Space for the whole server (a connection opened at the share list): each
+     * volume counted once. Shares on the same volume report the same total / free,
+     * so those pairs are de-duplicated before adding up. Null if no share answers.
+     */
+    private fun serverSpace(s: SmbSession): Map<String, Long>? {
+        val volumes = LinkedHashSet<Pair<Long, Long>>()
+        for (share in listShares(s).take(16)) {
+            runCatching {
+                val info = s.share(share["name"] as String).shareInformation
+                if (info.totalSpace > 0) volumes.add(info.totalSpace to info.callerFreeSpace)
+            }
+        }
+        if (volumes.isEmpty()) return null
+        return mapOf("total" to volumes.sumOf { it.first }, "free" to volumes.sumOf { it.second })
     }
 
     /** Closes the cached tree connect and opens a new one (see [listFresh]). */

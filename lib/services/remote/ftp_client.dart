@@ -125,6 +125,10 @@ class FtpRemoteClient implements RemoteClient {
     }
   }
 
+  /// FTP has no standard way to ask for free space.
+  @override
+  Future<RemoteSpace?> getSpace(String path) async => null;
+
   @override
   Future<void> rename(String from, String to) async {
     if (_ftpConnect == null) throw Exception('FTP not connected');

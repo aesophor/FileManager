@@ -230,6 +230,35 @@ class WebDavRemoteClient implements RemoteClient {
     await response.drain();
   }
 
+  /// RFC 4331 quota properties; null when the server doesn't report them.
+  @override
+  Future<RemoteSpace?> getSpace(String path) async {
+    final url = Uri.parse(_url(path.isEmpty ? '/' : path));
+    final request = await _httpClient.openUrl('PROPFIND', url);
+    final auth = _authHeader();
+    if (auth.isNotEmpty) {
+      request.headers.set('Authorization', auth);
+    }
+    request.headers.set('Depth', '0');
+    request.headers.contentType = ContentType('application', 'xml', charset: 'utf-8');
+    request.write('<?xml version="1.0" encoding="utf-8"?>'
+        '<d:propfind xmlns:d="DAV:"><d:prop><d:quota-available-bytes/><d:quota-used-bytes/></d:prop></d:propfind>');
+    final response = await request.close();
+    if (response.statusCode >= 400) {
+      await response.drain();
+      return null;
+    }
+    final body = await response.transform(utf8.decoder).join();
+    int? value(String name) {
+      final m = RegExp('<[^>]*$name[^>]*>\\s*(\\d+)\\s*<', caseSensitive: false).firstMatch(body);
+      return m == null ? null : int.tryParse(m.group(1)!);
+    }
+    final avail = value('quota-available-bytes');
+    final used = value('quota-used-bytes');
+    if (avail == null || used == null) return null;
+    return RemoteSpace(total: avail + used, free: avail);
+  }
+
   @override
   Future<void> rename(String from, String to) async {
     final url = Uri.parse(_url(from));

@@ -15,6 +15,8 @@ import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.mssmb2.messages.SMB2Echo
+import com.hierynomus.mssmb2.SMB2Packet
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import com.rapid7.client.dcerpc.mssrvs.ServerService
@@ -44,19 +46,64 @@ import java.util.concurrent.atomic.AtomicInteger
 class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
     private class SmbSession(
         val client: SMBClient,
-        val connection: Connection,
-        val session: Session,
+        var connection: Connection,
+        var session: Session,
+        private val auth: AuthenticationContext,
+        private val host: String,
+        private val port: Int,
         val executor: ExecutorService,
     ) {
+        /** Last time a request went through, for [ensureAlive]. */
+        var lastUsed = System.currentTimeMillis()
+
+        /**
+         * After a quiet spell the TCP connection may be gone without either side
+         * noticing (a VPN or NAT drops idle flows): the next request would hang for
+         * the full 15 s timeout and fail. Ping the server first (SMB2 ECHO, 3 s);
+         * if it doesn't answer, reconnect and log in again before running the call.
+         */
+        fun ensureAlive() {
+            val now = System.currentTimeMillis()
+            val idle = now - lastUsed
+            lastUsed = now
+            if (idle < IDLE_PROBE_MS && connection.isConnected) return
+            val alive = connection.isConnected && runCatching {
+                connection.send<SMB2Packet>(SMB2Echo(connection.negotiatedProtocol.dialect))
+                    .get(ECHO_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.isSuccess
+            if (alive) return
+            Log.i("SmbBridge", "Connection idle ${idle / 1000}s and not answering; reconnecting")
+            shares.clear()
+            openedAt.clear()
+            runCatching { connection.close(true) }
+            connection = client.connect(host, port)
+            session = connection.authenticate(auth)
+            lastUsed = System.currentTimeMillis()
+        }
+
         val shares = HashMap<String, DiskShare>()
+        /** When each share's tree connect was (re)opened, for [needsFreshListing]. */
+        val openedAt = HashMap<String, Long>()
+        /** Shares this app changed since their last fresh listing. */
+        val dirty = HashSet<String>()
 
         fun share(name: String): DiskShare {
             val cached = shares[name]
             if (cached != null && cached.isConnected) return cached
             val s = openShare(name)
             shares[name] = s
+            openedAt[name] = System.currentTimeMillis()
             return s
         }
+
+        /**
+         * Reopen the tree connect before listing only when this app changed the
+         * share, or the last reopen is older than [FRESH_LISTING_MS] (changes made
+         * elsewhere). Reopening on every listing made some servers (Synology)
+         * stall or drop the connection on TREE_CONNECT.
+         */
+        fun needsFreshListing(name: String): Boolean =
+            name in dirty || System.currentTimeMillis() - (openedAt[name] ?: 0L) > FRESH_LISTING_MS
 
         /**
          * smbj returns the existing tree connect for a share name, and a closed one
@@ -64,12 +111,24 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
          * one comes back instead of using the closed one (hangs / "already closed").
          */
         fun openShare(name: String): DiskShare {
-            repeat(80) {
+            repeat(20) {
                 val s = session.connectShare(name) as? DiskShare
                     ?: throw IllegalArgumentException("\"$name\" is not a disk share")
                 if (s.isConnected) return s
                 Thread.sleep(25)
             }
+            // The closed tree connect is still in this session's table (its
+            // disconnect hasn't been processed yet): log in again on the same TCP
+            // connection; a new session has an empty table, so the share reopens.
+            Log.i("SmbBridge", "Share \"$name\" still closing; starting a new session")
+            val old = session
+            session = connection.authenticate(auth)
+            shares.clear()
+            openedAt.clear()
+            runCatching { old.close() }
+            val s = session.connectShare(name) as? DiskShare
+                ?: throw IllegalArgumentException("\"$name\" is not a disk share")
+            if (s.isConnected) return s
             throw IllegalStateException("Could not reopen share \"$name\"")
         }
 
@@ -113,18 +172,23 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         val (shareName, inner) = split(path)
         s.executor.execute {
             reply(result) {
+                s.ensureAlive()
                 when (call.method) {
                     "list" -> {
-                        val items = if (shareName == null) listShares(s) else listFresh(s, shareName, inner)
-                        items
+                        when {
+                            shareName == null -> listShares(s)
+                            s.needsFreshListing(shareName) -> listFresh(s, shareName, inner)
+                            else -> listDir(s.share(shareName), inner)
+                        }
                     }
                     "mkdir" -> {
-                        requireShare(shareName, "create a folder").let { s.share(it).mkdir(inner) }
+                        requireShare(shareName, "create a folder").let { s.share(it).mkdir(inner); s.dirty.add(it) }
                         null
                     }
                     "delete" -> {
                         val name = requireShare(shareName, "delete")
                         require(inner.isNotEmpty()) { "Cannot delete a share" }
+                        s.dirty.add(name)
                         if (call.argument<Boolean>("isDir") == true) deleteFolder(s, name, inner) else s.share(name).rm(inner)
                         null
                     }
@@ -141,6 +205,7 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                             inner, EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_READ), null,
                             SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null,
                         ).use { it.rename(toInner, false) }
+                        s.dirty.add(shareName!!)
                         null
                     }
                     "download" -> {
@@ -149,8 +214,9 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                         null
                     }
                     "upload" -> {
-                        upload(s, s.share(requireShare(shareName, "upload")), inner,
-                            call.argument<String>("local")!!, call.argument<Int>("transferId")!!)
+                        val name = requireShare(shareName, "upload")
+                        s.dirty.add(name)
+                        upload(s, s.share(name), inner, call.argument<String>("local")!!, call.argument<Int>("transferId")!!)
                         null
                     }
                     else -> throw UnsupportedOperationException(call.method)
@@ -204,7 +270,7 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                 else AuthenticationContext(name, pass.toCharArray(), domain)
             val session = connection.authenticate(auth)
             val id = nextId.getAndIncrement()
-            sessions[id] = SmbSession(client, connection, session, Executors.newSingleThreadExecutor())
+            sessions[id] = SmbSession(client, connection, session, auth, host, port, Executors.newSingleThreadExecutor())
             return id
         } catch (e: Throwable) {
             runCatching { client.close() }
@@ -299,6 +365,8 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         s.shares.remove(shareName)?.let { runCatching { it.close() } }
         val share = s.openShare(shareName)
         s.shares[shareName] = share
+        s.openedAt[shareName] = System.currentTimeMillis()
+        s.dirty.remove(shareName)
         return listDir(share, inner)
     }
 
@@ -322,7 +390,10 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
     /** Closes the cached tree connect and opens a new one (see [listFresh]). */
     private fun freshShare(s: SmbSession, shareName: String): DiskShare {
         s.shares.remove(shareName)?.let { runCatching { it.close() } }
-        return s.openShare(shareName).also { s.shares[shareName] = it }
+        return s.openShare(shareName).also {
+            s.shares[shareName] = it
+            s.openedAt[shareName] = System.currentTimeMillis()
+        }
     }
 
     /**
@@ -449,6 +520,11 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         const val CHANNEL = "dev.aesophor.filemanager/smb"
         private const val TAG = "SmbBridge"
         private const val CONNECT_TIMEOUT_MS = 8000
+        /** Max age of a share's tree connect before a listing reopens it. */
+        private const val FRESH_LISTING_MS = 30_000L
+        /** Quiet time after which a request first checks the connection (ECHO). */
+        private const val IDLE_PROBE_MS = 20_000L
+        private const val ECHO_TIMEOUT_MS = 3_000L
         private const val MIN_CHUNK = 64 * 1024
         private const val MAX_CHUNK = 1024 * 1024
 

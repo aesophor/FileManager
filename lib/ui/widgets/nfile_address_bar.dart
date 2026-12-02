@@ -74,14 +74,21 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     }
   }
 
+  /// The path the bar shows: Global Search's scope while searching (the tab's
+  /// folder can be somewhere else, e.g. a network share opened earlier), else the
+  /// current folder; network paths as smb://host/share/... Empty for All Storage.
+  String _shownPath(FileManagerProvider provider) {
+    final tab = provider.activeTab;
+    final path = tab.isSearchActive && tab.searchScope != null ? tab.searchScope! : provider.currentPath;
+    if (path == FolderTab.searchAllVolumes) return '';
+    return RemotePaths.isRemote(path) ? RemotePaths.display(path) : path;
+  }
+
   void _startEditing() {
     final provider = context.read<FileManagerProvider>();
     setState(() {
       _isEditing = true;
-      // Network folders are edited as smb://host/share/... addresses
-      _controller.text = RemotePaths.isRemote(provider.currentPath)
-          ? RemotePaths.display(provider.currentPath)
-          : provider.currentPath;
+      _controller.text = _shownPath(provider);
       _controller.selection = TextSelection.fromPosition(
         TextPosition(offset: _controller.text.length),
       );
@@ -415,10 +422,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   /// Tap outside while editing: go to the typed path, or just close when unchanged.
   void _commitFromOutsideTap() {
     if (!_isEditing) return;
-    final provider = context.read<FileManagerProvider>();
-    final current = RemotePaths.isRemote(provider.currentPath)
-        ? RemotePaths.display(provider.currentPath)
-        : provider.currentPath;
+    final current = _shownPath(context.read<FileManagerProvider>());
     final typed = _controller.text.trim();
     String norm(String s) => s.length > 1 && s.endsWith('/') ? s.substring(0, s.length - 1) : s;
     if (typed.isEmpty || norm(typed) == norm(current)) {
@@ -587,10 +591,12 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                   : GestureDetector(
                       onTap: _startEditing,
                       onLongPress: () {
-                        Clipboard.setData(ClipboardData(text: provider.currentPath));
+                        final shown = _shownPath(provider);
+                        if (shown.isEmpty) return;
+                        Clipboard.setData(ClipboardData(text: shown));
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Copied: ${provider.currentPath}'),
+                            content: Text('Copied: $shown'),
                             behavior: SnackBarBehavior.floating,
                             backgroundColor: theme.colorScheme.secondary,
                             duration: const Duration(seconds: 1),

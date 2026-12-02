@@ -81,6 +81,26 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
             lastUsed = System.currentTimeMillis()
         }
 
+        /**
+         * Keep-alive ping (runs on [executor], between calls). Something on the
+         * path (the VPN) drops a connection after ~15 s without traffic; an ECHO
+         * every [KEEPALIVE_MS] keeps it open. When the ping gets no answer, close
+         * the connection so the next call reconnects at once instead of hanging.
+         */
+        fun keepAlive() {
+            if (!connection.isConnected) return
+            val ok = runCatching {
+                connection.send<SMB2Packet>(SMB2Echo(connection.negotiatedProtocol.dialect))
+                    .get(ECHO_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            }.isSuccess
+            if (!ok) {
+                Log.i("SmbBridge", "Keep-alive got no answer; dropping the connection")
+                shares.clear()
+                openedAt.clear()
+                runCatching { connection.close(true) }
+            }
+        }
+
         val shares = HashMap<String, DiskShare>()
         /** When each share's tree connect was (re)opened, for [needsFreshListing]. */
         val openedAt = HashMap<String, Long>()
@@ -147,8 +167,19 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
     private val nextId = AtomicInteger(1)
     private val connectExecutor = Executors.newCachedThreadPool()
 
+    private val keepAliveTimer = Executors.newSingleThreadScheduledExecutor()
+
     init {
         channel.setMethodCallHandler { call, result -> handle(call, result) }
+        // Ping sessions used in the last few minutes (see SmbSession.keepAlive)
+        keepAliveTimer.scheduleWithFixedDelay({
+            val now = System.currentTimeMillis()
+            for (s in sessions.values) {
+                if (now - s.lastUsed < KEEPALIVE_FOR_MS) {
+                    runCatching { s.executor.execute { runCatching { s.keepAlive() } } }
+                }
+            }
+        }, KEEPALIVE_MS, KEEPALIVE_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -523,7 +554,10 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         /** Max age of a share's tree connect before a listing reopens it. */
         private const val FRESH_LISTING_MS = 30_000L
         /** Quiet time after which a request first checks the connection (ECHO). */
-        private const val IDLE_PROBE_MS = 20_000L
+        private const val IDLE_PROBE_MS = 8_000L
+        /** Keep-alive ping interval, and how long after the last call to keep pinging. */
+        private const val KEEPALIVE_MS = 10_000L
+        private const val KEEPALIVE_FOR_MS = 5 * 60_000L
         private const val ECHO_TIMEOUT_MS = 3_000L
         private const val MIN_CHUNK = 64 * 1024
         private const val MAX_CHUNK = 1024 * 1024

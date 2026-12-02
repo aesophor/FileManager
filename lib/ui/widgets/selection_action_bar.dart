@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../models/file_item_model.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
@@ -301,7 +302,7 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
         final stat = FileStat.statSync(pStr);
         if (type != FileSystemEntityType.notFound) {
           _lastModified = stat.modified;
-          _permissions = '${(stat.mode & 0x100) != 0 ? "Read" : ""}${(stat.mode & 0x80) != 0 ? " / Write" : ""}';
+          _permissions = FileItemModel.modeWithOctal(stat.mode, isDirectory: type == FileSystemEntityType.directory);
         }
         if (type == FileSystemEntityType.directory || (currentFilesMap[pStr]?.isDirectory ?? false)) {
           _mimeType = 'Folder / Directory';

@@ -1371,6 +1371,20 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleShowScrollbar(),
             ),
             SettingsTile(
+              icon: Icons.admin_panel_settings_outlined,
+              title: 'Show Permissions',
+              subtitle: 'Show Linux permissions (drwxrwx--x) under each file and folder',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showPermissions,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleShowPermissions(),
+                ),
+              ),
+              onTap: () => fileManager.toggleShowPermissions(),
+            ),
+            SettingsTile(
               icon: Icons.lock_outline,
               title: 'Restricted Directories',
               subtitle: 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)',

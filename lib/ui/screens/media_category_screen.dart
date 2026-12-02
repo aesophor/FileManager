@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
+import '../../models/file_item_model.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -475,7 +476,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
               totalBytes += st.size;
               if (count == 1) {
                 lastMod = st.modified;
-                permissionsStr = '${(st.mode & 0x100) != 0 ? "R" : ""}${(st.mode & 0x80) != 0 ? "/W" : ""}';
+                permissionsStr = FileItemModel.modeWithOctal(st.mode, isDirectory: st.type == FileSystemEntityType.directory);
               }
             } catch (_) {}
             if (count == 1) {
@@ -503,7 +504,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
           totalBytes += st.size;
           if (count == 1) {
             lastMod = st.modified;
-            permissionsStr = '${(st.mode & 0x100) != 0 ? "R" : ""}${(st.mode & 0x80) != 0 ? "/W" : ""}';
+            permissionsStr = FileItemModel.modeWithOctal(st.mode, isDirectory: st.type == FileSystemEntityType.directory);
             final ext = path_helper.extension(p).toLowerCase();
             if (widget.mediaType == MediaType.audios) {
               mimeType = 'audio/$ext';

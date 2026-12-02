@@ -123,8 +123,18 @@ class FileItem extends StatelessWidget {
                     const SizedBox(height: 4),
                     Consumer<FileManagerProvider>(
                       builder: (context, provider, _) {
+                        final perms = provider.showPermissions ? file.permissions : null;
                         return Row(
                           children: [
+                            if (perms != null) ...[
+                              Text(
+                                perms,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                            ],
                             if (!provider.hideTimeAndDate) ...[
                               Text(
                                 FileUtils.formatDate(file.modified, use24Hour: provider.use24HourFormat),

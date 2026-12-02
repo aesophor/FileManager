@@ -583,6 +583,16 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _showPermissions = PreferencesService.getShowPermissions();
+  /// Folder view: show drwxrwxrwx permissions under each item.
+  bool get showPermissions => _showPermissions;
+
+  void toggleShowPermissions() {
+    _showPermissions = !_showPermissions;
+    PreferencesService.saveShowPermissions(_showPermissions);
+    notifyListeners();
+  }
+
   void toggleRestrictedDirectories() {
     _showRestrictedDirectories = !_showRestrictedDirectories;
     PreferencesService.saveShowRestrictedDirectories(_showRestrictedDirectories);
@@ -2812,6 +2822,7 @@ class FileManagerProvider extends ChangeNotifier {
               isDirectory: oldItem.isDirectory,
               size: stat.size,
               modified: stat.modified,
+              mode: stat.mode,
             );
             updated = true;
           }

@@ -94,6 +94,12 @@ class PreferencesService {
     await _prefs?.setBool('show_scrollbar', val);
   }
 
+  static bool getShowPermissions() => _prefs?.getBool('show_permissions') ?? false;
+
+  static Future<void> saveShowPermissions(bool val) async {
+    await _prefs?.setBool('show_permissions', val);
+  }
+
   static bool getShowRestrictedDirectories() => _prefs?.getBool('show_restricted_directories') ?? false;
 
   static Future<void> saveShowRestrictedDirectories(bool val) async {

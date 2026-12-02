@@ -171,12 +171,17 @@ class FolderItem extends StatelessWidget {
                             },
                           );
                         } else {
+                          final perms = provider.showPermissions ? folder.permissions : null;
                           if (!provider.showFolderContentsCount && !provider.showFolderSizes) {
-                            if (provider.hideTimeAndDate) {
+                            if (provider.hideTimeAndDate && perms == null) {
                               return const SizedBox.shrink();
                             }
                             return Text(
-                              FileUtils.formatDate(folder.modified, use24Hour: provider.use24HourFormat),
+                              [
+                                if (perms != null) perms,
+                                if (!provider.hideTimeAndDate)
+                                  FileUtils.formatDate(folder.modified, use24Hour: provider.use24HourFormat),
+                              ].join(' • '),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
                               ),
@@ -195,7 +200,7 @@ class FolderItem extends StatelessWidget {
                               final count = (data != null && data[0] != -1) ? data[0] : null;
                               final size = (data != null && data[1] != -1) ? data[1] : null;
 
-                              final parts = <String>[];
+                              final parts = <String>[if (perms != null) perms];
                               if (count != null) {
                                 parts.add(count == 1 ? '1 item' : '$count items');
                               }

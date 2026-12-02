@@ -2,12 +2,22 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
+import 'package:provider/provider.dart';
 import 'archive_service.dart';
+import 'remote/remote_paths.dart';
+import '../providers/file_manager_provider.dart';
 
 class FolderShareService {
   /// Compresses folders into temporary ZIP archives and shares files + compressed folders natively.
   static Future<void> sharePaths(BuildContext context, List<String> paths) async {
     if (paths.isEmpty) return;
+
+    // Network items: download copies first, then share those
+    if (paths.any(RemotePaths.isRemote)) {
+      final local = await context.read<FileManagerProvider>().localCopiesFor(context, paths);
+      if (local == null || !context.mounted) return;
+      paths = local;
+    }
 
     // Show a loading dialog since compression can take a while
     showDialog(

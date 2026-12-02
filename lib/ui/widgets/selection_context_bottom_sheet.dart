@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
+import 'remote_info_dialog.dart';
 import '../../providers/file_manager_provider.dart';
 import 'selection_action_bar.dart'; // To access PropertiesModalDialog
 import 'file_action_dialogs.dart';
@@ -43,8 +44,6 @@ class SelectionContextBottomSheet extends StatelessWidget {
     final selectedCount = provider.selectedPaths.length;
     final isSingle = selectedCount == 1;
     final displayTitle = isSingle ? p.basename(targetPath) : '$selectedCount items selected';
-    // Network folder: Archive / Share / Properties need local files
-    final remote = RemotePaths.isRemote(targetPath);
     final isFolder = Directory(targetPath).existsSync() || 
         provider.currentFiles.firstWhere((e) => e.path == targetPath, orElse: () => provider.currentFiles.first).isDirectory;
 
@@ -212,15 +211,17 @@ class SelectionContextBottomSheet extends StatelessWidget {
                   provider.openFile(navContext, targetPath, forceOpenWith: true);
                 },
               ),
-            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.folder_zip_outlined,
               label: 'Archive (Compress)',
               onTap: () async {
+                // The sheet's context is gone after it closes: use the navigator's
+                final navContext = Navigator.of(context).context;
+                final targets = provider.selectedPaths.toList();
                 Navigator.pop(context);
                 final res = await CreateArchiveDialog.show(
-                  context,
+                  navContext,
                   initialName: p.basename(provider.currentPath).isEmpty ? 'archive' : p.basename(provider.currentPath),
                   isMultiSelection: selectedCount > 1,
                 );
@@ -233,34 +234,36 @@ class SelectionContextBottomSheet extends StatelessWidget {
                     splitSizeMB: res.splitSizeMB,
                     deleteSource: res.deleteSource,
                     separateArchives: res.separateArchives,
-                    targetPaths: provider.selectedPaths.toList(),
-                    context: context,
+                    targetPaths: targets,
+                    context: navContext,
                   );
                   provider.clearSelection();
                 }
               },
             ),
-            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.share_outlined,
               label: 'Share',
               onTap: () async {
+                final navContext = Navigator.of(context).context;
                 Navigator.pop(context);
                 final selectedPaths = provider.selectedPaths.toList();
-                await FolderShareService.sharePaths(context, selectedPaths);
+                await FolderShareService.sharePaths(navContext, selectedPaths);
               },
             ),
-            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.info_outline,
               label: 'Properties & Info',
               onTap: () {
+                final navContext = Navigator.of(context).context;
                 Navigator.pop(context);
                 showDialog(
-                  context: context,
-                  builder: (context) => PropertiesModalDialog(
+                  context: navContext,
+                  builder: (context) => provider.selectedPaths.any(RemotePaths.isRemote)
+                      ? RemoteInfoDialog(paths: provider.selectedPaths.toList(), provider: provider)
+                      : PropertiesModalDialog(
                     selectedPaths: provider.selectedPaths.toList(),
                     provider: provider,
                   ),

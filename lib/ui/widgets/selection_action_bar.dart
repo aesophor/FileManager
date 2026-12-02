@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
+import 'remote_info_dialog.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../../services/pin_service.dart';
@@ -23,8 +24,6 @@ class SelectionActionBar extends StatelessWidget {
     final theme = Theme.of(context);
     final selectedCount = provider.selectedPaths.length;
     final hasClipboard = provider.hasClipboard;
-    // Network folder: Properties / Archive / Share need local files
-    final remote = RemotePaths.isRemote(provider.currentPath);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -104,7 +103,6 @@ class SelectionActionBar extends StatelessWidget {
                 }
               },
             ),
-            if (!remote)
             _ActionButton(
               icon: Icons.info_outline,
               label: 'Properties',
@@ -185,8 +183,7 @@ class SelectionActionBar extends StatelessWidget {
                 final selected = provider.selectedPaths.toList();
                 final allPinned = selected.isNotEmpty && selected.every((p) => PinService.isPinned(p));
                 return [
-                  if (!remote)
-                  const PopupMenuItem(
+                        const PopupMenuItem(
                     value: 'archive',
                     child: Row(
                       children: [
@@ -207,8 +204,7 @@ class SelectionActionBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                  if (!remote)
-                  const PopupMenuItem(
+                        const PopupMenuItem(
                     value: 'share',
                     child: Row(
                       children: [
@@ -257,7 +253,9 @@ class SelectionActionBar extends StatelessWidget {
 
     showDialog(
       context: context,
-      builder: (context) => PropertiesModalDialog(selectedPaths: selectedPaths, provider: provider),
+      builder: (context) => selectedPaths.any(RemotePaths.isRemote)
+          ? RemoteInfoDialog(paths: selectedPaths, provider: provider)
+          : PropertiesModalDialog(selectedPaths: selectedPaths, provider: provider),
     );
   }
 }

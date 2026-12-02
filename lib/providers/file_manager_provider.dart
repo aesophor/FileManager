@@ -2789,6 +2789,19 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     final paths = targetPaths ?? (selectedPaths.isNotEmpty ? selectedPaths.toList() : [currentPath]);
 
+    if (RemotePaths.isRemote(currentPath) || paths.any(RemotePaths.isRemote)) {
+      if (context == null || !context.mounted) return;
+      await _createRemoteArchive(
+        context,
+        paths,
+        archiveName: archiveName,
+        format: format,
+        compressionLevel: compressionLevel,
+        deleteSource: deleteSource,
+      );
+      return;
+    }
+
     // Check size limit for TAR.LZ4 and TAR.ZSTD
     if (format == 'tar.lz4' || format == 'tar.zst') {
       final totalSize = await _calculateTotalSize(paths);
@@ -2865,6 +2878,7 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> extractArchiveDirectly(BuildContext context, String path) async {
+    if (RemotePaths.isRemote(path)) return _extractRemoteArchive(context, path);
     final destDir = p.join(p.dirname(path), p.basenameWithoutExtension(path));
     final res = await ExtractArchiveDialog.show(context, archiveName: p.basename(path), defaultDestDir: destDir);
     if (res != null && context.mounted) {
@@ -2955,8 +2969,11 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Opens [path] in the built-in text editor regardless of its type ("Edit" menu item).
-  void openInTextEditor(BuildContext context, String path) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+  Future<void> openInTextEditor(BuildContext context, String path) async {
+    // Network file: edit a downloaded copy; Save uploads it back
+    final local = await localPathFor(context, path);
+    if (local == null || !context.mounted) return;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: local)));
   }
 
   Future<void> openFileNatively(BuildContext context, String path) async {
@@ -3213,6 +3230,7 @@ class FileManagerProvider extends ChangeNotifier {
       _sortList(filteredFiles, path);
       tab.currentPath = path;
       tab.currentFiles = [...filteredFolders, ...filteredFiles];
+      _remoteInfo[path] = (isDir: true, size: 0);
     } catch (e) {
       debugPrint('Error loading remote directory: $e');
       tab.currentPath = path;
@@ -3397,7 +3415,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Copies / moves [sources] into [destDir] when either side is a network folder.
   /// Folders are copied recursively; name clashes get a "(1)" suffix.
-  Future<void> _transferRemote(List<String> sources, String destDir, {required bool isCut}) async {
+  Future<bool> _transferRemote(List<String> sources, String destDir, {required bool isCut, bool quiet = false}) async {
     _isOperationCancelled = false;
     progressNotifier.value = FileOperationProgress(
       totalFiles: 1,
@@ -3532,9 +3550,135 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (errors.isNotEmpty) {
       _notifyRemote('${isCut ? 'Move' : 'Copy'} problem — ${errors.join('; ')}');
-    } else if (moved > 0) {
+    } else if (moved > 0 && !quiet) {
       _notifyRemote('${isCut ? 'Moved' : 'Copied'} $moved item${moved == 1 ? '' : 's'}');
     }
+    return errors.isEmpty;
+  }
+
+  /// Runs a transfer with the progress dialog, then waits until the dialog has
+  /// closed so whatever opens next isn't the route that gets popped.
+  Future<bool> _withProgress(BuildContext context, Future<bool> Function() op) async {
+    final future = op(); // sets progressNotifier synchronously before its first await
+    final dialogClosed = context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
+    final ok = await future;
+    await dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
+    return ok;
+  }
+
+  /// A new empty folder in the remote cache (trimmed after a day).
+  Future<Directory> _newStageDir(String kind) async {
+    final dir = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache', 'stage',
+        '${kind}_${DateTime.now().microsecondsSinceEpoch}'));
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// Local copies of [paths]: network items are downloaded (with progress) into a
+  /// fresh cache folder, local paths are returned unchanged. Null on failure.
+  Future<List<String>?> localCopiesFor(BuildContext context, List<String> paths) async {
+    final remote = paths.where(RemotePaths.isRemote).toList();
+    if (remote.isEmpty) return paths;
+    final stage = await _newStageDir('copy');
+    if (!context.mounted) return null;
+    final ok = await _withProgress(context, () => _transferRemote(remote, stage.path, isCut: false, quiet: true));
+    if (!ok) return null;
+    return paths.map((x) => RemotePaths.isRemote(x) ? p.join(stage.path, p.basename(x)) : x).toList();
+  }
+
+  /// Number of items in a network folder (one listing), or -1 on error.
+  Future<int> remoteItemCount(String path) async {
+    try {
+      return (await _listRemote(path)).length;
+    } catch (_) {
+      return -1;
+    }
+  }
+
+  /// Archive network items: download them, compress in the cache, upload the
+  /// archive into the current network folder.
+  Future<void> _createRemoteArchive(
+    BuildContext context,
+    List<String> paths, {
+    required String archiveName,
+    required String format,
+    required int compressionLevel,
+    required bool deleteSource,
+  }) async {
+    final destFolder = currentPath;
+    selectedPaths.clear();
+    notifyListeners();
+    final stage = await _newStageDir('archive');
+    if (!context.mounted) return;
+    final ok = await _withProgress(context, () => _transferRemote(paths, stage.path, isCut: false, quiet: true));
+    if (!ok || !context.mounted) return;
+    final staged = paths.map((x) => p.join(stage.path, p.basename(x))).toList();
+    final archive = p.join(stage.path, '$archiveName.$format');
+    await BackgroundArchiveService.instance.startCompression(
+      context: context,
+      sourcePaths: staged,
+      destinationPath: archive,
+      format: format,
+      level: compressionLevel,
+      deleteSource: false,
+      onComplete: (success) async {
+        if (!success || !context.mounted) return;
+        final up = await _withProgress(context, () => _transferRemote([archive], destFolder, isCut: false, quiet: true));
+        if (up && deleteSource) await _deleteRemotePaths(paths);
+        if (up) _notifyRemote('Archive saved to ${RemotePaths.display(destFolder)}');
+        if (currentPath == destFolder) await loadDirectory(currentPath, showLoading: false);
+      },
+    );
+  }
+
+  /// Extract a network archive: download it, extract in the cache and upload the
+  /// result (or extract straight to a local folder typed into the dialog).
+  Future<void> _extractRemoteArchive(BuildContext context, String path) async {
+    final local = await localPathFor(context, path);
+    if (local == null || !context.mounted) return;
+    final suggested = p.join(p.dirname(path), p.basenameWithoutExtension(path));
+    final res = await ExtractArchiveDialog.show(
+      context,
+      archiveName: p.basename(path),
+      defaultDestDir: RemotePaths.display(suggested),
+    );
+    if (res == null || !context.mounted) return;
+    final typed = res.destinationDir.trim();
+    final remoteDest = RemotePaths.isRemote(typed)
+        ? typed
+        : typed.contains('://')
+            ? RemotePaths.parseDisplay(typed)
+            : null;
+    if (typed.contains('://') && remoteDest == null) {
+      _notifyRemote('No saved connection for $typed');
+      return;
+    }
+    if (remoteDest == null) {
+      // A local folder: extract the downloaded copy there directly
+      await BackgroundArchiveService.instance.startExtraction(
+        context: context,
+        archivePath: local,
+        destinationDir: typed,
+        password: res.password,
+      );
+      return;
+    }
+    final stage = await _newStageDir('extract');
+    final out = p.join(stage.path, p.basename(remoteDest));
+    if (!context.mounted) return;
+    await BackgroundArchiveService.instance.startExtraction(
+      context: context,
+      archivePath: local,
+      destinationDir: out,
+      password: res.password,
+      onComplete: (success) async {
+        if (!success || !context.mounted) return;
+        final up = await _withProgress(
+            context, () => _transferRemote([out], p.dirname(remoteDest), isCut: false, quiet: true));
+        if (up) _notifyRemote('Extracted to ${RemotePaths.display(p.dirname(remoteDest))}');
+        await loadDirectory(currentPath, showLoading: false);
+      },
+    );
   }
 
   bool _sameSmbShareOrNotSmb(String a, String b) {

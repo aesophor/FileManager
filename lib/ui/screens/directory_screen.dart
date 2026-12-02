@@ -159,23 +159,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     }
   }
 
-  /// Actions that need a local file and aren't offered for network folders.
-  static const _localOnlyActions = {'archive', 'extract', 'edit_text', 'share'};
-
-  bool _blockedForRemote(BuildContext context, String action, String path) {
-    if (!_localOnlyActions.contains(action) || !RemotePaths.isRemote(path)) return false;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Not available for network folders'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    return true;
-  }
-
   void _handleAction(BuildContext context, String action, String path) async {
     final provider = context.read<FileManagerProvider>();
-    if (_blockedForRemote(context, action, path)) return;
     switch (action) {
       case 'archive':
         final res = await CreateArchiveDialog.show(
@@ -279,7 +264,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     String action,
     FileManagerProvider provider,
   ) async {
-    if (_blockedForRemote(context, action, provider.currentPath)) return;
     switch (action) {
       case 'file':
         final fileName = await FileActionDialogs.showTextInputDialog(
@@ -1055,6 +1039,18 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  // Section title only when Remote Storage is listed below
+                  if (connections.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                      child: Text(
+                        'Local Storage',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                    ),
                   ...provider.storageVolumes.map((vol) {
                     final isSelected = provider.rootPath == vol.path;
                     return ListTile(
@@ -1191,7 +1187,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Network Connections',
+                            'Remote Storage',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.primary,
@@ -2929,6 +2925,9 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
 
   String _volumeTitle(FileManagerProvider provider) {
     final path = provider.currentPath;
+    // Network folder: the connection's name, e.g. "SMB (192.168.1.10)"
+    final conn = RemotePaths.connectionFor(path);
+    if (conn != null) return conn.displayName;
     StorageVolume? vol;
     for (final v in provider.storageVolumes) {
       if (path == v.path || path.startsWith('${v.path}/')) {

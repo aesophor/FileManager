@@ -52,6 +52,8 @@ class BackgroundArchiveService {
   final ValueNotifier<BackgroundOperation?> activeOperation = ValueNotifier(null);
 
   Isolate? _activeIsolate;
+  /// Completes when the progress dialog of the running operation has closed.
+  Future<void> _dialogClosed = Future<void>.value();
   ReceivePort? _receivePort;
 
   Future<void> startCompression({
@@ -61,6 +63,7 @@ class BackgroundArchiveService {
     required String format,
     required int level,
     required bool deleteSource,
+    Future<void> Function(bool success)? onComplete,
   }) async {
     final archiveName = p.basename(destinationPath);
     final operation = BackgroundOperation(
@@ -73,7 +76,7 @@ class BackgroundArchiveService {
     activeOperation.value = operation;
 
     // Show progress dialog
-    BackgroundOperationProgressDialog.show(context, this);
+    _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
 
     _receivePort = ReceivePort();
 
@@ -106,10 +109,10 @@ class BackgroundArchiveService {
             _updateNotification(operation);
           }
         } else if (status == 'completed') {
-          _onOperationComplete(context, operation, 'Archive created successfully');
+          _onOperationComplete(context, operation, 'Archive created successfully', onComplete: onComplete);
         } else if (status == 'error') {
           final error = message['error'] as String;
-          _onOperationComplete(context, operation, 'Compression failed: $error', isError: true);
+          _onOperationComplete(context, operation, 'Compression failed: $error', isError: true, onComplete: onComplete);
         }
       }
     });
@@ -120,6 +123,7 @@ class BackgroundArchiveService {
     required String archivePath,
     required String destinationDir,
     String? password,
+    Future<void> Function(bool success)? onComplete,
   }) async {
     final archiveName = p.basename(archivePath);
     final operation = BackgroundOperation(
@@ -131,7 +135,7 @@ class BackgroundArchiveService {
 
     activeOperation.value = operation;
 
-    BackgroundOperationProgressDialog.show(context, this);
+    _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
 
     _receivePort = ReceivePort();
 
@@ -162,10 +166,10 @@ class BackgroundArchiveService {
             _updateNotification(operation);
           }
         } else if (status == 'completed') {
-          _onOperationComplete(context, operation, 'Archive extracted successfully');
+          _onOperationComplete(context, operation, 'Archive extracted successfully', onComplete: onComplete);
         } else if (status == 'error') {
           final error = message['error'] as String;
-          _onOperationComplete(context, operation, 'Extraction failed: $error', isError: true);
+          _onOperationComplete(context, operation, 'Extraction failed: $error', isError: true, onComplete: onComplete);
         }
       }
     });
@@ -227,7 +231,9 @@ class BackgroundArchiveService {
     } catch (_) {}
   }
 
-  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false}) async {
+  /// [onComplete] runs last, after the progress dialog has closed (network
+  /// folders upload the result from there).
+  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success)? onComplete}) async {
     _activeIsolate = null;
     _receivePort?.close();
     _receivePort = null;
@@ -262,6 +268,13 @@ class BackgroundArchiveService {
     );
 
     activeOperation.value = null;
+
+    if (onComplete != null) {
+      // Wait until the progress dialog is really gone (it pops the top route), so
+      // a dialog opened by onComplete isn't the one that gets popped.
+      await _dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
+      await onComplete(!isError);
+    }
   }
 
   static void _compressIsolateTask(Map<String, dynamic> args) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/file_item_model.dart';
 import '../../models/file_filter_type.dart';
 import 'package:provider/provider.dart';
+import 'remote_info_dialog.dart';
 import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'nfile_icon.dart';
@@ -234,18 +235,18 @@ class FolderItem extends StatelessWidget {
                     if (action == 'info') {
                       showDialog(
                         context: context,
-                        builder: (_) => PropertiesModalDialog(
-                          selectedPaths: [folder.path],
-                          provider: context.read<FileManagerProvider>(),
-                        ),
+                        builder: (_) => RemotePaths.isRemote(folder.path)
+                            ? RemoteInfoDialog(paths: [folder.path], provider: context.read<FileManagerProvider>())
+                            : PropertiesModalDialog(
+                                selectedPaths: [folder.path],
+                                provider: context.read<FileManagerProvider>(),
+                              ),
                       );
                     } else {
                       onAction(action);
                     }
                   },
                   itemBuilder: (context) {
-                    // Network folders: no archive / info (need local files)
-                    final remote = RemotePaths.isRemote(folder.path);
                     return [
                       if (showShowInLocationOption)
                         const PopupMenuItem(
@@ -257,13 +258,11 @@ class FolderItem extends StatelessWidget {
                           value: 'share',
                           child: Row(children: [Icon(Icons.share_outlined, size: 20), SizedBox(width: 12), Text('Share', style: TextStyle(fontWeight: FontWeight.w500))]),
                         ),
-                      if (!remote)
-                        const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      if (!remote)
-                        const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
                         child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),

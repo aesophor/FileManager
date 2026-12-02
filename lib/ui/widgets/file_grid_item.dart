@@ -10,6 +10,7 @@ import '../../core/utils.dart';
 import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import '../../providers/media_provider.dart';
+import 'remote_info_dialog.dart';
 import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
@@ -176,32 +177,30 @@ class FileGridItem extends StatelessWidget {
                     if (action == 'info') {
                       showDialog(
                         context: context,
-                        builder: (_) => PropertiesModalDialog(
-                          selectedPaths: [file.path],
-                          provider: context.read<FileManagerProvider>(),
-                        ),
+                        builder: (_) => RemotePaths.isRemote(file.path)
+                            ? RemoteInfoDialog(paths: [file.path], provider: context.read<FileManagerProvider>())
+                            : PropertiesModalDialog(
+                                selectedPaths: [file.path],
+                                provider: context.read<FileManagerProvider>(),
+                              ),
                       );
                     } else {
                       onAction(action);
                     }
                   },
                   itemBuilder: (context) {
-                    // Network files: no edit / extract / archive / info (need a local file)
-                    final remote = RemotePaths.isRemote(file.path);
                     return [
                       const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
                       // "Edit" in the built-in text editor; hidden when that editor is turned off
-                      if (!remote && context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
+                      if (context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
                         const PopupMenuItem(value: 'edit_text', child: Row(children: [Icon(Icons.edit_note, size: 20), SizedBox(width: 12), Text('Edit', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      if (isArchive && !remote)
+                      if (isArchive)
                         const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      if (!remote)
-                        const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      if (!remote)
-                        const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
                         child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),

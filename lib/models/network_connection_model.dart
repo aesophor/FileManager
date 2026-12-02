@@ -21,6 +21,17 @@ class NetworkConnectionModel {
     this.protocol = 'http',
   });
 
+  /// Name shown in the UI: the user's name, or e.g. "SMB (192.168.1.10)" when left empty.
+  String get displayName {
+    if (name.trim().isNotEmpty) return name;
+    final label = switch (type) {
+      'LAN/SMB' => 'SMB',
+      'saf' => 'Folder',
+      _ => type,
+    };
+    return '$label ($host)';
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,

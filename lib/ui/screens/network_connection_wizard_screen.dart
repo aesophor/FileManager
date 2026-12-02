@@ -91,7 +91,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     }
     setState(() {
       _selectedType = protocol;
-      _nameController.text = '${_typeLabel(protocol)} Connection';
 
       // Set default ports
       if (protocol == 'FTP') {
@@ -100,6 +99,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         _portController.text = '22';
       } else if (protocol == 'LAN/SMB') {
         _portController.text = '445';
+        _pathController.text = '/';
       } else if (protocol == 'WebDav') {
         _webdavProtocol = 'http';
         _portController.text = '80';
@@ -200,15 +200,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   // Trigger Diagnostics & Save
   void _runDiagnosticsAndSave() async {
+    // Hide the on-screen keyboard so the progress / result is visible.
+    FocusManager.instance.primaryFocus?.unfocus();
     if (_selectedType == 'WebDav') {
       _sanitizeWebdavFields();
-    }
-
-    if (_nameController.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a connection name')),
-      );
-      return;
     }
 
     if (_hostController.text.trim().isEmpty) {
@@ -219,10 +214,21 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     }
 
     final port = int.tryParse(_portController.text.trim()) ?? 21;
-    final host = _hostController.text.trim();
+    var host = _hostController.text.trim();
     final username = _usernameController.text.trim();
     final password = _passwordController.text.trim();
-    final path = _selectedType == 'WebDav' ? _pathController.text.trim() : '/';
+    var path = _selectedType == 'WebDav' || _selectedType == 'LAN/SMB' ? _pathController.text.trim() : '/';
+    if (_selectedType == 'LAN/SMB') {
+      // Accept "smb://nas/share/dir" and "\\nas\share\dir" in the address field.
+      host = host.replaceAll('\\', '/').replaceFirst(RegExp(r'^smb://', caseSensitive: false), '');
+      host = host.replaceFirst(RegExp(r'^/+'), '');
+      final slash = host.indexOf('/');
+      if (slash != -1) {
+        path = host.substring(slash);
+        host = host.substring(0, slash);
+      }
+      path = '/${path.split('/').where((s) => s.isNotEmpty).join('/')}';
+    }
 
     setState(() {
       _isTesting = true;
@@ -260,7 +266,12 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
       if (client != null) {
         await client.connect();
-        await client.disconnect();
+        try {
+          // For SMB, also make sure the share / start folder exists.
+          if (client is LanClient && path != '/') await client.listDirectory(path);
+        } finally {
+          await client.disconnect();
+        }
       }
 
       if (mounted) setState(() => _testStepIndex = 3);
@@ -293,7 +304,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '"${connection.name}" connected successfully!',
+                    '"${connection.displayName}" connected successfully!',
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -553,10 +564,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           const SizedBox(height: 28),
 
           // Connection Nickname
-          _buildInputLabel('Connection Name'),
+          _buildInputLabel('Connection Name (Optional)'),
           _buildTextField(
             controller: _nameController,
-            hint: 'e.g., Office NAS, Home Share',
+            hint: 'Leave empty to show ${_typeLabel(_selectedType)} (IP)',
             icon: Icons.label_outline,
           ),
           const SizedBox(height: 18),
@@ -580,17 +591,21 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildInputLabel('Port'),
           _buildTextField(
             controller: _portController,
-            hint: _selectedType == 'WebDav' ? '80' : '21',
+            hint: _selectedType == 'WebDav'
+                ? '80'
+                : _selectedType == 'LAN/SMB'
+                    ? '445'
+                    : '21',
             icon: Icons.tag,
             keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 18),
 
-          if (_selectedType == 'WebDav') ...[
-            _buildInputLabel('Path'),
+          if (_selectedType == 'WebDav' || _selectedType == 'LAN/SMB') ...[
+            _buildInputLabel(_selectedType == 'LAN/SMB' ? 'Share / Folder (Optional)' : 'Path'),
             _buildTextField(
               controller: _pathController,
-              hint: 'e.g., /dav or /',
+              hint: _selectedType == 'LAN/SMB' ? 'e.g., /photos — leave / to list shares' : 'e.g., /dav or /',
               icon: Icons.folder_open,
             ),
             const SizedBox(height: 18),
@@ -599,7 +614,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           _buildInputLabel('Username (Optional)'),
           _buildTextField(
             controller: _usernameController,
-            hint: 'e.g., anonymous or admin',
+            hint: _selectedType == 'LAN/SMB' ? 'e.g., admin or DOMAIN\\user' : 'e.g., anonymous or admin',
             icon: Icons.person_outline,
           ),
           const SizedBox(height: 18),

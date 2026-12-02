@@ -760,7 +760,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Disconnect "${widget.connection.name}"?'),
+        title: Text('Disconnect "${widget.connection.displayName}"?'),
         content: const Text('The connection will be closed and removed from your saved connections.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -775,7 +775,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
     await NetworkConnectionsService.deleteConnection(widget.connection.id);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Disconnected from ${widget.connection.name}'), behavior: SnackBarBehavior.floating),
+      SnackBar(content: Text('Disconnected from ${widget.connection.displayName}'), behavior: SnackBarBehavior.floating),
     );
     Navigator.pop(context);
   }
@@ -859,7 +859,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.connection.name,
+                widget.connection.displayName,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16.5,

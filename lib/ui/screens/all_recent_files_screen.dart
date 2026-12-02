@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
+import '../../services/recents_service.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
@@ -35,7 +36,8 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
 
   Future<void> _loadRecentFiles() async {
     try {
-      final items = await _scanRecentFiles();
+      // MediaStore first (fast, sees every volume); scanning only as a fallback
+      final items = await RecentsService.query(limit: 100) ?? await _scanRecentFiles();
       if (mounted) {
         setState(() {
           _recentFiles = items;

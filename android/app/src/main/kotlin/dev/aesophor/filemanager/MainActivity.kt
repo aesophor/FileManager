@@ -231,6 +231,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         smbBridge = SmbBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        RecentsBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         storageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL).also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {

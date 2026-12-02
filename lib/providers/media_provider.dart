@@ -13,6 +13,7 @@ import '../services/preferences_service.dart';
 import '../models/custom_shortcut_model.dart';
 import '../models/file_item_model.dart';
 import '../core/utils.dart';
+import '../services/recents_service.dart';
 
 enum MediaSortOrder {
   newest,
@@ -111,6 +112,8 @@ class ThumbnailCache {
 
 class MediaProvider extends ChangeNotifier {
   MediaProvider() {
+    // Home's Recents follow MediaStore live (new downloads, copies, saves, deletes)
+    _recentsSub = RecentsService.changes.listen((_) => refreshRecents());
     final savedOrder = PreferencesService.getCategoryOrder();
     if (savedOrder != null && savedOrder.isNotEmpty) {
       _categoryOrder = savedOrder;
@@ -235,6 +238,11 @@ class MediaProvider extends ChangeNotifier {
   Map<String, List<String>> _excludedDefaultPaths = {};
   Map<String, List<String>> get excludedDefaultPaths => _excludedDefaultPaths;
   List<FileItemModel> _recentFiles = [];
+  StreamSubscription<void>? _recentsSub;
+  Future<void>? _recentsInFlight;
+  bool _recentsAgain = false;
+  // One media refresh at a time: resume, tab switches and pull-to-refresh share it
+  Future<void>? _refreshInFlight;
   List<CustomShortcutModel> _customShortcuts = [];
   List<AssetPathEntity> _imageAlbums = [];
   List<AssetPathEntity> _videoAlbums = [];
@@ -759,7 +767,13 @@ class MediaProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> refreshMediaBackground() async {
+  Future<void> refreshMediaBackground() {
+    return _refreshInFlight ??= _refreshMediaBackground().whenComplete(() => _refreshInFlight = null);
+  }
+
+  Future<void> _refreshMediaBackground() async {
+    // Recents first: it's the part of Home that changes most and it's cheap
+    await refreshRecents();
     final futures = <Future<void>>[];
     
     bool isStorageGranted = false;
@@ -835,6 +849,8 @@ class MediaProvider extends ChangeNotifier {
 
     // load cache
     await _loadFromDiskCache();
+    // Fresh Recents right away; the full category scan below takes a while
+    unawaited(refreshRecents());
 
     // show cached data immediately if we have it
     final hasCachedData = _images.isNotEmpty ||
@@ -1408,7 +1424,7 @@ class MediaProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _scanRecentFiles() async {
+  Future<void> _scanRecentFilesFallback() async {
     final list = <FileSystemEntity>[];
     final seen = <String>{};
 
@@ -1519,6 +1535,40 @@ class MediaProvider extends ChangeNotifier {
 
     items.sort((a, b) => b.modified.compareTo(a.modified));
     _recentFiles = items;
+  }
+
+  /// Reloads only Recents (one MediaStore query, well under a second).
+  Future<void> refreshRecents() {
+    if (_recentsInFlight != null) {
+      _recentsAgain = true;
+      return _recentsInFlight!;
+    }
+    return _recentsInFlight = () async {
+      try {
+        do {
+          _recentsAgain = false;
+          await _scanRecentFiles();
+          notifyListeners();
+        } while (_recentsAgain);
+      } finally {
+        _recentsInFlight = null;
+      }
+    }();
+  }
+
+  Future<void> _scanRecentFiles() async {
+    final fromIndex = await RecentsService.query(limit: 60);
+    if (fromIndex != null) {
+      _recentFiles = fromIndex;
+    } else {
+      await _scanRecentFilesFallback();
+    }
+  }
+
+  @override
+  void dispose() {
+    _recentsSub?.cancel();
+    super.dispose();
   }
 
   void setSortOrder(MediaSortOrder order) {

@@ -1716,7 +1716,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                         Icon(Icons.info_outline, size: 20),
                                         const SizedBox(width: 12),
                                         Text(
-                                          'Properties',
+                                          'Info',
                                           style: TextStyle(
                                             fontWeight: FontWeight.w500,
                                           ),

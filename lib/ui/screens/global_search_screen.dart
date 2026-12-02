@@ -563,7 +563,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                         children: [
                           Icon(Icons.info_outline, size: 20),
                           SizedBox(width: 12),
-                          Text('Properties', style: TextStyle(fontWeight: FontWeight.w500)),
+                          Text('Info', style: TextStyle(fontWeight: FontWeight.w500)),
                         ],
                       ),
                     ),

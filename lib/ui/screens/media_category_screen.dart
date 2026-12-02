@@ -529,7 +529,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
           children: [
             Icon(Icons.info_outline, color: theme.colorScheme.primary),
             const SizedBox(width: 10),
-            const Text('Properties', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            const Text('Info', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
           ],
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -739,7 +739,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 ),
               ListTile(
                 leading: Icon(Icons.info_outline, color: theme.colorScheme.primary),
-                title: const Text('Properties'),
+                title: const Text('Info'),
                 onTap: () {
                   Navigator.pop(ctx);
                   _showPropertiesDialog(singleFilePath: assetId == null ? filePath : null, singleAssetId: assetId, explicitName: name);

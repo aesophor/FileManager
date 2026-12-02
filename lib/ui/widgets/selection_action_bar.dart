@@ -106,7 +106,7 @@ class SelectionActionBar extends StatelessWidget {
             ),
             _ActionButton(
               icon: Icons.info_outline,
-              label: 'Properties',
+              label: 'Info',
               hideLabel: provider.hideActionText,
               onTap: () => _showPropertiesModal(context, provider),
             ),
@@ -385,7 +385,7 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
         children: [
           Icon(Icons.info_outline, color: theme.colorScheme.primary, size: 28),
           const SizedBox(width: 12),
-          const Text('Properties', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text('Info', style: TextStyle(fontWeight: FontWeight.bold)),
           if (_calculating && !_isLoading) ...[
             const Spacer(),
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),

@@ -66,7 +66,7 @@ class RemoteInfoDialog extends StatelessWidget {
     }
 
     return AlertDialog(
-      title: Text(items.length == 1 ? 'Info' : 'Properties', style: const TextStyle(fontWeight: FontWeight.bold)),
+      title: Text('Info', style: const TextStyle(fontWeight: FontWeight.bold)),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: rows),
       ),

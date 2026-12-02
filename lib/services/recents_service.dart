@@ -41,4 +41,17 @@ class RecentsService {
       return null;
     }
   }
+
+  /// Every indexed file ending in one of [extensions] (e.g. '.pdf'); null when
+  /// MediaStore can't be used (callers fall back to scanning).
+  static Future<List<String>?> byExtension(List<String> extensions) async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel
+          .invokeListMethod<String>('byExtension', {'extensions': extensions})
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      return null;
+    }
+  }
 }

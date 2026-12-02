@@ -50,6 +50,18 @@ class RecentsBridge(private val context: Context, messenger: BinaryMessenger) {
                         }
                     }
                 }
+                "byExtension" -> {
+                    val exts = call.argument<List<String>>("extensions") ?: emptyList()
+                    io.execute {
+                        try {
+                            val rows = byExtension(exts)
+                            main.post { result.success(rows) }
+                        } catch (e: Exception) {
+                            Log.w("RecentsBridge", "byExtension failed", e)
+                            main.post { result.error("RECENTS_ERROR", e.message, null) }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -122,6 +134,29 @@ class RecentsBridge(private val context: Context, messenger: BinaryMessenger) {
                     "sortKey" to v.third * 1000,
                 ),
             )
+        }
+        return out
+    }
+
+    /**
+     * Paths of every indexed file whose name ends in one of [exts] ('.pdf', ...), on
+     * all volumes. Replaces walking the whole storage for the Documents / Archives /
+     * APKs categories. Pending rows are included: files pushed over adb stay pending.
+     */
+    private fun byExtension(exts: List<String>): List<String> {
+        if (exts.isEmpty()) return emptyList()
+        val where = exts.joinToString(" OR ") { "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" }
+        val args = Bundle().apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "format != 12289 AND ($where)")
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, exts.map { "%$it" }.toTypedArray())
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+        }
+        val out = ArrayList<String>()
+        context.contentResolver.query(filesUri, arrayOf(MediaStore.MediaColumns.DATA), args, null)?.use { c ->
+            while (c.moveToNext()) {
+                // Stale rows (file removed behind the index's back) are dropped
+                c.getString(0)?.let { if (File(it).isFile) out.add(it) }
+            }
         }
         return out
     }

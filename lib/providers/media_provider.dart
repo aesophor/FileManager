@@ -113,7 +113,10 @@ class ThumbnailCache {
 class MediaProvider extends ChangeNotifier {
   MediaProvider() {
     // Home's Recents follow MediaStore live (new downloads, copies, saves, deletes)
-    _recentsSub = RecentsService.changes.listen((_) => refreshRecents());
+    _recentsSub = RecentsService.changes.listen((_) {
+      refreshRecents();
+      _refreshIndexedCategories();
+    });
     final savedOrder = PreferencesService.getCategoryOrder();
     if (savedOrder != null && savedOrder.isNotEmpty) {
       _categoryOrder = savedOrder;
@@ -1130,7 +1133,40 @@ class MediaProvider extends ChangeNotifier {
     }
   }
 
+  /// Files of a category straight from MediaStore (one query instead of walking the
+  /// storage), keeping the scan's rules: inside a top-level folder of a volume or a
+  /// custom folder of [category], with no hidden or 'Android' folder on the way.
+  /// Exclusions are applied by the category getters. Null: fall back to scanning.
+  Future<List<FileSystemEntity>?> _indexedByExtension(List<String> exts, String category) async {
+    final paths = await RecentsService.byExtension(exts);
+    if (paths == null) return null;
+    final roots = ['/storage/emulated/0', ...await FileUtils.removableVolumeRoots()];
+    final custom = _customCategoryPaths[category] ?? const <String>[];
+
+    bool visibleUnder(String base, String path, {required bool needsFolder}) {
+      if (!p.isWithin(base, path)) return false;
+      final parts = p.split(p.relative(path, from: base));
+      if (needsFolder && parts.length < 2) return false; // files at a volume's root weren't scanned
+      for (var i = 0; i < parts.length - 1; i++) {
+        if (parts[i].startsWith('.') || parts[i] == 'Android') return false;
+      }
+      return true;
+    }
+
+    return [
+      for (final path in paths)
+        if (roots.any((r) => visibleUnder(r, path, needsFolder: true)) ||
+            custom.any((c) => visibleUnder(c, path, needsFolder: false)))
+          File(path),
+    ];
+  }
+
   Future<void> _loadDocuments() async {
+    final indexed = await _indexedByExtension(_docExtensions, 'Documents');
+    if (indexed != null) {
+      _documents = indexed;
+      return;
+    }
     final docs = <FileSystemEntity>[];
     final searchDirs = await _getUserSearchDirs();
     final excluded = _excludedDefaultPaths['Documents'] ?? [];
@@ -1194,6 +1230,15 @@ class MediaProvider extends ChangeNotifier {
           }
         } catch (_) {}
       }
+    }
+
+    final indexedArch = await _indexedByExtension(_archiveExtensions, 'Archives');
+    final indexedApk = indexedArch == null ? null : await _indexedByExtension(_apkExtensions, 'APKs');
+    if (indexedArch != null && indexedApk != null) {
+      _downloads = dl;
+      _archives = indexedArch;
+      _apks = indexedApk;
+      return;
     }
 
     final searchDirs = await _getUserSearchDirs();
@@ -1535,6 +1580,23 @@ class MediaProvider extends ChangeNotifier {
 
     items.sort((a, b) => b.modified.compareTo(a.modified));
     _recentFiles = items;
+  }
+
+  bool _categoriesBusy = false;
+
+  /// Documents / Archives / APKs / Downloads counts after a file change (MediaStore
+  /// queries, so cheap). Skipped while a full refresh is running; that one covers it.
+  Future<void> _refreshIndexedCategories() async {
+    if (_categoriesBusy || _refreshInFlight != null || _isLoading) return;
+    _categoriesBusy = true;
+    try {
+      await Future.wait([_loadDocuments(), _loadArchivesDownloadsAndApks()]);
+      _applySort();
+      notifyListeners();
+    } catch (_) {
+    } finally {
+      _categoriesBusy = false;
+    }
   }
 
   /// Reloads only Recents (one MediaStore query, well under a second).

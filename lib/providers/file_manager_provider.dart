@@ -1069,7 +1069,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     // Network folder: search the names in the current folder only
-    if (RemotePaths.isRemote(tab.currentPath)) {
+    if (tab.searchScope == null && RemotePaths.isRemote(tab.currentPath)) {
       final q = tab.searchQuery.toLowerCase();
       tab.searchResults = tab.currentFiles.where((f) => f.name.toLowerCase().contains(q)).toList();
       tab.isSearching = false;
@@ -1084,20 +1084,25 @@ class FileManagerProvider extends ChangeNotifier {
     final List<FileItemModel> currentBatch = [];
     final qLower = tab.searchQuery.toLowerCase();
 
-    // Resolve search scope: if starting search path is root or external storage, it's global
-    final isGlobal = tab.currentPath == '/storage/emulated/0' ||
-                     tab.currentPath == '/' ||
-                     tab.currentPath.isEmpty;
-
-    final rootPath = isGlobal
-        ? (Platform.isAndroid ? '/storage/emulated/0' : tab.currentPath)
-        : tab.currentPath;
+    // Resolve search roots: Global Search's storage scope, else the current folder
+    // (the whole internal storage when started at its top).
+    final List<String> roots;
+    final scope = tab.searchScope;
+    if (scope != null) {
+      roots = scope == FolderTab.searchAllVolumes
+          ? _storageVolumes.map((v) => v.path).toList()
+          : [scope];
+    } else {
+      final atTop = tab.currentPath == '/storage/emulated/0' || tab.currentPath == '/' || tab.currentPath.isEmpty;
+      roots = [atTop ? (Platform.isAndroid ? '/storage/emulated/0' : tab.currentPath) : tab.currentPath];
+    }
+    bool inScope(String path) => roots.any((r) => path == r || path.startsWith('$r/'));
 
     // 1. Instant check from MediaProvider indexes if matching filter
     if (filter == 'All' || filter == 'Docs') {
       final matchingDocs = <FileSystemEntity>[];
       for (final doc in mediaProvider.documents) {
-        if (!isGlobal && !doc.path.startsWith(rootPath)) continue;
+        if (!inScope(doc.path)) continue;
         final name = p.basename(doc.path);
         if (name.toLowerCase().contains(qLower) && !seenPaths.contains(doc.path)) {
           seenPaths.add(doc.path);
@@ -1117,7 +1122,7 @@ class FileManagerProvider extends ChangeNotifier {
     if (filter == 'All' || filter == 'Audio') {
       for (final song in mediaProvider.audios) {
         final path = song.data;
-        if (!isGlobal && !path.startsWith(rootPath)) continue;
+        if (!inScope(path)) continue;
         final name = p.basename(path);
         if (name.toLowerCase().contains(qLower) && !seenPaths.contains(path)) {
           seenPaths.add(path);
@@ -1139,11 +1144,17 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     // 2. Stream across filesystem for full coverage (Folders and other files)
-    final rootDir = Directory(rootPath);
-    if (!rootDir.existsSync()) {
+    final existingRoots = roots.where((r) => Directory(r).existsSync()).toList();
+    if (existingRoots.isEmpty) {
       tab.isSearching = false;
       notifyListeners();
       return;
+    }
+    // One volume after another ("All"); unreadable folders are skipped
+    Stream<FileSystemEntity> walkRoots() async* {
+      for (final r in existingRoots) {
+        yield* Directory(r).list(recursive: true, followLinks: false).handleError((_) {});
+      }
     }
 
     final isImage = (String name) {
@@ -1166,7 +1177,7 @@ class FileManagerProvider extends ChangeNotifier {
       return ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv'].contains(ext);
     };
 
-    final subscription = rootDir.list(recursive: true, followLinks: false).listen(
+    final subscription = walkRoots().listen(
       (entity) {
         final name = p.basename(entity.path);
         if (name.toLowerCase().contains(qLower)) {
@@ -1228,9 +1239,18 @@ class FileManagerProvider extends ChangeNotifier {
   void deactivateSearchForTab(FolderTab tab) {
     cancelSearchForTab(tab.id);
     tab.isSearchActive = false;
+    tab.searchScope = null;
     tab.searchQuery = '';
     tab.searchResults = [];
     tab.isSearching = false;
+  }
+
+  /// Global Search: search [scope] (a volume path or FolderTab.searchAllVolumes)
+  /// with the current query and filter. The folder being browsed doesn't change.
+  void setSearchScope(String scope, MediaProvider mediaProvider) {
+    final tab = activeTab;
+    tab.searchScope = scope;
+    executeSearchForTab(_activeTabIndex, tab.searchQuery, tab.searchFilter, mediaProvider);
   }
 
   void cancelSearchForTab(String tabId) {

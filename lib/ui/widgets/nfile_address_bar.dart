@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
+import '../../models/folder_tab_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
@@ -439,7 +440,10 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
 
   /// Icon for the storage volume containing the current path.
   IconData _volumeIcon(FileManagerProvider provider) {
-    final path = provider.currentPath;
+    final tab = provider.activeTab;
+    final scope = tab.isSearchActive ? tab.searchScope : null;
+    if (scope == FolderTab.searchAllVolumes) return Icons.all_inclusive_rounded;
+    final path = scope ?? provider.currentPath;
     if (RemotePaths.isRemote(path)) return Icons.dns_rounded;
     StorageVolume? vol;
     for (final v in provider.storageVolumes) {
@@ -456,7 +460,11 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final provider = context.watch<FileManagerProvider>();
-    final breadcrumbs = _getBreadcrumbs(provider.currentPath, provider.storageVolumes);
+    // Global Search: show the storage being searched instead of the current folder
+    final scope = provider.activeTab.isSearchActive ? provider.activeTab.searchScope : null;
+    final breadcrumbs = scope == FolderTab.searchAllVolumes
+        ? [BreadcrumbSegment(name: 'All Storage', path: '')]
+        : _getBreadcrumbs(scope ?? provider.currentPath, provider.storageVolumes);
 
     // Auto-scroll breadcrumbs list to the end on path change
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -566,7 +574,8 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                     Widget segmentWidget = InkWell(
                                       borderRadius: BorderRadius.circular(8),
                                       onTap: () {
-                                        provider.loadDirectory(segment.path);
+                                        // '' = "All Storage" (Global Search): nothing to open
+                                        if (segment.path.isNotEmpty) provider.loadDirectory(segment.path);
                                       },
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -635,6 +644,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                     return DragTarget<DragPayload>(
                                       onWillAccept: (data) {
                                         if (data == null || data.paths.isEmpty) return false;
+                                        if (segment.path.isEmpty) return false; // "All Storage"
                                         if (data.paths.contains(segment.path)) return false;
                                         if (data.paths.any((x) => segment.path.startsWith(x + p.separator))) return false;
 
@@ -645,7 +655,8 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                         _hoverTimers[segment.path]?.cancel();
                                         _hoverTimers[segment.path] = Timer(const Duration(milliseconds: 900), () {
                                           if (mounted) {
-                                            provider.loadDirectory(segment.path);
+                                            // '' = "All Storage" (Global Search): nothing to open
+                                        if (segment.path.isNotEmpty) provider.loadDirectory(segment.path);
                                           }
                                         });
 

@@ -17,19 +17,22 @@ import '../screens/recycle_bin_screen.dart';
 
 /// Switches to the Browse tab and starts a search across internal storage.
 /// Shared by the drawer's "Global Search" item and the Home screen search button.
-void openGlobalSearch(BuildContext context, Function(int)? onNavigateTab) {
+Future<void> openGlobalSearch(BuildContext context, Function(int)? onNavigateTab) async {
   onNavigateTab?.call(1);
   final provider = context.read<FileManagerProvider>();
+  final media = context.read<MediaProvider>();
+  // Global Search searches a whole storage volume (internal first; the storage
+  // buttons in the search bar switch it). The folder being browsed and its Back
+  // behavior stay as they are.
+  var internal = '/storage/emulated/0';
+  for (final v in provider.storageVolumes) {
+    if (v.isInternal) internal = v.path;
+  }
   if (!provider.activeTab.isSearchActive) {
     provider.toggleSearchForActiveTab();
   }
-  provider.activeTab.currentPath = '/storage/emulated/0';
-  provider.executeSearchForTab(
-    provider.activeTabIndex,
-    '',
-    'All',
-    context.read<MediaProvider>(),
-  );
+  provider.activeTab.searchScope = internal;
+  provider.executeSearchForTab(provider.activeTabIndex, '', 'All', media);
 }
 
 class NFileDrawer extends StatelessWidget {

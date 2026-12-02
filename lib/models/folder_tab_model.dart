@@ -23,6 +23,10 @@ class FolderTab {
   List<FileItemModel> searchResults;
   bool isSearching;
   bool isSearchActive;
+  /// Global Search scope: a storage volume's path or [searchAllVolumes]; null for
+  /// the folder view's own search (the current folder and below).
+  String? searchScope;
+  static const searchAllVolumes = '*';
 
   FolderTab({
     required this.id,

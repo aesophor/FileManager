@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_filter_type.dart';
+import '../../models/folder_tab_model.dart';
 import '../../models/drag_payload.dart';
 import '../widgets/file_filter_bottom_sheet.dart';
 import '../widgets/file_item.dart';
@@ -1442,13 +1443,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       autofocus: true,
                       style: theme.textTheme.titleMedium,
                       decoration: InputDecoration(
-                        hintText:
-                            provider.activeTab.currentPath ==
-                                    '/storage/emulated/0' ||
-                                provider.activeTab.currentPath == '/' ||
-                                provider.activeTab.currentPath.isEmpty
-                            ? 'Search globally...'
-                            : 'Search in this folder...',
+                        hintText: provider.activeTab.searchScope != null
+                            ? 'Search ${_scopeLabel(provider, provider.activeTab.searchScope!)}...'
+                            : provider.activeTab.currentPath == '/storage/emulated/0'
+                                ? 'Search internal storage...'
+                                : 'Search in this folder...',
                         hintStyle: TextStyle(
                           color: theme.colorScheme.onSurface.withAlpha(102),
                         ),
@@ -1855,6 +1854,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 if (provider.showAddressBar) const NFileAddressBar(),
                 if (provider.filterType != FileFilterType.all)
                   _buildActiveFilterBanner(context, provider),
+                if (provider.activeTab.isSearchActive &&
+                    provider.activeTab.searchScope != null)
+                  _buildSearchScopeChips(context, provider),
                 if (provider.activeTab.isSearchActive)
                   _buildSearchFilterChips(context, provider),
                 if (provider.isLoading && provider.currentFiles.isNotEmpty)
@@ -2818,6 +2820,50 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  String _scopeLabel(FileManagerProvider provider, String scope) {
+    if (scope == FolderTab.searchAllVolumes) return 'all storage';
+    for (final v in provider.storageVolumes) {
+      if (v.path == scope) return v.name;
+    }
+    return p.basename(scope);
+  }
+
+  /// Global Search only: which storage to search (the folder view's own search
+  /// always uses the current folder).
+  Widget _buildSearchScopeChips(BuildContext context, FileManagerProvider provider) {
+    final theme = Theme.of(context);
+    final scopes = <(String, String, IconData)>[
+      for (final v in provider.storageVolumes)
+        (
+          v.path,
+          v.name,
+          v.isInternal ? Icons.phone_android_outlined : (v.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined),
+        ),
+      if (provider.storageVolumes.length > 1) (FolderTab.searchAllVolumes, 'All', Icons.all_inclusive_rounded),
+    ];
+    final current = provider.activeTab.searchScope;
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        children: [
+          for (final (path, label, icon) in scopes)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(icon, size: 16, color: path == current ? theme.colorScheme.primary : null),
+                label: Text(label),
+                selected: path == current,
+                showCheckmark: false,
+                onSelected: (_) => provider.setSearchScope(path, context.read<MediaProvider>()),
+              ),
+            ),
+        ],
       ),
     );
   }

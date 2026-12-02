@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../models/file_item_model.dart';
+import 'info_row.dart';
+import 'permissions_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
@@ -278,6 +280,8 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
   int _fileCount = 0;
   DateTime? _lastModified;
   String _permissions = '';
+  int _mode = 0;
+  bool _isDir = false;
   String _mimeType = '';
 
   @override
@@ -289,6 +293,24 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
   /// Counts sizes in the background: basic info shows right away, and the size /
   /// contents rows update as the scan goes (folder trees can take a while).
   bool _calculating = true;
+
+  Future<void> _editPermissions() async {
+    final path = widget.selectedPaths.first;
+    final mode = await PermissionsDialog.editAndApply(
+      context,
+      path: path,
+      mode: _mode,
+      isDirectory: _isDir,
+      useRoot: widget.provider.useRootMode,
+    );
+    if (mode == null || !mounted) return;
+    setState(() {
+      _mode = mode;
+      _permissions = FileItemModel.modeWithOctal(mode, isDirectory: _isDir);
+    });
+    // The folder view's permission text reads the cached stat
+    widget.provider.updateFileInList(path);
+  }
 
   Future<void> _calculateProperties() async {
     final currentFilesMap = {for (var f in widget.provider.currentFiles) f.path: f};
@@ -302,7 +324,9 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
         final stat = FileStat.statSync(pStr);
         if (type != FileSystemEntityType.notFound) {
           _lastModified = stat.modified;
-          _permissions = FileItemModel.modeWithOctal(stat.mode, isDirectory: type == FileSystemEntityType.directory);
+          _mode = stat.mode;
+          _isDir = type == FileSystemEntityType.directory;
+          _permissions = FileItemModel.modeWithOctal(stat.mode, isDirectory: _isDir);
         }
         if (type == FileSystemEntityType.directory || (currentFilesMap[pStr]?.isDirectory ?? false)) {
           _mimeType = 'Folder / Directory';
@@ -411,27 +435,33 @@ class PropertiesModalDialogState extends State<PropertiesModalDialog> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (isSingle) ...[
-                    _CopyablePropertyRow(label: 'Name', value: nameDisplay),
-                    _CopyablePropertyRow(label: 'Path', value: widget.selectedPaths.first),
-                    _CopyablePropertyRow(
+                    InfoRow(label: 'Name', value: nameDisplay, copyable: true),
+                    InfoRow(label: 'Path', value: widget.selectedPaths.first, copyable: true),
+                    InfoRow(
                       label: 'Size',
                       value: _sizeText,
                     ),
                     if (_mimeType == 'Folder / Directory')
-                      _CopyablePropertyRow(
+                      InfoRow(
                         label: 'Contains',
                         value: '${_folderCount > 0 ? _folderCount - 1 : 0} subfolder(s), $_fileCount file(s)${_calculating ? ', counting…' : ''}',
                       ),
                     if (_lastModified != null)
-                      _CopyablePropertyRow(label: 'Modified', value: FileUtils.formatDate(_lastModified!)),
-                    if (_mimeType.isNotEmpty) _CopyablePropertyRow(label: 'Type', value: _mimeType),
-                    if (_permissions.isNotEmpty) _CopyablePropertyRow(label: 'Permissions', value: _permissions),
+                      InfoRow(label: 'Modified', value: FileUtils.formatDate(_lastModified!)),
+                    if (_mimeType.isNotEmpty) InfoRow(label: 'Type', value: _mimeType),
+                    if (_permissions.isNotEmpty)
+                      InfoRow(
+                        label: 'Permissions',
+                        value: _permissions,
+                        trailing: const InfoEditIcon(),
+                        onTap: _editPermissions,
+                      ),
                   ] else ...[
-                    _CopyablePropertyRow(
+                    InfoRow(
                       label: 'Items Selected',
                       value: '$count items ($_folderCount folder(s), $_fileCount file(s))',
                     ),
-                    _CopyablePropertyRow(
+                    InfoRow(
                       label: 'Total Size',
                       value: _sizeText,
                     ),
@@ -519,66 +549,6 @@ class _ActionButton extends StatelessWidget {
               ),
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CopyablePropertyRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _CopyablePropertyRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    if (value.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
-      child: InkWell(
-        onTap: () {
-          Clipboard.setData(ClipboardData(text: value));
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Copied $label to clipboard'), duration: const Duration(seconds: 1)),
-          );
-        },
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 8.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: Text(
-                  label,
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.primary),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 7,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        value,
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                        softWrap: true,
-                      ),
-                    ),
-                    // Keep long values (paths) off the copy icon
-                    const SizedBox(width: 12),
-                    Icon(Icons.content_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
 import '../../models/file_item_model.dart';
+import '../widgets/info_row.dart';
+import '../widgets/permissions_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -410,43 +412,10 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
     }
   }
 
-  Widget _buildCopyableRow(String label, String value, BuildContext ctx) {
-    if (value.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(ctx);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8.0),
-      child: InkWell(
-        onTap: () {
-          Clipboard.setData(ClipboardData(text: value));
-          ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Copied $label to clipboard'), duration: const Duration(seconds: 1)));
-        },
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.all(6.0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 3,
-                child: Text(label, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.primary)),
-              ),
-              Expanded(
-                flex: 7,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(value, style: const TextStyle(fontSize: 13), softWrap: true)),
-                    const SizedBox(width: 4),
-                    Icon(Icons.content_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _buildCopyableRow(String label, String value, BuildContext ctx,
+          {bool copyable = false, Widget? trailing, VoidCallback? onTap}) =>
+      InfoRow(label: label, value: value, copyable: copyable, trailing: trailing, onTap: onTap);
+
 
   Future<void> _showPropertiesDialog({String? singleFilePath, String? singleAssetId, String? explicitName}) async {
     final filePaths = singleFilePath != null ? [singleFilePath] : _selectedFilePaths.toList();
@@ -539,13 +508,37 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (count == 1) ...[
-                _buildCopyableRow('Name', nameDisplay, ctx),
-                _buildCopyableRow('Path', fullPath, ctx),
+                _buildCopyableRow('Name', nameDisplay, ctx, copyable: true),
+                _buildCopyableRow('Path', fullPath, ctx, copyable: true),
                 _buildCopyableRow('Size', '${FileUtils.formatBytes(totalBytes, 2)} ($totalBytes bytes)', ctx),
                 if (lastMod != null) _buildCopyableRow('Modified', FileUtils.formatDate(lastMod), ctx),
                 if (mimeType.isNotEmpty && mimeType != 'file/') _buildCopyableRow('Type', mimeType, ctx),
                 if (dimensionsOrDuration.isNotEmpty) _buildCopyableRow('Media Info', dimensionsOrDuration, ctx),
-                if (permissionsStr.isNotEmpty) _buildCopyableRow('Permissions', permissionsStr, ctx),
+                if (permissionsStr.isNotEmpty)
+                  StatefulBuilder(
+                    builder: (rowCtx, setRow) => _buildCopyableRow(
+                      'Permissions',
+                      permissionsStr,
+                      rowCtx,
+                      trailing: fullPath.isEmpty ? null : const InfoEditIcon(),
+                      onTap: fullPath.isEmpty
+                          ? null
+                          : () async {
+                                final st = FileStat.statSync(fullPath);
+                                final isDir = st.type == FileSystemEntityType.directory;
+                                final mode = await PermissionsDialog.editAndApply(
+                                  rowCtx,
+                                  path: fullPath,
+                                  mode: st.mode,
+                                  isDirectory: isDir,
+                                  useRoot: context.read<FileManagerProvider>().useRootMode,
+                                );
+                                if (mode != null) {
+                                  setRow(() => permissionsStr = FileItemModel.modeWithOctal(mode, isDirectory: isDir));
+                                }
+                              },
+                    ),
+                  ),
               ] else ...[
                 _buildCopyableRow('Items Selected', '$count items', ctx),
                 _buildCopyableRow('Total Size', '${FileUtils.formatBytes(totalBytes, 2)} ($totalBytes bytes)', ctx),

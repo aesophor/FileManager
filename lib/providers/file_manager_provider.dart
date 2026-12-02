@@ -2807,9 +2807,9 @@ class FileManagerProvider extends ChangeNotifier {
 
   Future<void> updateFileInList(String filePath) async {
     try {
-      final file = File(filePath);
-      if (await file.exists()) {
-        final stat = await file.stat();
+      // Folders too (permissions edited from Info)
+      final stat = await FileStat.stat(filePath);
+      if (stat.type != FileSystemEntityType.notFound) {
         bool updated = false;
         for (var tab in _tabs) {
           final index = tab.currentFiles.indexWhere((item) => item.path == filePath);

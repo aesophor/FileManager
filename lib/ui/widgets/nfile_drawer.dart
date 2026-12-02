@@ -93,7 +93,7 @@ class NFileDrawer extends StatelessWidget {
                     for (final vol in fileManager.storageVolumes)
                       _buildDrawerTile(
                         context,
-                        icon: vol.isInternal ? Icons.folder_open : (vol.isUsb ? Icons.usb_rounded : Icons.sd_storage_rounded),
+                        icon: vol.isInternal ? Icons.phone_android_outlined : (vol.isUsb ? Icons.usb_rounded : Icons.sd_storage_rounded),
                         title: vol.name,
                         isSelected: !isHome && fileManager.rootPath == vol.path,
                         onTap: () {

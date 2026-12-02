@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../widgets/storage_card_colors.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../widgets/quick_categories_grid.dart';
@@ -181,11 +182,12 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final recycleBinList = [recycleBinVis, autoDeleteDurationVis];
 
     final accentColorVis = _shouldShow('Accent Color / Dynamic Theme', _getAccentColorLabel(fileManager.accentColorOption));
+    final cardColorsVis = _shouldShow('Storage Card Colors', 'Colors of the Internal, SD card, USB and Remote Storage cards on Home');
     final folderIconVis = _shouldShow('Folder Icon Style', _getFolderIconLabel(fileManager.folderIconOption));
     final themeModeVis = _shouldShow('Theme', _getThemeModeLabel());
     final amoledVis = _shouldShow('AMOLED Black Mode', 'Use pitch black background in Dark Mode for AMOLED screens');
     final typographyVis = _shouldShow('App Typography / Font Family', _getFontFamilyLabel(fileManager.fontFamilyOption));
-    final appearanceList = [themeModeVis, amoledVis, accentColorVis, folderIconVis, typographyVis];
+    final appearanceList = [themeModeVis, amoledVis, accentColorVis, cardColorsVis, folderIconVis, typographyVis];
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
     final showRecentVis = _shouldShow('Show Recent Files', 'Display the list of recently accessed files on the Home screen');
@@ -554,6 +556,13 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         title: 'Accent Color / Dynamic Theme',
                         subtitle: _getAccentColorLabel(fileManager.accentColorOption),
                         onTap: () => _showThemePickerDialog(context, fileManager, theme),
+                      ),
+                    if (cardColorsVis)
+                      SettingsTile(
+                        icon: Icons.dashboard_customize_outlined,
+                        title: 'Storage Card Colors',
+                        subtitle: 'Colors of the Internal, SD card, USB and Remote Storage cards on Home',
+                        onTap: () => StorageCardColorsSheet.show(context, fileManager),
                       ),
                     if (folderIconVis)
                       SettingsTile(
@@ -1257,6 +1266,12 @@ class AppearanceSettingsScreen extends StatelessWidget {
               title: 'Accent Color / Dynamic Theme',
               subtitle: _getAccentColorLabel(fileManager.accentColorOption),
               onTap: () => _showThemePickerDialog(context, fileManager, theme),
+            ),
+            SettingsTile(
+              icon: Icons.dashboard_customize_outlined,
+              title: 'Storage Card Colors',
+              subtitle: 'Colors of the Internal, SD card, USB and Remote Storage cards on Home',
+              onTap: () => StorageCardColorsSheet.show(context, fileManager),
             ),
             SettingsTile(
               icon: FileUtils.getFolderIcon(fileManager.folderIconOption),

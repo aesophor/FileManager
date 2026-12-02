@@ -4,6 +4,7 @@ import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
 import '../../services/remote/remote_paths.dart';
+import 'storage_card_colors.dart';
 import '../../services/remote/remote_client.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../../models/network_connection_model.dart';
@@ -189,10 +190,10 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     final address = '$scheme://${conn.host}$root';
     final typeLabel = conn.type == 'LAN/SMB' ? 'SMB' : (conn.type == 'WebDav' ? 'WebDAV' : conn.type);
 
-    final gradientColors = isDark
-        ? const [Color(0xFF4C1D95), Color(0xFF2E1065)]
-        : const [Color(0xFF7C3AED), Color(0xFF6D28D9)];
-    final accentColor = isDark ? const Color(0xFFC4B5FD) : Colors.white;
+    // Settings > Appearance > Storage Card Colors (built-in purple by default)
+    final cardStyle = StorageCardStyle.forKind('remote', context.read<FileManagerProvider>(), Theme.of(context));
+    final gradientColors = cardStyle.gradient;
+    final accentColor = cardStyle.accent;
     final iconBgColor = isDark ? accentColor.withOpacity(0.15) : Colors.white.withOpacity(0.25);
     final iconBorderColor = isDark ? accentColor.withOpacity(0.3) : Colors.white.withOpacity(0.4);
 
@@ -372,28 +373,14 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     IconData iconData;
     Color accentColor;
 
-    if (vol.isInternal) {
-      gradientColors = isDark
-          ? [
-              Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.15), const Color(0xFF181818)),
-              Color.alphaBlend(theme.colorScheme.primary.withOpacity(0.05), const Color(0xFF0C0C0C)),
-            ]
-          : [theme.colorScheme.primary, theme.colorScheme.primary.withOpacity(0.82)];
-      iconData = Icons.phone_android_outlined; // same glyph as Files by Google
-      accentColor = isDark ? theme.colorScheme.primary : Colors.white;
-    } else if (!vol.isUsb) {
-      gradientColors = isDark
-          ? const [Color(0xFF312E81), Color(0xFF1E1B4B)]
-          : const [Color(0xFF4F46E5), Color(0xFF4338CA)];
-      iconData = Icons.sd_card_outlined; // same glyph as Files by Google
-      accentColor = isDark ? const Color(0xFF818CF8) : Colors.white;
-    } else {
-      gradientColors = isDark
-          ? const [Color(0xFF115E59), Color(0xFF0F4C46)]
-          : const [Color(0xFF0D9488), Color(0xFF0F766E)];
-      iconData = Icons.usb_rounded;
-      accentColor = isDark ? const Color(0xFF2DD4BF) : Colors.white;
-    }
+    // Colors: Settings > Appearance > Storage Card Colors, else the built-in look
+    final kind = vol.isInternal ? 'internal' : (vol.isUsb ? 'usb' : 'sd');
+    final cardStyle = StorageCardStyle.forKind(kind, provider, theme);
+    gradientColors = cardStyle.gradient;
+    accentColor = cardStyle.accent;
+    iconData = vol.isInternal
+        ? Icons.phone_android_outlined // same glyph as Files by Google
+        : (vol.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined);
 
     final iconBgColor = isDark ? accentColor.withOpacity(0.15) : Colors.white.withOpacity(0.25);
     final iconBorderColor = isDark ? accentColor.withOpacity(0.3) : Colors.white.withOpacity(0.4);

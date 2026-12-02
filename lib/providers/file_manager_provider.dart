@@ -555,6 +555,24 @@ class FileManagerProvider extends ChangeNotifier {
   bool _showRestrictedDirectories = PreferencesService.getShowRestrictedDirectories();
   bool get showRestrictedDirectories => _showRestrictedDirectories;
 
+  /// Home storage card colors (Settings > Appearance > Storage Card Colors).
+  static const cardKinds = ['internal', 'sd', 'usb', 'remote'];
+  final Map<String, int?> _cardColors = {
+    for (final k in cardKinds) k: PreferencesService.getCardColor(k),
+  };
+
+  /// Custom color for a storage card kind, or null for the default look.
+  Color? cardColor(String kind) {
+    final v = _cardColors[kind];
+    return v == null ? null : Color(v);
+  }
+
+  void setCardColor(String kind, Color? color) {
+    _cardColors[kind] = color?.toARGB32();
+    PreferencesService.saveCardColor(kind, color?.toARGB32());
+    notifyListeners();
+  }
+
   bool _showScrollbar = PreferencesService.getShowScrollbar();
   /// Folder view scrollbar (FastScrollbar).
   bool get showScrollbar => _showScrollbar;

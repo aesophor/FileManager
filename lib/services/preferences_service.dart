@@ -76,6 +76,17 @@ class PreferencesService {
   }
 
   // Back past a volume's top folder continues into restricted system folders (/storage, /)
+  /// Home storage card color per kind ('internal', 'sd', 'usb', 'remote'); null = default.
+  static int? getCardColor(String kind) => _prefs?.getInt('card_color_$kind');
+
+  static Future<void> saveCardColor(String kind, int? argb) async {
+    if (argb == null) {
+      await _prefs?.remove('card_color_$kind');
+    } else {
+      await _prefs?.setInt('card_color_$kind', argb);
+    }
+  }
+
   static bool getShowScrollbar() => _prefs?.getBool('show_scrollbar') ?? true;
 
   static Future<void> saveShowScrollbar(bool val) async {

@@ -36,6 +36,12 @@ class RemoteSpace {
   int get used => (total - free).clamp(0, total);
 }
 
+/// Whether a file name sent by a server is safe to use as one path segment, here
+/// and in local paths (downloads join it onto a local folder): a hostile server
+/// could send '..' or 'a/../../x' to write outside the target folder.
+bool isSafeRemoteName(String name) =>
+    name.isNotEmpty && name != '.' && name != '..' && !name.contains('/') && !name.contains('\x00');
+
 abstract class RemoteClient {
   Future<void> connect();
   Future<void> disconnect();

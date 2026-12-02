@@ -31,6 +31,9 @@ class FtpRemoteClient implements RemoteClient {
     if (!success) {
       throw Exception('FTP connection failed: could not connect to $host:$port');
     }
+    // Binary transfers: ftpconnect starts in ASCII mode (TYPE A), which rewrites
+    // line endings and corrupted every non-text file in both directions.
+    await _ftpConnect!.setTransferType(TransferType.binary);
   }
 
   @override
@@ -56,7 +59,7 @@ class FtpRemoteClient implements RemoteClient {
 
     final list = <RemoteFileItem>[];
     for (final entry in allEntries) {
-      if (entry.name == '.' || entry.name == '..') continue;
+      if (!isSafeRemoteName(entry.name)) continue;
       if (entry.type == FTPEntryType.unknown) continue;
 
       final fullPath = path == '/' ? '/${entry.name}' : '$path/${entry.name}';
@@ -95,6 +98,10 @@ class FtpRemoteClient implements RemoteClient {
   Future<void> delete(String path, bool isDir) async {
     if (_ftpConnect == null) throw Exception('FTP not connected');
     if (isDir) {
+      // A symlink to a folder is listed as a plain folder (MLSD type=dir), and
+      // descending into it deleted the link target's files. DELE removes a link
+      // but always fails on a real folder, so try it first.
+      if (await _ftpConnect!.deleteFile(path)) return;
       // Own recursion: ftpconnect's deleteDirectory also descends into MLSD
       // cdir/pdir entries ('.', '..') and symlinks, which can empty the parent or a
       // link's target. Only real folders are descended into here.
@@ -102,7 +109,7 @@ class FtpRemoteClient implements RemoteClient {
       final entries = await _ftpConnect!.listDirectoryContent();
       for (final e in entries) {
         final name = e.name;
-        if (name.isEmpty || name == '.' || name == '..' || name.contains('/')) continue;
+        if (!isSafeRemoteName(name)) continue;
         final child = path.endsWith('/') ? '$path$name' : '$path/$name';
         if (e.type == FTPEntryType.dir) {
           await delete(child, true);

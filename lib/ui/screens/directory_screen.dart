@@ -1245,10 +1245,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         default:
                           iconData = Icons.wifi;
                       }
+                      // Same row layout as the Local Storage rows above, so icons line up
                       return ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
                         leading: Container(
-                          width: 42,
-                          height: 42,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             color: theme.colorScheme.primary.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(12),
@@ -1263,7 +1266,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           conn.displayName,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
-                            fontSize: 16,
+                            fontSize: 15,
                           ),
                         ),
                         subtitle: Text(
@@ -1273,14 +1276,29 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             color: theme.colorScheme.onSurface.withOpacity(0.6),
                           ),
                         ),
-                        trailing: IconButton(
-                          icon: Icon(
-                            Icons.eject_rounded,
-                            size: 22,
-                            color: theme.colorScheme.onSurface.withOpacity(0.7),
+                        // No button padding: lines up with the ✓ / 🔗 icons above
+                        // A bare icon (an M3 IconButton keeps a 40 px minimum size and
+                        // centers the icon in it, which pushed ⏏ left of ✓ / 🔗)
+                        // ✓ for the connection being browsed, left of ⏏ (⏏ stays in
+                        // line with the icons above)
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (RemotePaths.connId(provider.rootPath) == conn.id) ...[
+                              Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                              const SizedBox(width: 12),
+                            ],
+                            InkResponse(
+                          radius: 20,
+                          child: Tooltip(
+                            message: 'Unmount',
+                            child: Icon(
+                              Icons.eject_rounded,
+                              size: 24,
+                              color: theme.colorScheme.onSurface.withOpacity(0.7),
+                            ),
                           ),
-                          tooltip: 'Unmount',
-                          onPressed: () async {
+                          onTap: () async {
                             // Same confirmation as the drawer's ⏏
                             final ok = await showDialog<bool>(
                               context: ctx,
@@ -1300,6 +1318,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             Navigator.pop(ctx);
                             _showStorageVolumeModal(context, provider);
                           },
+                        ),
+                          ],
                         ),
                         onTap: () {
                           Navigator.pop(ctx);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../widgets/storage_card_colors.dart';
+import '../../core/catppuccin.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../widgets/quick_categories_grid.dart';
@@ -1819,21 +1820,8 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
 // ----------------------------------------------------
 
 String _getAccentColorLabel(String option) {
-  switch (option) {
-    case 'dynamic': return 'Material You (Dynamic Wallpaper Colors)';
-    case 'orange': return 'Vibrant Orange';
-    case 'purple': return 'Royal Purple';
-    case 'green': return 'Emerald Green';
-    case 'red': return 'Crimson Red';
-    case 'gold': return 'Amber Gold';
-    case 'pink': return 'Cyberpunk Pink';
-    case 'sapphire': return 'Sapphire Blue';
-    case 'forest': return 'Forest Green';
-    case 'peach': return 'Sunset Peach';
-    case 'blue':
-    default:
-      return 'Original Default (Signature Blue)';
-  }
+  if (option == 'dynamic') return 'Material You (Dynamic Wallpaper Colors)';
+  return 'Catppuccin ${(Catppuccin.byKey(option) ?? Catppuccin.byKey('cat_blue')!).name}';
 }
 
 String _getFolderIconLabel(String option) {
@@ -2047,19 +2035,16 @@ void _showThemePickerDialog(BuildContext context, FileManagerProvider fileManage
     backgroundColor: theme.scaffoldBackgroundColor,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (ctx) {
-      final current = fileManager.accentColorOption;
+      // Older keys (e.g. 'blue') select their nearest Catppuccin color
+      final current = fileManager.accentColorOption == 'dynamic'
+          ? 'dynamic'
+          : (Catppuccin.byKey(fileManager.accentColorOption)?.key ?? 'cat_blue');
+      final isDark = theme.brightness == Brightness.dark;
       final options = [
-        {'key': 'blue', 'name': 'Original Default (Signature Blue)', 'color': const Color(0xFF369FE7)},
         {'key': 'dynamic', 'name': 'Material You (Dynamic Wallpaper Colors)', 'color': Colors.teal},
-        {'key': 'orange', 'name': 'Vibrant Orange', 'color': const Color(0xFFFF6D00)},
-        {'key': 'purple', 'name': 'Royal Purple', 'color': const Color(0xFF8E24AA)},
-        {'key': 'green', 'name': 'Emerald Green', 'color': const Color(0xFF00C853)},
-        {'key': 'red', 'name': 'Crimson Red', 'color': const Color(0xFFD50000)},
-        {'key': 'gold', 'name': 'Amber Gold', 'color': const Color(0xFFFFD600)},
-        {'key': 'pink', 'name': 'Cyberpunk Pink', 'color': const Color(0xFFFF2E93)},
-        {'key': 'sapphire', 'name': 'Sapphire Blue', 'color': const Color(0xFF0F52BA)},
-        {'key': 'forest', 'name': 'Forest Green', 'color': const Color(0xFF228B22)},
-        {'key': 'peach', 'name': 'Sunset Peach', 'color': const Color(0xFFFF7F50)},
+        // Catppuccin accents: Mocha in dark mode, Latte in light mode
+        for (final c in Catppuccin.all)
+          {'key': c.key, 'name': 'Catppuccin ${c.name}', 'color': isDark ? c.mocha : c.latte},
       ];
 
       return SafeArea(
@@ -2103,9 +2088,11 @@ void _showThemePickerDialog(BuildContext context, FileManagerProvider fileManage
                             color: key == 'dynamic' ? theme.colorScheme.primary : color,
                             shape: BoxShape.circle,
                           ),
-                          child: key == 'dynamic' 
+                          child: key == 'dynamic'
                               ? const Icon(Icons.palette_outlined, color: Colors.white, size: 20)
-                              : isSelected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
+                              : isSelected
+                                  ? Icon(Icons.check, color: isDark ? Catppuccin.mochaBase : Colors.white, size: 20)
+                                  : null,
                         ),
                         title: Text(name, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
                         trailing: isSelected ? Icon(Icons.radio_button_checked, color: theme.colorScheme.primary) : const Icon(Icons.radio_button_unchecked, color: Colors.grey),

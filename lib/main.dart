@@ -281,7 +281,9 @@ class _NFileAppState extends State<NFileApp> {
     return Consumer<FileManagerProvider>(
       builder: (context, fileManager, _) {
         final currentAccentOption = fileManager.accentColorOption;
-        final baseSeedColor = PreferencesService.getSeedColor(currentAccentOption);
+        // Catppuccin: Latte color for the light theme, Mocha for the dark theme
+        final lightSeedColor = PreferencesService.getSeedColor(currentAccentOption, dark: false);
+        final darkSeedColor = PreferencesService.getSeedColor(currentAccentOption, dark: true);
 
         // Set in Settings > Appearance & Themes > Theme (default: follow system)
         final activeThemeMode = PreferencesService.getThemeMode();
@@ -295,8 +297,8 @@ class _NFileAppState extends State<NFileApp> {
               navigatorKey: navigatorKey,
               title: 'File Manager',
               debugShowCheckedModeBanner: false,
-              theme: AppTheme.getAppTheme(light: true, seed: baseSeedColor, customScheme: activeLightScheme, fontFamily: fileManager.fontFamilyOption),
-              darkTheme: AppTheme.getAppTheme(light: false, pitchBlack: fileManager.amoledMode, seed: baseSeedColor, customScheme: activeDarkScheme, fontFamily: fileManager.fontFamilyOption),
+              theme: AppTheme.getAppTheme(light: true, seed: lightSeedColor, customScheme: activeLightScheme, fontFamily: fileManager.fontFamilyOption),
+              darkTheme: AppTheme.getAppTheme(light: false, pitchBlack: fileManager.amoledMode, seed: darkSeedColor, customScheme: activeDarkScheme, fontFamily: fileManager.fontFamilyOption),
               themeMode: activeThemeMode,
               builder: (context, child) {
                 final isDark = activeThemeMode == ThemeMode.system
@@ -304,8 +306,8 @@ class _NFileAppState extends State<NFileApp> {
                     : (activeThemeMode == ThemeMode.dark);
                 
                 final theme = isDark
-                    ? AppTheme.getAppTheme(light: false, pitchBlack: fileManager.amoledMode, seed: baseSeedColor, customScheme: activeDarkScheme, fontFamily: fileManager.fontFamilyOption)
-                    : AppTheme.getAppTheme(light: true, seed: baseSeedColor, customScheme: activeLightScheme, fontFamily: fileManager.fontFamilyOption);
+                    ? AppTheme.getAppTheme(light: false, pitchBlack: fileManager.amoledMode, seed: darkSeedColor, customScheme: activeDarkScheme, fontFamily: fileManager.fontFamilyOption)
+                    : AppTheme.getAppTheme(light: true, seed: lightSeedColor, customScheme: activeLightScheme, fontFamily: fileManager.fontFamilyOption);
 
                 final navBarColor = theme.scaffoldBackgroundColor;
 

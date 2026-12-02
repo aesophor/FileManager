@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../core/catppuccin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/file_manager_provider.dart';
 import '../models/custom_shortcut_model.dart';
@@ -288,7 +289,7 @@ class PreferencesService {
   static const String _keyFontFamily = 'font_family';
 
   static String getAccentColor() {
-    return _prefs?.getString(_keyAccentColor) ?? 'blue';
+    return _prefs?.getString(_keyAccentColor) ?? 'cat_blue';
   }
 
   static Future<void> saveAccentColor(String val) async {
@@ -304,22 +305,11 @@ class PreferencesService {
     await _prefs?.setString(_keyFontFamily, val);
   }
 
-  static Color getSeedColor(String name) {
-    switch (name) {
-      case 'orange': return const Color(0xFFFF6D00);
-      case 'purple': return const Color(0xFF8E24AA);
-      case 'green': return const Color(0xFF00C853);
-      case 'red': return const Color(0xFFD50000);
-      case 'gold': return const Color(0xFFFFD600);
-      case 'pink': return const Color(0xFFFF2E93);
-      case 'sapphire': return const Color(0xFF0F52BA);
-      case 'forest': return const Color(0xFF228B22);
-      case 'peach': return const Color(0xFFFF7F50);
-      case 'blue': return const Color(0xFF369FE7);
-      case 'dynamic':
-      default:
-        return const Color(0xFF369FE7);
-    }
+  /// Accent color for an Accent Color option: a Catppuccin color, Mocha in dark
+  /// mode and Latte in light mode (older keys map to the nearest one).
+  static Color getSeedColor(String name, {required bool dark}) {
+    final c = Catppuccin.byKey(name) ?? Catppuccin.byKey('cat_blue')!;
+    return dark ? c.mocha : c.latte;
   }
 
   static const String _keyFolderIconStyle = 'folder_icon_style';

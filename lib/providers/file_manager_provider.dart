@@ -30,11 +30,6 @@ import '../services/background_archive_service.dart';
 import '../services/pin_service.dart';
 import '../models/network_connection_model.dart';
 import '../services/remote/remote_client.dart';
-import '../services/remote/ftp_client.dart';
-import '../services/remote/sftp_client.dart';
-import '../services/remote/webdav_client.dart';
-import '../services/remote/lan_client.dart';
-import '../services/remote/saf_client.dart';
 import '../services/remote/remote_paths.dart';
 import '../services/network_connections_service.dart';
 import '../services/remote/remote_sessions.dart';
@@ -2457,25 +2452,11 @@ class FileManagerProvider extends ChangeNotifier {
       return;
     }
 
+    // Same factory as the folder view (SFTP host key pinning included)
     RemoteClient? client;
-    if (conn.type == 'FTP') {
-      client = FtpRemoteClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
-    } else if (conn.type == 'SFTP') {
-      client = SftpRemoteClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
-    } else if (conn.type == 'WebDav') {
-      client = WebDavRemoteClient(
-        host: conn.host,
-        port: conn.port,
-        username: conn.username,
-        password: conn.password,
-        protocol: conn.protocol,
-        rootPath: conn.rootPath,
-      );
-    } else if (conn.type == 'LAN/SMB') {
-      client = LanClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
-    } else if (conn.type == 'saf') {
-      client = SafRemoteClient(rootUri: conn.rootPath);
-    }
+    try {
+      client = RemoteSessions.createClient(conn);
+    } catch (_) {}
 
     if (client == null) {
       activeTab.isLoading = false;

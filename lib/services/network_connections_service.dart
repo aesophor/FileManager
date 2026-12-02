@@ -43,8 +43,17 @@ class NetworkConnectionsService {
     revision.value++;
   }
 
+  /// SFTP host key pinned for a connection on first connect (trust on first use).
+  static String? hostKey(String id) => _prefs?.getString('host_key_$id');
+
+  static Future<void> setHostKey(String id, String key) async {
+    await init();
+    await _prefs?.setString('host_key_$id', key);
+  }
+
   static Future<void> deleteConnection(String id) async {
     await init();
+    await _prefs?.remove('host_key_$id');
     final current = getConnections();
     current.removeWhere((c) => c.id == id);
     final str = json.encode(current.map((e) => e.toJson()).toList());

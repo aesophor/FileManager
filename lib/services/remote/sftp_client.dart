@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
@@ -9,6 +10,10 @@ class SftpRemoteClient implements RemoteClient {
   final String username;
   final String password;
   
+  /// Checks the server's host key ("<type> aa:bb:..", MD5 of the key) before the
+  /// password is sent; false aborts the connection. Null accepts any key.
+  final FutureOr<bool> Function(String hostKey)? verifyHostKey;
+
   SSHClient? _sshClient;
   SftpClient? _sftpClient;
 
@@ -17,17 +22,43 @@ class SftpRemoteClient implements RemoteClient {
     required this.port,
     required this.username,
     required this.password,
+    this.verifyHostKey,
   });
+
+  /// "ssh-ed25519 4f:2a:..": the form host keys are pinned in.
+  static String hostKeyString(String type, List<int> md5) =>
+      '$type ${md5.map((b) => b.toRadixString(16).padLeft(2, '0')).join(':')}';
 
   @override
   Future<void> connect() async {
     final socket = await SSHSocket.connect(host, port, timeout: const Duration(seconds: 15));
+    var rejected = false;
     _sshClient = SSHClient(
       socket,
       username: username,
       onPasswordRequest: () => password,
+      onVerifyHostKey: verifyHostKey == null
+          ? null
+          : (type, fingerprint) async {
+              final ok = await verifyHostKey!(hostKeyString(type, fingerprint));
+              rejected = !ok;
+              return ok;
+            },
     );
-    _sftpClient = await _sshClient!.sftp();
+    try {
+      _sftpClient = await _sshClient!.sftp();
+    } catch (e) {
+      _sshClient?.close();
+      _sshClient = null;
+      if (rejected) {
+        throw Exception(
+          "The server's identity (SSH host key) changed since this connection was added. "
+          'If the server was reinstalled, unmount the connection and add it again; '
+          'otherwise someone may be intercepting the connection.',
+        );
+      }
+      rethrow;
+    }
   }
 
   @override

@@ -247,10 +247,21 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
       // Step 3: Authenticating credentials in real time!
       RemoteClient? client;
+      // SFTP: the host key seen now is pinned once the connection is saved
+      String? sftpHostKey;
       if (_selectedType == 'FTP') {
         client = FtpRemoteClient(host: host, port: port, username: username, password: password);
       } else if (_selectedType == 'SFTP') {
-        client = SftpRemoteClient(host: host, port: port, username: username, password: password);
+        client = SftpRemoteClient(
+          host: host,
+          port: port,
+          username: username,
+          password: password,
+          verifyHostKey: (key) {
+            sftpHostKey = key;
+            return true;
+          },
+        );
       } else if (_selectedType == 'WebDav') {
         client = WebDavRemoteClient(
           host: host,
@@ -291,6 +302,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       );
 
       await NetworkConnectionsService.saveConnection(connection);
+      if (sftpHostKey != null) await NetworkConnectionsService.setHostKey(connection.id, sftpHostKey!);
 
       if (mounted) {
         setState(() {

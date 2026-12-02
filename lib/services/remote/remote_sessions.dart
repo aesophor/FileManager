@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../models/network_connection_model.dart';
+import '../network_connections_service.dart';
 import 'ftp_client.dart';
 import 'lan_client.dart';
 import 'remote_client.dart';
@@ -22,7 +23,21 @@ class RemoteSessions {
       case 'FTP':
         return FtpRemoteClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
       case 'SFTP':
-        return SftpRemoteClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
+        return SftpRemoteClient(
+          host: conn.host,
+          port: conn.port,
+          username: conn.username,
+          password: conn.password,
+          // Trust on first use, then refuse a different key
+          verifyHostKey: (key) async {
+            final known = NetworkConnectionsService.hostKey(conn.id);
+            if (known == null) {
+              await NetworkConnectionsService.setHostKey(conn.id, key);
+              return true;
+            }
+            return known == key;
+          },
+        );
       case 'WebDav':
         return WebDavRemoteClient(
           host: conn.host,

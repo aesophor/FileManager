@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../services/remote/remote_sessions.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
@@ -8,11 +9,6 @@ import '../../core/utils.dart';
 import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/remote/remote_client.dart';
-import '../../services/remote/ftp_client.dart';
-import '../../services/remote/sftp_client.dart';
-import '../../services/remote/webdav_client.dart';
-import '../../services/remote/lan_client.dart';
-import '../../services/remote/saf_client.dart';
 import '../../services/network_connections_service.dart';
 
 // Clipboard for remote→local operations
@@ -61,39 +57,8 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
 
   Future<void> _initClient() async {
     final conn = widget.connection;
-    if (conn.type == 'FTP') {
-      _client = FtpRemoteClient(
-        host: conn.host,
-        port: conn.port,
-        username: conn.username,
-        password: conn.password,
-      );
-    } else if (conn.type == 'SFTP') {
-      _client = SftpRemoteClient(
-        host: conn.host,
-        port: conn.port,
-        username: conn.username,
-        password: conn.password,
-      );
-    } else if (conn.type == 'WebDav') {
-      _client = WebDavRemoteClient(
-        host: conn.host,
-        port: conn.port,
-        username: conn.username,
-        password: conn.password,
-        protocol: conn.protocol,
-        rootPath: conn.rootPath,
-      );
-    } else if (conn.type == 'LAN/SMB') {
-      _client = LanClient(
-        host: conn.host,
-        port: conn.port,
-        username: conn.username,
-        password: conn.password,
-      );
-    } else if (conn.type == 'saf') {
-      _client = SafRemoteClient(rootUri: conn.rootPath);
-    }
+    // Same factory as the folder view (SFTP host key pinning included)
+    _client = RemoteSessions.createClient(conn);
 
     try {
       await _client?.connect();

@@ -207,15 +207,6 @@ class NFileDrawer extends StatelessWidget {
 
                     _buildDivider(context),
                     _buildSectionTitle(context, 'Navigation'),
-                    _buildDrawerTile(
-                      context,
-                      icon: Icons.search,
-                      title: 'Global Search',
-                      onTap: () {
-                        Navigator.pop(context);
-                        openGlobalSearch(context, onNavigateTab);
-                      },
-                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                       child: Theme(
@@ -280,6 +271,15 @@ class NFileDrawer extends StatelessWidget {
                             builder: (_) => const NetworkConnectionWizardScreen(),
                           ),
                         );
+                      },
+                    ),
+                    _buildDrawerTile(
+                      context,
+                      icon: Icons.search,
+                      title: 'Global Search',
+                      onTap: () {
+                        Navigator.pop(context);
+                        openGlobalSearch(context, onNavigateTab);
                       },
                     ),
 

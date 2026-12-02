@@ -69,6 +69,7 @@ class WebDavRemoteClient implements RemoteClient {
     }
     final response = await request.close();
     if (response.statusCode >= 400) {
+      await response.drain();
       throw Exception('Failed to connect to WebDAV: ${response.statusCode}');
     }
     await response.drain();
@@ -90,7 +91,6 @@ class WebDavRemoteClient implements RemoteClient {
     }
 
     final url = Uri.parse(_url(normalizedPath));
-    print('[WebDAV DEBUG] PROPFIND URL: $url');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '1');
     final auth = _authHeader();
@@ -99,14 +99,12 @@ class WebDavRemoteClient implements RemoteClient {
     }
     
     final response = await request.close();
-    print('[WebDAV DEBUG] Response status: ${response.statusCode}');
     if (response.statusCode >= 400) {
+      await response.drain();
       throw Exception('WebDAV list error: ${response.statusCode}');
     }
 
     final body = await response.transform(utf8.decoder).join();
-    print('[WebDAV DEBUG] Response body length: ${body.length}');
-    print('[WebDAV DEBUG] Response body: $body');
     final document = xml.XmlDocument.parse(body);
     
     // Find response tags under any namespace prefix case-insensitively
@@ -136,9 +134,9 @@ class WebDavRemoteClient implements RemoteClient {
         href = raw;
       }
       
-      if (href == normalizedPath || href == normalizedPath.substring(0, normalizedPath.length - 1)) {
-        continue;
-      }
+      // The folder itself (with or without a trailing slash, any encoding)
+      String bare(String x) => x.length > 1 && x.endsWith('/') ? x.substring(0, x.length - 1) : x;
+      if (bare(href) == bare(normalizedPath)) continue;
 
       final propstats = element.children
           .whereType<xml.XmlElement>()
@@ -183,7 +181,7 @@ class WebDavRemoteClient implements RemoteClient {
           ? href.substring(0, href.length - 1).split('/').last 
           : href.split('/').last;
 
-      if (name.isEmpty) continue;
+      if (!isSafeRemoteName(name)) continue;
 
       list.add(RemoteFileItem(
         name: name,
@@ -217,7 +215,9 @@ class WebDavRemoteClient implements RemoteClient {
 
   @override
   Future<void> delete(String path, bool isDir) async {
-    final url = Uri.parse(_url(path));
+    // Collections are addressed with a trailing slash; some servers redirect or
+    // refuse DELETE on a folder without it
+    final url = Uri.parse(_url(isDir && !path.endsWith('/') ? '$path/' : path));
     final request = await _httpClient.openUrl('DELETE', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -241,16 +241,20 @@ class WebDavRemoteClient implements RemoteClient {
     }
     request.headers.set('Depth', '0');
     request.headers.contentType = ContentType('application', 'xml', charset: 'utf-8');
-    request.write('<?xml version="1.0" encoding="utf-8"?>'
+    // Fixed length, not chunked: some servers mishandle a chunked PROPFIND body
+    // and answer out of step ("unsolicited response")
+    final body = utf8.encode('<?xml version="1.0" encoding="utf-8"?>'
         '<d:propfind xmlns:d="DAV:"><d:prop><d:quota-available-bytes/><d:quota-used-bytes/></d:prop></d:propfind>');
+    request.headers.contentLength = body.length;
+    request.add(body);
     final response = await request.close();
     if (response.statusCode >= 400) {
       await response.drain();
       return null;
     }
-    final body = await response.transform(utf8.decoder).join();
+    final reply = await response.transform(utf8.decoder).join();
     int? value(String name) {
-      final m = RegExp('<[^>]*$name[^>]*>\\s*(\\d+)\\s*<', caseSensitive: false).firstMatch(body);
+      final m = RegExp('<[^>]*$name[^>]*>\\s*(\\d+)\\s*<', caseSensitive: false).firstMatch(reply);
       return m == null ? null : int.tryParse(m.group(1)!);
     }
     final avail = value('quota-available-bytes');
@@ -286,6 +290,7 @@ class WebDavRemoteClient implements RemoteClient {
     }
     final response = await request.close();
     if (response.statusCode >= 400) {
+      await response.drain();
       throw Exception('WebDAV download error: ${response.statusCode}');
     }
 
@@ -337,13 +342,15 @@ class WebDavRemoteClient implements RemoteClient {
     int uploaded = 0;
     onProgress(0.0);
 
-    await for (final chunk in localFile.openRead()) {
-      request.add(chunk);
+    // addStream waits for the socket to take each chunk; request.add in a loop
+    // queued the whole file in memory (large uploads ran the app out of memory)
+    await request.addStream(localFile.openRead().map((chunk) {
       uploaded += chunk.length;
       if (totalSize > 0) {
         onProgress((uploaded / totalSize).clamp(0.0, 1.0));
       }
-    }
+      return chunk;
+    }));
 
     final response = await request.close();
     await response.drain();

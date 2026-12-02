@@ -555,6 +555,16 @@ class FileManagerProvider extends ChangeNotifier {
   bool _showRestrictedDirectories = PreferencesService.getShowRestrictedDirectories();
   bool get showRestrictedDirectories => _showRestrictedDirectories;
 
+  bool _showScrollbar = PreferencesService.getShowScrollbar();
+  /// Folder view scrollbar (FastScrollbar).
+  bool get showScrollbar => _showScrollbar;
+
+  void toggleShowScrollbar() {
+    _showScrollbar = !_showScrollbar;
+    PreferencesService.saveShowScrollbar(_showScrollbar);
+    notifyListeners();
+  }
+
   void toggleRestrictedDirectories() {
     _showRestrictedDirectories = !_showRestrictedDirectories;
     PreferencesService.saveShowRestrictedDirectories(_showRestrictedDirectories);

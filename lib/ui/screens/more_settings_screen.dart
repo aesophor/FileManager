@@ -110,6 +110,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final defaultBrowseVis = _shouldShow('Default to Browse Screen', 'Directly launch into the Browse storage explorer on app start');
     final showFloatingVis = _shouldShow("Show Floating '+' Button", 'Enable quick creation (+) button at bottom of Browse screen');
     final showHiddenVis = _shouldShow('Show Hidden Files', 'Display system files and folders starting with a dot (.)');
+    final scrollbarVis = _shouldShow('Scrollbar', 'Show a scrollbar in folders; hold and drag it to jump through long folders');
     final showRestrictedVis = _shouldShow('Restricted Directories', 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)');
     final folderFileCountVis = _shouldShow('Show Folder & File Count Header', 'Display total folders and files count under storage title bar');
     final use24HourVis = _shouldShow('Use 24-Hour Time Format', 'Toggle between 12-hour (AM/PM) and 24-hour time formatting across lists');
@@ -143,6 +144,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       showAddressBarVis,
       showFloatingVis,
       showHiddenVis,
+      scrollbarVis,
       showRestrictedVis,
       highlightFolderVis,
       multipleTabsVis,
@@ -615,6 +617,21 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           ),
                         ),
                         onTap: () => fileManager.toggleHiddenFiles(),
+                      ),
+                    if (scrollbarVis)
+                      SettingsTile(
+                        icon: Icons.swap_vert_rounded,
+                        title: 'Scrollbar',
+                        subtitle: 'Show a scrollbar in folders; hold and drag it to jump through long folders',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.showScrollbar,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleShowScrollbar(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleShowScrollbar(),
                       ),
                     if (showRestrictedVis)
                       SettingsTile(
@@ -1322,6 +1339,20 @@ class ExplorerSettingsScreen extends StatelessWidget {
                 ),
               ),
               onTap: () => fileManager.toggleHiddenFiles(),
+            ),
+            SettingsTile(
+              icon: Icons.swap_vert_rounded,
+              title: 'Scrollbar',
+              subtitle: 'Show a scrollbar in folders; hold and drag it to jump through long folders',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showScrollbar,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleShowScrollbar(),
+                ),
+              ),
+              onTap: () => fileManager.toggleShowScrollbar(),
             ),
             SettingsTile(
               icon: Icons.lock_outline,

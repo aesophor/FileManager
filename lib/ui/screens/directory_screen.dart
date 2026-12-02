@@ -9,6 +9,7 @@ import '../../models/folder_tab_model.dart';
 import '../../models/drag_payload.dart';
 import '../widgets/file_filter_bottom_sheet.dart';
 import '../widgets/file_item.dart';
+import '../widgets/fast_scrollbar.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_grid_item.dart';
 import '../widgets/folder_grid_item.dart';
@@ -1949,7 +1950,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             : (provider.activeTab.loadError != null &&
                                   !provider.activeTab.isSearchActive)
                             ? _buildLoadError(context, provider)
-                            : CustomScrollView(
+                            : FastScrollbar(
+                                controller: _scrollController,
+                                enabled: provider.showScrollbar,
+                                child: CustomScrollView(
                                 controller: _scrollController,
                                 physics: const BouncingScrollPhysics(
                                   parent: AlwaysScrollableScrollPhysics(),
@@ -2572,6 +2576,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                             ),
                                     ),
                                 ],
+                              ),
                               ),
                       );
                     },

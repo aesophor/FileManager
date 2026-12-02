@@ -76,6 +76,12 @@ class PreferencesService {
   }
 
   // Back past a volume's top folder continues into restricted system folders (/storage, /)
+  static bool getShowScrollbar() => _prefs?.getBool('show_scrollbar') ?? true;
+
+  static Future<void> saveShowScrollbar(bool val) async {
+    await _prefs?.setBool('show_scrollbar', val);
+  }
+
   static bool getShowRestrictedDirectories() => _prefs?.getBool('show_restricted_directories') ?? false;
 
   static Future<void> saveShowRestrictedDirectories(bool val) async {

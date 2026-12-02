@@ -346,6 +346,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         title: const Text('Save changes?'),
         content: Text('"${p.basename(widget.filePath)}" has unsaved changes.'),
         actions: [
+          // Cancel = stay in the editor (same as tapping outside the dialog)
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, 'discard'), child: const Text('Discard')),
           FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Save')),
         ],

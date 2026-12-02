@@ -269,7 +269,17 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
         final theme = Theme.of(context);
         final size = MediaQuery.of(context).size;
         
-        return Positioned(
+        // Tapping anywhere outside the bar and the dropdown applies the typed path.
+        // The barrier swallows that tap so it doesn't also hit the file list.
+        final bar = _barRect();
+        Widget barrier(Rect r) => Positioned.fromRect(
+              rect: r,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _commitFromOutsideTap,
+              ),
+            );
+        final dropdown = Positioned(
           width: _layerLink.leaderSize?.width ?? size.width - 32,
           child: CompositedTransformFollower(
             link: _layerLink,
@@ -376,10 +386,47 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
             ),
           ),
         );
+        if (bar == null) return dropdown;
+        // Four strips around the bar, so the bar's own buttons and text stay usable
+        return Stack(
+          children: [
+            barrier(Rect.fromLTRB(0, 0, size.width, bar.top)),
+            barrier(Rect.fromLTRB(0, bar.bottom, size.width, size.height)),
+            barrier(Rect.fromLTRB(0, bar.top, bar.left, bar.bottom)),
+            barrier(Rect.fromLTRB(bar.right, bar.top, size.width, bar.bottom)),
+            dropdown,
+          ],
+        );
       },
     );
 
     Overlay.of(context).insert(_overlayEntry!);
+  }
+
+  /// The address bar's box in the overlay's coordinates.
+  Rect? _barRect() {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay = Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null || !box.hasSize) return null;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    return topLeft & box.size;
+  }
+
+  /// Tap outside while editing: go to the typed path, or just close when unchanged.
+  void _commitFromOutsideTap() {
+    if (!_isEditing) return;
+    final provider = context.read<FileManagerProvider>();
+    final current = RemotePaths.isRemote(provider.currentPath)
+        ? RemotePaths.display(provider.currentPath)
+        : provider.currentPath;
+    final typed = _controller.text.trim();
+    String norm(String s) => s.length > 1 && s.endsWith('/') ? s.substring(0, s.length - 1) : s;
+    if (typed.isEmpty || norm(typed) == norm(current)) {
+      _stopEditing();
+    } else {
+      _stopEditing();
+      _submitNavigation();
+    }
   }
 
   void _hideSuggestionsDropdown() {

@@ -35,7 +35,11 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
           builder: (context, operation, child) {
             if (operation == null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (Navigator.canPop(context)) {
+                // Only while this dialog is the top route: it rebuilds during its exit
+                // animation, and a second pop would close whatever opened next.
+                if (!context.mounted) return;
+                final route = ModalRoute.of(context);
+                if (route != null && route.isCurrent) {
                   Navigator.pop(context);
                 }
               });

@@ -85,4 +85,12 @@ class RemoteSessions {
 
   /// Closes the session for a connection (e.g. when it is unmounted / deleted).
   static Future<void> close(String id) => _drop(id);
+
+  /// Closes every session: aborts transfers that are stuck waiting on a server
+  /// (Cancel in the progress dialog). The next call reconnects.
+  static Future<void> closeAll() async {
+    for (final id in _clients.keys.toList()) {
+      await _drop(id);
+    }
+  }
 }

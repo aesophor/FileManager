@@ -175,7 +175,13 @@ class FileManagerProvider extends ChangeNotifier {
 
   void cancelOperation() {
     _isOperationCancelled = true;
+    // Network transfers can be stuck waiting on the server: drop the sessions so
+    // the pending call fails right away (the next action reconnects).
+    if (_remoteTransferActive) RemoteSessions.closeAll();
   }
+
+  /// True while a network download / upload runs (Cancel then closes sessions).
+  bool _remoteTransferActive = false;
 
   void reloadPreferences() {
     _sortType = PreferencesService.getSortType();
@@ -3336,21 +3342,22 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     report(0);
-    if (context.mounted) FileOperationProgressDialog.show(context, this);
+    final dialogClosed = context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
+    _remoteTransferActive = true;
     try {
       await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
       if (_isOperationCancelled) return null;
       _remoteCacheOrigins[local] = path;
       return local;
     } catch (e) {
-      _notifyRemote('Download failed: ${_errorText(e)}');
+      if (!_isOperationCancelled) _notifyRemote('Download failed: ${_errorText(e)}');
       return null;
     } finally {
+      _remoteTransferActive = false;
       progressNotifier.value = null;
-      // The progress dialog closes itself in a post-frame callback; wait for it so
-      // the viewer / chooser opened next isn't the route that gets popped.
-      await WidgetsBinding.instance.endOfFrame;
-      await WidgetsBinding.instance.endOfFrame;
+      // The progress dialog pops itself (top route) once progress is null; wait
+      // until it is really gone so the viewer / chooser opened next isn't popped.
+      await dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
     }
   }
 
@@ -3405,6 +3412,7 @@ class FileManagerProvider extends ChangeNotifier {
 
     final errors = <String>[];
     var moved = 0;
+    _remoteTransferActive = true;
     try {
       final tempDir = (await getTemporaryDirectory()).path;
       final existing = await _namesIn(destDir);
@@ -3516,8 +3524,9 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
-      errors.add(_errorText(e));
+      errors.add(_isOperationCancelled ? 'Cancelled' : _errorText(e));
     } finally {
+      _remoteTransferActive = false;
       progressNotifier.value = null;
     }
 

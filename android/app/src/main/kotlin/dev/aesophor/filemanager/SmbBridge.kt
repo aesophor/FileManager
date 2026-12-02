@@ -53,10 +53,24 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         fun share(name: String): DiskShare {
             val cached = shares[name]
             if (cached != null && cached.isConnected) return cached
-            val s = session.connectShare(name) as? DiskShare
-                ?: throw IllegalArgumentException("\"$name\" is not a disk share")
+            val s = openShare(name)
             shares[name] = s
             return s
+        }
+
+        /**
+         * smbj returns the existing tree connect for a share name, and a closed one
+         * only leaves its table shortly after close() (event bus). Wait until a live
+         * one comes back instead of using the closed one (hangs / "already closed").
+         */
+        fun openShare(name: String): DiskShare {
+            repeat(80) {
+                val s = session.connectShare(name) as? DiskShare
+                    ?: throw IllegalArgumentException("\"$name\" is not a disk share")
+                if (s.isConnected) return s
+                Thread.sleep(25)
+            }
+            throw IllegalStateException("Could not reopen share \"$name\"")
         }
 
         fun close() {
@@ -275,15 +289,12 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
      * folders created from this app didn't show up until reconnecting.
      */
     private fun listFresh(s: SmbSession, shareName: String, inner: String): List<Map<String, Any>> {
-        // smbj hands back an already-open tree connect with the same name: close it first.
+        // smbj hands back an already-open tree connect with the same name: close it
+        // first, then keep the new one for the following operations.
         s.shares.remove(shareName)?.let { runCatching { it.close() } }
-        val share = s.session.connectShare(shareName) as? DiskShare
-            ?: throw IllegalArgumentException("\"$shareName\" is not a disk share")
-        try {
-            return listDir(share, inner)
-        } finally {
-            runCatching { share.close() }
-        }
+        val share = s.openShare(shareName)
+        s.shares[shareName] = share
+        return listDir(share, inner)
     }
 
     private fun listDir(share: DiskShare, inner: String): List<Map<String, Any>> {

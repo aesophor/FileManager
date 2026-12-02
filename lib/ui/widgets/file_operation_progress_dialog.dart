@@ -38,7 +38,11 @@ class FileOperationProgressDialog extends StatelessWidget {
               // If progress is null, the operation is done or not started yet.
               // We automatically pop the dialog in a post-frame callback.
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (Navigator.canPop(context)) {
+                // Only while this dialog is the top route: it rebuilds during its exit
+                // animation, and a second pop would close whatever opened next.
+                if (!context.mounted) return;
+                final route = ModalRoute.of(context);
+                if (route != null && route.isCurrent) {
                   Navigator.pop(context);
                 }
               });

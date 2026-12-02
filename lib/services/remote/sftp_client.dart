@@ -48,10 +48,21 @@ class SftpRemoteClient implements RemoteClient {
     
     final list = <RemoteFileItem>[];
     for (final item in items) {
-      if (item.filename == '.' || item.filename == '..') continue;
-      final isDir = item.attr.isDirectory;
+      if (!isSafeRemoteName(item.filename)) continue;
       final fullPath = path == '/' ? '/${item.filename}' : '$path/${item.filename}';
-      
+      var isDir = item.attr.isDirectory;
+      var size = item.attr.size ?? 0;
+      // listdir reports links themselves: open a link to a folder as a folder
+      if (item.attr.isSymbolicLink) {
+        try {
+          final target = await _sftpClient!.stat(fullPath);
+          isDir = target.isDirectory;
+          size = isDir ? 0 : (target.size ?? 0);
+        } catch (_) {
+          // Broken link: list it as a file
+        }
+      }
+
       final modifyTimeSeconds = item.attr.modifyTime;
       final modifiedDate = modifyTimeSeconds != null
           ? DateTime.fromMillisecondsSinceEpoch(modifyTimeSeconds * 1000)
@@ -61,7 +72,7 @@ class SftpRemoteClient implements RemoteClient {
         name: item.filename,
         path: fullPath,
         isDirectory: isDir,
-        size: item.attr.size ?? 0,
+        size: size,
         modified: modifiedDate,
       ));
     }
@@ -78,9 +89,17 @@ class SftpRemoteClient implements RemoteClient {
   Future<void> delete(String path, bool isDir) async {
     if (_sftpClient == null) throw Exception('SFTP not connected');
     if (isDir) {
-      // rmdir only removes empty folders: delete the contents first
+      // A link to a folder is shown as a folder: remove the link, never what
+      // it points to
+      final own = await _sftpClient!.stat(path, followLink: false);
+      if (own.isSymbolicLink) {
+        await _sftpClient!.remove(path);
+        return;
+      }
+      // rmdir only removes empty folders: delete the contents first (listdir
+      // reports links as links, so they're removed, not descended into)
       for (final item in await _sftpClient!.listdir(path)) {
-        if (item.filename == '.' || item.filename == '..') continue;
+        if (!isSafeRemoteName(item.filename)) continue;
         await delete('$path/${item.filename}', item.attr.isDirectory);
       }
       await _sftpClient!.rmdir(path);

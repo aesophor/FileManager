@@ -557,6 +557,7 @@ class _CopyablePropertyRow extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: theme.colorScheme.primary),
                 ),
               ),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 7,
                 child: Row(
@@ -569,7 +570,8 @@ class _CopyablePropertyRow extends StatelessWidget {
                         softWrap: true,
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    // Keep long values (paths) off the copy icon
+                    const SizedBox(width: 12),
                     Icon(Icons.content_copy, size: 14, color: theme.colorScheme.onSurface.withOpacity(0.4)),
                   ],
                 ),

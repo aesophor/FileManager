@@ -446,7 +446,7 @@ class MainActivity : FlutterFragmentActivity() {
                     // Resolve a MediaStore content:// URI so other apps can read the file.
                     val path = call.argument<String>("path") ?: ""
                     val kind = call.argument<String>("action") ?: "view"
-                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                    val mime = call.argument<String>("mime") ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                         File(path).extension.lowercase()
                     ) ?: "*/*"
                     android.media.MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
@@ -491,16 +491,18 @@ class MainActivity : FlutterFragmentActivity() {
                     // Apps (other than File Manager) that can open a file of this type,
                     // for File Manager's own Open with chooser
                     val path = call.argument<String>("path") ?: ""
-                    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                    val mime = call.argument<String>("mime") ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                         File(path).extension.lowercase()
                     ) ?: "*/*"
                     val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(Uri.parse("content://dev.aesophor.filemanager/probe"), mime)
                     }
+                    // One row per app: some apps register several activities with the
+                    // same name (e.g. Calendar x3); keep the first of each package+label.
                     val seen = HashSet<String>()
                     val out = packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
                         .filter { it.activityInfo.packageName != packageName }
-                        .filter { seen.add(it.activityInfo.packageName + "/" + it.activityInfo.name) }
+                        .filter { seen.add(it.activityInfo.packageName + "|" + it.loadLabel(packageManager)) }
                         .map {
                             mapOf(
                                 "packageName" to it.activityInfo.packageName,

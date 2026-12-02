@@ -34,7 +34,7 @@ class OpenWithService {
 
     List<OpenWithApp> apps = const [];
     try {
-      final res = await _channel.invokeMethod<List<dynamic>>('queryViewers', {'path': path});
+      final res = await _channel.invokeMethod<List<dynamic>>('queryViewers', {'path': path, 'mime': _mimeOverride(path)});
       apps = (res ?? [])
           .map((e) => Map<String, String>.from(e as Map))
           .map((m) => OpenWithApp(m['packageName']!, m['activityName']!, m['label'] ?? m['packageName']!))
@@ -75,6 +75,7 @@ class OpenWithService {
     try {
       await _channel.invokeMethod('imageIntent', {
         'path': path,
+        'mime': _mimeOverride(path),
         'action': 'view',
         'packageName': packageName,
         'activityName': activityName,
@@ -83,6 +84,13 @@ class OpenWithService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Files without an extension have no MIME type; offer text apps when the
+  /// content is text instead of every app that accepts anything.
+  static String? _mimeOverride(String path) {
+    if (p.extension(path).isNotEmpty) return null;
+    return FileManagerProvider.looksLikeTextFile(path) ? 'text/plain' : null;
   }
 
   static void _snack(BuildContext context, String text) {

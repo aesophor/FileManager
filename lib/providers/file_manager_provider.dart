@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -2873,8 +2874,30 @@ class FileManagerProvider extends ChangeNotifier {
   /// Text/code files that open in the text editor on tap. Files without an
   /// extension are excluded: they go to "Open with" (⋮ > Edit still works).
   bool _isOpenableAsText(String path) {
-    if (p.extension(path).isEmpty) return false;
+    // No extension (e.g. "hosts", "README"): text if the content looks like text
+    if (p.extension(path).isEmpty) return looksLikeTextFile(path);
     return FileUtils.isTextOrCode(path);
+  }
+
+  /// Sniffs the first 4 KB: empty, or no NUL bytes and valid UTF-8 → text.
+  static bool looksLikeTextFile(String path) {
+    RandomAccessFile? raf;
+    try {
+      raf = File(path).openSync();
+      final bytes = raf.readSync(4096);
+      if (bytes.isEmpty) return true;
+      if (bytes.contains(0)) return false;
+      // Allow a multi-byte character cut off at the 4 KB boundary
+      final cut = bytes.length == 4096 ? bytes.sublist(0, bytes.length - 3) : bytes;
+      const Utf8Decoder(allowMalformed: false).convert(cut);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        raf?.closeSync();
+      } catch (_) {}
+    }
   }
 
   bool hasNativeViewer(String path) {

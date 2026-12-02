@@ -34,6 +34,8 @@ abstract class RemoteClient {
   Future<List<RemoteFileItem>> listDirectory(String path);
   Future<void> createDirectory(String path);
   Future<void> delete(String path, bool isDir);
+  /// Renames / moves [from] to [to] on the same server (full remote paths).
+  Future<void> rename(String from, String to);
   Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress);
   Future<void> uploadFile(String localPath, String remotePath, Function(double progress) onProgress);
 }

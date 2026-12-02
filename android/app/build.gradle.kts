@@ -65,6 +65,8 @@ android {
 
     packaging {
         jniLibs.useLegacyPackaging = false
+        // bouncycastle (via smbj) and jspecify both ship this OSGi manifest.
+        resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
 }
 
@@ -87,4 +89,6 @@ android.applicationVariants.configureEach {
 dependencies {
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("com.hierynomus:smbj:0.15.0")
+    implementation("com.rapid7.client:dcerpc:0.12.13")
 }

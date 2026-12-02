@@ -18,6 +18,10 @@ class SafRemoteClient implements RemoteClient {
   }
 
   @override
+  Future<void> rename(String from, String to) =>
+      Future.error(UnsupportedError('Rename is not supported for SAF folders'));
+
+  @override
   Future<List<RemoteFileItem>> listDirectory(String path) async {
     final String pathUri = (path == '/' || path == rootUri) ? '' : path;
     final List<dynamic> result = await _channel.invokeMethod('listDirectory', {

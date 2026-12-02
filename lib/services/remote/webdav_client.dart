@@ -39,6 +39,11 @@ class WebDavRemoteClient implements RemoteClient {
     return '$protocol://$sanitizedHost:$port';
   }
 
+  /// Full URL for a server path. Each segment is percent-encoded on its own, so
+  /// '#', '?' and '%' in names can't turn into a fragment / query / escape.
+  String _url(String path) =>
+      _baseUrl + path.split('/').map(Uri.encodeComponent).join('/');
+
   String _authHeader() {
     if (username.isEmpty && password.isEmpty) return '';
     final bytes = utf8.encode('$username:$password');
@@ -55,7 +60,7 @@ class WebDavRemoteClient implements RemoteClient {
     if (!normalizedRoot.endsWith('/')) {
       normalizedRoot = '$normalizedRoot/';
     }
-    final url = Uri.parse('$_baseUrl$normalizedRoot');
+    final url = Uri.parse(_url(normalizedRoot));
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '0');
     final auth = _authHeader();
@@ -84,7 +89,7 @@ class WebDavRemoteClient implements RemoteClient {
       normalizedPath = '$normalizedPath/';
     }
 
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_url(normalizedPath));
     print('[WebDAV DEBUG] PROPFIND URL: $url');
     final request = await _httpClient.openUrl('PROPFIND', url);
     request.headers.set('Depth', '1');
@@ -118,10 +123,17 @@ class WebDavRemoteClient implements RemoteClient {
           .firstOrNull;
       if (hrefElement == null) continue;
       
-      var href = Uri.decodeFull(hrefElement.innerText);
-      if (href.startsWith('http://') || href.startsWith('https://')) {
-        final uri = Uri.parse(href);
-        href = uri.path;
+      // Take the path from absolute hrefs first, then decode each segment:
+      // decoding first turns an encoded '#' / '?' / '%' into URL syntax.
+      var raw = hrefElement.innerText.trim();
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        raw = Uri.parse(raw).path;
+      }
+      String href;
+      try {
+        href = raw.split('/').map(Uri.decodeComponent).join('/');
+      } catch (_) {
+        href = raw;
       }
       
       if (href == normalizedPath || href == normalizedPath.substring(0, normalizedPath.length - 1)) {
@@ -190,7 +202,7 @@ class WebDavRemoteClient implements RemoteClient {
     if (!normalizedPath.startsWith('/')) {
       normalizedPath = '/$normalizedPath';
     }
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_url(normalizedPath));
     final request = await _httpClient.openUrl('MKCOL', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -205,7 +217,7 @@ class WebDavRemoteClient implements RemoteClient {
 
   @override
   Future<void> delete(String path, bool isDir) async {
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(path));
+    final url = Uri.parse(_url(path));
     final request = await _httpClient.openUrl('DELETE', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -219,8 +231,25 @@ class WebDavRemoteClient implements RemoteClient {
   }
 
   @override
+  Future<void> rename(String from, String to) async {
+    final url = Uri.parse(_url(from));
+    final request = await _httpClient.openUrl('MOVE', url);
+    final auth = _authHeader();
+    if (auth.isNotEmpty) {
+      request.headers.set('Authorization', auth);
+    }
+    request.headers.set('Destination', _url(to));
+    request.headers.set('Overwrite', 'F');
+    final response = await request.close();
+    if (response.statusCode >= 400) {
+      throw Exception('WebDAV rename error: ${response.statusCode}');
+    }
+    await response.drain();
+  }
+
+  @override
   Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress) async {
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(remotePath));
+    final url = Uri.parse(_url(remotePath));
     final request = await _httpClient.openUrl('GET', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {
@@ -267,7 +296,7 @@ class WebDavRemoteClient implements RemoteClient {
     var normalizedPath = remotePath;
     if (!normalizedPath.startsWith('/')) normalizedPath = '/$normalizedPath';
 
-    final url = Uri.parse(_baseUrl + Uri.encodeFull(normalizedPath));
+    final url = Uri.parse(_url(normalizedPath));
     final request = await _httpClient.openUrl('PUT', url);
     final auth = _authHeader();
     if (auth.isNotEmpty) {

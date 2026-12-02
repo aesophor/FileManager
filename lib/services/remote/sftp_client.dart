@@ -41,7 +41,9 @@ class SftpRemoteClient implements RemoteClient {
   @override
   Future<List<RemoteFileItem>> listDirectory(String path) async {
     if (_sftpClient == null) throw Exception('SFTP not connected');
-    final absolutePath = path.isEmpty || path == '/' ? '.' : path;
+    // List the real path: listing '.' (home) for '/' built wrong child paths
+    // whenever the home folder isn't '/'.
+    final absolutePath = path.isEmpty ? '/' : path;
     final items = await _sftpClient!.listdir(absolutePath);
     
     final list = <RemoteFileItem>[];
@@ -76,10 +78,21 @@ class SftpRemoteClient implements RemoteClient {
   Future<void> delete(String path, bool isDir) async {
     if (_sftpClient == null) throw Exception('SFTP not connected');
     if (isDir) {
+      // rmdir only removes empty folders: delete the contents first
+      for (final item in await _sftpClient!.listdir(path)) {
+        if (item.filename == '.' || item.filename == '..') continue;
+        await delete('$path/${item.filename}', item.attr.isDirectory);
+      }
       await _sftpClient!.rmdir(path);
     } else {
       await _sftpClient!.remove(path);
     }
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (_sftpClient == null) throw Exception('SFTP not connected');
+    await _sftpClient!.rename(from, to);
   }
 
   @override

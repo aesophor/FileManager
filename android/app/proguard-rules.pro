@@ -22,3 +22,19 @@
 -keep class android.support.v4.media.** { *; }
 -dontwarn androidx.media.**
 
+
+# SMB client (smbj + dcerpc share enumeration)
+# mbassador (smbj's event bus) finds @Handler methods by reflection
+-keepattributes *Annotation*,Signature
+-keep class net.engio.mbassy.** { *; }
+-keepclassmembers class * { @net.engio.mbassy.listener.Handler <methods>; }
+-dontwarn com.hierynomus.**
+-dontwarn com.rapid7.client.dcerpc.**
+-dontwarn org.bouncycastle.**
+-dontwarn net.engio.mbassy.**
+-dontwarn org.slf4j.**
+-dontwarn javax.el.**
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.j2objc.annotations.**
+-dontwarn org.checkerframework.**
+-dontwarn javax.annotation.**

@@ -1,0 +1,395 @@
+package dev.aesophor.filemanager
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.security.bc.BCSecurityProvider
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.session.Session
+import com.hierynomus.smbj.share.DiskShare
+import com.rapid7.client.dcerpc.mssrvs.ServerService
+import com.rapid7.client.dcerpc.transport.SMBTransportFactories
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import javax.net.SocketFactory
+import java.util.EnumSet
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Real SMB2/3 client (smbj) exposed to Dart on `dev.aesophor.filemanager/smb`.
+ *
+ * Paths from Dart are `/share/dir/file`; `/` is the share list.
+ */
+class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
+    private class SmbSession(
+        val client: SMBClient,
+        val connection: Connection,
+        val session: Session,
+        val executor: ExecutorService,
+    ) {
+        val shares = HashMap<String, DiskShare>()
+
+        fun share(name: String): DiskShare {
+            val cached = shares[name]
+            if (cached != null && cached.isConnected) return cached
+            val s = session.connectShare(name) as? DiskShare
+                ?: throw IllegalArgumentException("\"$name\" is not a disk share")
+            shares[name] = s
+            return s
+        }
+
+        fun close() {
+            shares.values.forEach { runCatching { it.close() } }
+            runCatching { session.close() }
+            runCatching { connection.close() }
+            runCatching { client.close() }
+            executor.shutdownNow()
+        }
+    }
+
+    private val channel = MethodChannel(messenger, CHANNEL)
+    private val main = Handler(Looper.getMainLooper())
+    private val sessions = ConcurrentHashMap<Int, SmbSession>()
+    private val nextId = AtomicInteger(1)
+    private val connectExecutor = Executors.newCachedThreadPool()
+
+    init {
+        channel.setMethodCallHandler { call, result -> handle(call, result) }
+    }
+
+    private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (call.method == "connect") {
+            connectExecutor.execute { reply(result) { connect(call) } }
+            return
+        }
+        val id = call.argument<Int>("id")
+        val s = id?.let { sessions[it] }
+        if (call.method == "disconnect") {
+            if (id != null) sessions.remove(id)
+            if (s != null) connectExecutor.execute { s.close() }
+            result.success(null)
+            return
+        }
+        if (s == null) {
+            result.error("SMB_ERROR", "SMB not connected", null)
+            return
+        }
+        val path = call.argument<String>("path") ?: "/"
+        val (shareName, inner) = split(path)
+        s.executor.execute {
+            reply(result) {
+                when (call.method) {
+                    "list" -> {
+                        val items = if (shareName == null) listShares(s) else listFresh(s, shareName, inner)
+                        items
+                    }
+                    "mkdir" -> {
+                        requireShare(shareName, "create a folder").let { s.share(it).mkdir(inner) }
+                        null
+                    }
+                    "delete" -> {
+                        val share = s.share(requireShare(shareName, "delete"))
+                        require(inner.isNotEmpty()) { "Cannot delete a share" }
+                        if (call.argument<Boolean>("isDir") == true) share.rmdir(inner, true) else share.rm(inner)
+                        null
+                    }
+                    "rename" -> {
+                        val share = s.share(requireShare(shareName, "rename"))
+                        require(inner.isNotEmpty()) { "Cannot rename a share" }
+                        val (toShare, toInner) = split(call.argument<String>("to") ?: "")
+                        require(toShare == shareName && toInner.isNotEmpty()) { "Can only rename within the same share" }
+                        share.open(
+                            inner, EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_READ), null,
+                            SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null,
+                        ).use { it.rename(toInner, false) }
+                        null
+                    }
+                    "download" -> {
+                        download(s, s.share(requireShare(shareName, "download")), inner,
+                            call.argument<String>("local")!!, call.argument<Int>("transferId")!!)
+                        null
+                    }
+                    "upload" -> {
+                        upload(s, s.share(requireShare(shareName, "upload")), inner,
+                            call.argument<String>("local")!!, call.argument<Int>("transferId")!!)
+                        null
+                    }
+                    else -> throw UnsupportedOperationException(call.method)
+                }
+            }
+        }
+    }
+
+    private fun reply(result: MethodChannel.Result, block: () -> Any?) {
+        try {
+            val value = block()
+            main.post { result.success(value) }
+        } catch (e: Throwable) {
+            Log.w(TAG, "SMB call failed", e)
+            val root = generateSequence(e) { it.cause }.last()
+            val msg = buildString {
+                append(e.message ?: e.javaClass.simpleName)
+                if (root !== e) append(" (cause: ${root.javaClass.simpleName}: ${root.message})")
+            }
+            main.post { result.error("SMB_ERROR", msg, null) }
+        }
+    }
+
+    private fun connect(call: MethodCall): Int {
+        val host = call.argument<String>("host")!!
+        val port = call.argument<Int>("port") ?: 445
+        val user = call.argument<String>("username") ?: ""
+        val pass = call.argument<String>("password") ?: ""
+
+        val builder = SmbConfig.builder()
+        // If Wi-Fi has no internet, Android routes app traffic over mobile data
+        // and a LAN address (192.168.x.x) is unreachable. Bind to the network
+        // whose subnet contains the server instead.
+        localNetworkSocketFactory(host)?.let { builder.withSocketFactory(it) }
+        val config = builder
+            .withSecurityProvider(BCSecurityProvider())
+            .withTimeout(30, TimeUnit.SECONDS)
+            .withSoTimeout(30, TimeUnit.SECONDS)
+            .build()
+        val client = SMBClient(config)
+        try {
+            val connection = client.connect(host, port)
+            // "DOMAIN\user" or "user@domain" are both accepted.
+            var domain = ""
+            var name = user
+            if (user.contains('\\')) {
+                domain = user.substringBefore('\\'); name = user.substringAfter('\\')
+            }
+            val auth = if (name.isEmpty()) AuthenticationContext.guest()
+                else AuthenticationContext(name, pass.toCharArray(), domain)
+            val session = connection.authenticate(auth)
+            val id = nextId.getAndIncrement()
+            sessions[id] = SmbSession(client, connection, session, Executors.newSingleThreadExecutor())
+            return id
+        } catch (e: Throwable) {
+            runCatching { client.close() }
+            throw e
+        }
+    }
+
+    /** Socket factory of the network (e.g. Wi-Fi) whose subnet contains [host], or null. */
+    private fun localNetworkSocketFactory(host: String): SocketFactory? {
+        val target = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return null
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        @Suppress("DEPRECATION")
+        for (network in cm.allNetworks) {
+            val lp = cm.getLinkProperties(network) ?: continue
+            for (la in lp.linkAddresses) {
+                if (sameSubnet(la.address, target, la.prefixLength)) return PreferNetworkSocketFactory(network)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Binds sockets to [network] when allowed. A non-bypassable VPN (e.g. AdGuard)
+     * refuses the bind with EPERM; then the socket just uses normal routing.
+     */
+    private class PreferNetworkSocketFactory(private val network: Network) : SocketFactory() {
+        override fun createSocket(): Socket = Socket().also { s ->
+            try {
+                network.bindSocket(s)
+            } catch (e: Exception) {
+                Log.i(TAG, "Not binding SMB socket to $network: ${e.message}")
+            }
+        }
+
+        override fun createSocket(host: String, port: Int): Socket =
+            createSocket().also { it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS) }
+
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+            createSocket().also {
+                it.bind(InetSocketAddress(localHost, localPort))
+                it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            }
+
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            createSocket().also { it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS) }
+
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+            createSocket().also {
+                it.bind(InetSocketAddress(localAddress, localPort))
+                it.connect(InetSocketAddress(address, port), CONNECT_TIMEOUT_MS)
+            }
+    }
+
+    private fun sameSubnet(a: InetAddress, b: InetAddress, prefix: Int): Boolean {
+        val x = a.address
+        val y = b.address
+        if (x.size != y.size || prefix <= 0) return false
+        var bits = prefix
+        for (i in x.indices) {
+            if (bits <= 0) return true
+            val mask = if (bits >= 8) 0xFF else (0xFF shl (8 - bits)) and 0xFF
+            if ((x[i].toInt() and mask) != (y[i].toInt() and mask)) return false
+            bits -= 8
+        }
+        return true
+    }
+
+    private fun listShares(s: SmbSession): List<Map<String, Any>> {
+        val shares = try {
+            ServerService(SMBTransportFactories.SRVSVC.getTransport(s.session)).shares1
+        } catch (e: Exception) {
+            throw IllegalStateException(
+                "This server doesn't allow listing its shares. Add the connection again " +
+                    "and type the share name in \"Share / Folder\" (e.g. /photos).", e)
+        }
+        val now = System.currentTimeMillis()
+        return shares
+            // type 0 = STYPE_DISKTREE; high bit = STYPE_SPECIAL (admin shares)
+            .filter { it.type == 0 && !it.netName.endsWith("$") }
+            .map { mapOf("name" to it.netName, "isDir" to true, "size" to 0L, "mtimeMs" to now) }
+            .sortedBy { (it["name"] as String).lowercase() }
+    }
+
+    /**
+     * Lists through a new tree connection that is closed right after. macOS's SMB
+     * server keeps serving the old listing on an already-open share connection, so
+     * folders created from this app didn't show up until reconnecting.
+     */
+    private fun listFresh(s: SmbSession, shareName: String, inner: String): List<Map<String, Any>> {
+        // smbj hands back an already-open tree connect with the same name: close it first.
+        s.shares.remove(shareName)?.let { runCatching { it.close() } }
+        val share = s.session.connectShare(shareName) as? DiskShare
+            ?: throw IllegalArgumentException("\"$shareName\" is not a disk share")
+        try {
+            return listDir(share, inner)
+        } finally {
+            runCatching { share.close() }
+        }
+    }
+
+    private fun listDir(share: DiskShare, inner: String): List<Map<String, Any>> {
+        val dirBit = FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value
+        return share.list(inner)
+            .filter { it.fileName != "." && it.fileName != ".." }
+            .map {
+                mapOf(
+                    "name" to it.fileName,
+                    "isDir" to (it.fileAttributes and dirBit != 0L),
+                    "size" to it.endOfFile,
+                    "mtimeMs" to it.lastWriteTime.toEpochMillis(),
+                )
+            }
+    }
+
+    private fun download(s: SmbSession, share: DiskShare, inner: String, local: String, transferId: Int) {
+        val chunk = s.connection.negotiatedProtocol.maxReadSize.coerceIn(MIN_CHUNK, MAX_CHUNK)
+        share.openFile(
+            inner, EnumSet.of(AccessMask.GENERIC_READ), null,
+            EnumSet.of(SMB2ShareAccess.FILE_SHARE_READ), SMB2CreateDisposition.FILE_OPEN, null,
+        ).use { f ->
+            // Read exactly endOfFile bytes at explicit offsets: no read-ahead past EOF.
+            val total = f.fileInformation.standardInformation.endOfFile
+            val out = File(local)
+            out.parentFile?.mkdirs()
+            val buf = ByteArray(chunk)
+            var done = 0L
+            val reporter = ProgressReporter(transferId, total)
+            FileOutputStream(out).use { output ->
+                while (done < total) {
+                    val n = f.read(buf, done, 0, minOf(chunk.toLong(), total - done).toInt())
+                    if (n <= 0) break
+                    output.write(buf, 0, n)
+                    done += n
+                    reporter.update(done)
+                }
+            }
+            reporter.finish(done)
+        }
+    }
+
+    private fun upload(s: SmbSession, share: DiskShare, inner: String, local: String, transferId: Int) {
+        val src = File(local)
+        if (!src.exists()) throw IllegalArgumentException("Local file not found: $local")
+        val chunk = s.connection.negotiatedProtocol.maxWriteSize.coerceIn(MIN_CHUNK, MAX_CHUNK)
+        val total = src.length()
+        share.openFile(
+            inner, EnumSet.of(AccessMask.GENERIC_WRITE), null,
+            EnumSet.noneOf(SMB2ShareAccess::class.java), SMB2CreateDisposition.FILE_OVERWRITE_IF, null,
+        ).use { f ->
+            val buf = ByteArray(chunk)
+            var done = 0L
+            val reporter = ProgressReporter(transferId, total)
+            FileInputStream(src).use { input ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    var off = 0
+                    while (off < n) {
+                        val w = f.write(buf, done + off, off, n - off).toInt()
+                        if (w <= 0) throw java.io.IOException("SMB write returned $w")
+                        off += w
+                    }
+                    done += n
+                    reporter.update(done)
+                }
+            }
+            reporter.finish(done)
+        }
+    }
+
+    /** Posts progress to Dart at most ~10 times a second. */
+    private inner class ProgressReporter(private val transferId: Int, private val total: Long) {
+        private var lastReport = 0L
+        fun update(done: Long) {
+            val now = System.currentTimeMillis()
+            if (now - lastReport >= 100) {
+                lastReport = now
+                progress(transferId, done, total)
+            }
+        }
+        fun finish(done: Long) = progress(transferId, done, total)
+    }
+
+    private fun progress(transferId: Int, done: Long, total: Long) {
+        main.post {
+            channel.invokeMethod("progress", mapOf("transferId" to transferId, "done" to done, "total" to total))
+        }
+    }
+
+    private fun requireShare(shareName: String?, action: String): String =
+        shareName ?: throw IllegalArgumentException("Open a share to $action")
+
+    companion object {
+        const val CHANNEL = "dev.aesophor.filemanager/smb"
+        private const val TAG = "SmbBridge"
+        private const val CONNECT_TIMEOUT_MS = 8000
+        private const val MIN_CHUNK = 64 * 1024
+        private const val MAX_CHUNK = 1024 * 1024
+
+        /** `/share/a/b` → ("share", "a\\b"); `/` → (null, ""). */
+        fun split(path: String): Pair<String?, String> {
+            val parts = path.split('/').filter { it.isNotEmpty() }
+            if (parts.isEmpty()) return null to ""
+            return parts[0] to parts.drop(1).joinToString("\\")
+        }
+    }
+}

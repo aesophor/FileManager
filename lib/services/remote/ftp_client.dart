@@ -73,15 +73,19 @@ class FtpRemoteClient implements RemoteClient {
     return list;
   }
 
+  /// Changes to [dir] ('/' included). The FTP connection is shared, so the working
+  /// directory left by an earlier call must never be assumed.
+  Future<void> _cd(String dir) async {
+    final target = dir.isEmpty ? '/' : dir;
+    final ok = await _ftpConnect!.changeDirectory(target);
+    if (!ok) throw Exception('Cannot open directory: $target');
+  }
+
   @override
   Future<void> createDirectory(String path) async {
     if (_ftpConnect == null) throw Exception('FTP not connected');
     final dirName = p.basename(path);
-    final parentPath = p.dirname(path);
-
-    if (parentPath.isNotEmpty && parentPath != '/') {
-      await _ftpConnect!.changeDirectory(parentPath);
-    }
+    await _cd(p.dirname(path));
 
     final ok = await _ftpConnect!.makeDirectory(dirName);
     if (!ok) throw Exception('Failed to create directory: $path');
@@ -91,17 +95,41 @@ class FtpRemoteClient implements RemoteClient {
   Future<void> delete(String path, bool isDir) async {
     if (_ftpConnect == null) throw Exception('FTP not connected');
     if (isDir) {
-      final ok = await _ftpConnect!.deleteDirectory(path);
+      // Own recursion: ftpconnect's deleteDirectory also descends into MLSD
+      // cdir/pdir entries ('.', '..') and symlinks, which can empty the parent or a
+      // link's target. Only real folders are descended into here.
+      await _cd(path);
+      final entries = await _ftpConnect!.listDirectoryContent();
+      for (final e in entries) {
+        final name = e.name;
+        if (name.isEmpty || name == '.' || name == '..' || name.contains('/')) continue;
+        final child = path.endsWith('/') ? '$path$name' : '$path/$name';
+        if (e.type == FTPEntryType.dir) {
+          await delete(child, true);
+        } else {
+          await _cd(path);
+          final ok = await _ftpConnect!.deleteFile(name);
+          // Links / unknown entries (incl. cdir/pdir) may not be deletable as files;
+          // the final RMD fails anyway if anything real is left.
+          if (!ok && e.type == FTPEntryType.file) throw Exception('Failed to delete file: $child');
+        }
+      }
+      await _cd(p.dirname(path));
+      final ok = await _ftpConnect!.deleteEmptyDirectory(path);
       if (!ok) throw Exception('Failed to delete directory: $path');
     } else {
       final fileName = p.basename(path);
-      final parentPath = p.dirname(path);
-      if (parentPath.isNotEmpty && parentPath != '/') {
-        await _ftpConnect!.changeDirectory(parentPath);
-      }
+      await _cd(p.dirname(path));
       final ok = await _ftpConnect!.deleteFile(fileName);
       if (!ok) throw Exception('Failed to delete file: $path');
     }
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (_ftpConnect == null) throw Exception('FTP not connected');
+    final ok = await _ftpConnect!.rename(from, to);
+    if (!ok) throw Exception('Failed to rename: $from');
   }
 
   @override
@@ -116,10 +144,7 @@ class FtpRemoteClient implements RemoteClient {
     final parentPath = p.dirname(remotePath);
 
     // Navigate to the parent directory of the file
-    if (parentPath.isNotEmpty && parentPath != '/') {
-      final ok = await _ftpConnect!.changeDirectory(parentPath);
-      if (!ok) throw Exception('Cannot open directory: $parentPath');
-    }
+    await _cd(parentPath);
 
     final localFile = File(localPath);
     if (localFile.existsSync()) {
@@ -158,9 +183,8 @@ class FtpRemoteClient implements RemoteClient {
     // Navigate to the destination directory
     if (remoteDir.isNotEmpty && remoteDir != '/') {
       await _ftpConnect!.createFolderIfNotExist(remoteDir);
-      final ok = await _ftpConnect!.changeDirectory(remoteDir);
-      if (!ok) throw Exception('Cannot open remote directory: $remoteDir');
     }
+    await _cd(remoteDir);
 
     onProgress(0.0);
 

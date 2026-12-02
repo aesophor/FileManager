@@ -51,6 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
     // Storage volumes (internal, SD cards, USB drives) and mount / unmount events
     private val STORAGE_CHANNEL = "dev.aesophor.filemanager/storage"
     private var storageChannel: MethodChannel? = null
+    private var smbBridge: SmbBridge? = null
 
     private val mediaMountReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -229,6 +230,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        smbBridge = SmbBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         storageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL).also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {

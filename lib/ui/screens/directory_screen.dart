@@ -32,6 +32,7 @@ import '../../services/network_connections_service.dart';
 import 'network_connection_wizard_screen.dart';
 import 'remote_explorer_screen.dart';
 import '../../services/open_with_service.dart';
+import '../../services/remote/remote_paths.dart';
 
 class DirectoryScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -78,7 +79,20 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       _lastSearchQuery = provider.activeTab.searchQuery;
       _searchController.text = _lastSearchQuery;
       provider.addListener(_onProviderChanged);
+      _messageProvider = provider;
+      provider.remoteMessage.addListener(_onRemoteMessage);
     });
+  }
+
+  FileManagerProvider? _messageProvider;
+
+  /// Results / failures of network folder operations.
+  void _onRemoteMessage() {
+    final msg = _messageProvider?.remoteMessage.value;
+    if (msg == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
   }
 
   /// True while the address bar (breadcrumb) text field has focus, so Back
@@ -95,6 +109,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_onGlobalFocusChanged);
+    _messageProvider?.remoteMessage.removeListener(_onRemoteMessage);
     try {
       context.read<FileManagerProvider>().removeListener(_onProviderChanged);
     } catch (_) {}
@@ -144,8 +159,23 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     }
   }
 
+  /// Actions that need a local file and aren't offered for network folders.
+  static const _localOnlyActions = {'archive', 'extract', 'edit_text', 'share'};
+
+  bool _blockedForRemote(BuildContext context, String action, String path) {
+    if (!_localOnlyActions.contains(action) || !RemotePaths.isRemote(path)) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Not available for network folders'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    return true;
+  }
+
   void _handleAction(BuildContext context, String action, String path) async {
     final provider = context.read<FileManagerProvider>();
+    if (_blockedForRemote(context, action, path)) return;
     switch (action) {
       case 'archive':
         final res = await CreateArchiveDialog.show(
@@ -171,7 +201,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         await provider.extractArchiveDirectly(context, path);
         break;
       case 'open_with':
-        OpenWithService.open(context, path, ask: true);
+        // Network file: download a copy first
+        final local = await provider.localPathFor(context, path);
+        if (local != null && context.mounted) {
+          OpenWithService.open(context, local, ask: true);
+        }
         break;
       case 'edit_text':
         provider.openInTextEditor(context, path);
@@ -245,6 +279,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     String action,
     FileManagerProvider provider,
   ) async {
+    if (_blockedForRemote(context, action, provider.currentPath)) return;
     switch (action) {
       case 'file':
         final fileName = await FileActionDialogs.showTextInputDialog(
@@ -1231,7 +1266,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           ),
                         ),
                         title: Text(
-                          conn.name,
+                          conn.displayName,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 16,
@@ -1261,13 +1296,17 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         onTap: () {
                           Navigator.pop(ctx);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  RemoteExplorerScreen(connection: conn),
-                            ),
-                          );
+                          if (RemotePaths.isBrowsable(conn)) {
+                            provider.openConnection(conn);
+                          } else {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    RemoteExplorerScreen(connection: conn),
+                              ),
+                            );
+                          }
                         },
                       );
                     }),
@@ -1278,6 +1317,43 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// A network folder that could not be listed: the reason and a Retry button.
+  Widget _buildLoadError(BuildContext context, FileManagerProvider provider) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 56, color: theme.colorScheme.error),
+            const SizedBox(height: 12),
+            Text(
+              "Couldn't open this folder",
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              provider.activeTab.loadError ?? '',
+              textAlign: TextAlign.center,
+              maxLines: 6,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurface.withOpacity(0.7),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: () => provider.loadDirectory(provider.currentPath),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1863,6 +1939,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     provider.enableShizukuMode(),
                                 isRootAvailable: provider.isRootAvailable,
                               )
+                            : (provider.activeTab.loadError != null &&
+                                  !provider.activeTab.isSearchActive)
+                            ? _buildLoadError(context, provider)
                             : CustomScrollView(
                                 controller: _scrollController,
                                 physics: const BouncingScrollPhysics(

@@ -10,6 +10,7 @@ import '../../core/utils.dart';
 import '../../services/pin_service.dart';
 import '../../services/app_manager_service.dart';
 import '../../providers/media_provider.dart';
+import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -185,18 +186,22 @@ class FileGridItem extends StatelessWidget {
                     }
                   },
                   itemBuilder: (context) {
+                    // Network files: no edit / extract / archive / info (need a local file)
+                    final remote = RemotePaths.isRemote(file.path);
                     return [
                       const PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
                       // "Edit" in the built-in text editor; hidden when that editor is turned off
-                      if (context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
+                      if (!remote && context.read<FileManagerProvider>().isBuiltInViewerEnabled('text'))
                         const PopupMenuItem(value: 'edit_text', child: Row(children: [Icon(Icons.edit_note, size: 20), SizedBox(width: 12), Text('Edit', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      if (isArchive)
+                      if (isArchive && !remote)
                         const PopupMenuItem(value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      if (!remote)
+                        const PopupMenuItem(value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      if (!remote)
+                        const PopupMenuItem(value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
                       const PopupMenuItem(
                         value: 'delete',
                         child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
@@ -265,6 +270,8 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
   void initState() {
     super.initState();
     final lowerPath = widget.file.path.toLowerCase();
+    // Network files have no local copy to read a thumbnail from
+    if (RemotePaths.isRemote(widget.file.path)) return;
     if (FileUtils.isVideo(widget.file.path)) {
       _loadVideoThumb();
     } else if (FileUtils.isAudio(widget.file.path)) {
@@ -284,6 +291,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
         _apkIcon = null;
       });
       final lowerPath = widget.file.path.toLowerCase();
+      if (RemotePaths.isRemote(widget.file.path)) return;
       if (FileUtils.isVideo(widget.file.path)) {
         _loadVideoThumb();
       } else if (FileUtils.isAudio(widget.file.path)) {
@@ -390,7 +398,7 @@ class _MediaThumbnailState extends State<_MediaThumbnail> {
       return Icon(FileUtils.getAdaptiveIcon(Icons.check_circle), color: Theme.of(context).colorScheme.onPrimary, size: 28 * widget.iconScale);
     }
 
-    if (!showMediaPreviews) {
+    if (!showMediaPreviews || RemotePaths.isRemote(widget.file.path)) {
       return Icon(
         FileUtils.getIconForFile(widget.file.path),
         color: widget.iconColor,

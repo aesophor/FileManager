@@ -1,10 +1,15 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/network_connection_model.dart';
 
 class NetworkConnectionsService {
   static const String _keyConnections = 'network_connections';
   static SharedPreferences? _prefs;
+
+  /// Bumped whenever a connection is saved or deleted, so lists (Home's
+  /// All Storage, the drawer) can rebuild.
+  static final ValueNotifier<int> revision = ValueNotifier(0);
 
   static Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
@@ -35,6 +40,7 @@ class NetworkConnectionsService {
     }
     final str = json.encode(current.map((e) => e.toJson()).toList());
     await _prefs?.setString(_keyConnections, str);
+    revision.value++;
   }
 
   static Future<void> deleteConnection(String id) async {
@@ -43,5 +49,6 @@ class NetworkConnectionsService {
     current.removeWhere((c) => c.id == id);
     final str = json.encode(current.map((e) => e.toJson()).toList());
     await _prefs?.setString(_keyConnections, str);
+    revision.value++;
   }
 }

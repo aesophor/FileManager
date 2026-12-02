@@ -14,6 +14,8 @@ class FolderTab {
   double scrollOffset;
   final Map<String, double> scrollPositions;
   bool isPinned;
+  /// Why the folder couldn't be listed (network folders), shown instead of the list.
+  String? loadError;
 
   // Tab-specific search state
   String searchQuery;

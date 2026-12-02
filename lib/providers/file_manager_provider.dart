@@ -34,6 +34,10 @@ import '../services/remote/sftp_client.dart';
 import '../services/remote/webdav_client.dart';
 import '../services/remote/lan_client.dart';
 import '../services/remote/saf_client.dart';
+import '../services/remote/remote_paths.dart';
+import '../services/network_connections_service.dart';
+import '../services/remote/remote_sessions.dart';
+import '../ui/widgets/file_operation_progress_dialog.dart';
 import 'media_provider.dart';
 import '../services/open_with_service.dart';
 
@@ -644,6 +648,8 @@ class FileManagerProvider extends ChangeNotifier {
   final Map<String, int> _folderItemCounts = {};
 
   Future<int> getFolderItemCount(String folderPath) async {
+    // Not counted for network folders (one request per folder would be slow)
+    if (RemotePaths.isRemote(folderPath)) return -1;
     if (_folderItemCounts.containsKey(folderPath)) {
       return _folderItemCounts[folderPath]!;
     }
@@ -671,6 +677,7 @@ class FileManagerProvider extends ChangeNotifier {
   final Map<String, int> _folderSizes = {};
 
   Future<int> getFolderSize(String folderPath) async {
+    if (RemotePaths.isRemote(folderPath)) return -1;
     if (_folderSizes.containsKey(folderPath)) {
       return _folderSizes[folderPath]!;
     }
@@ -923,6 +930,7 @@ class FileManagerProvider extends ChangeNotifier {
     } else if (_activeTabIndex > index) {
       _activeTabIndex--;
     }
+    _syncRootToActiveTab();
     _persistTabs();
     notifyListeners();
   }
@@ -992,9 +1000,30 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// The browsing root (where Back stops) is shared by all tabs: re-derive it from
+  /// the active tab's folder after switching tabs.
+  void _syncRootToActiveTab() {
+    if (_tabs.isEmpty) return;
+    final path = activeTab.currentPath;
+    bool within(String root) => path == root || path.startsWith('$root/');
+    if (_rootPath.isNotEmpty && within(_rootPath)) return;
+    final conn = RemotePaths.connectionFor(path);
+    if (conn != null) {
+      final root = RemotePaths.rootFor(conn);
+      _rootPath = within(root) ? root : RemotePaths.make(conn.id, '/');
+      return;
+    }
+    StorageVolume? owner;
+    for (final v in _storageVolumes) {
+      if (within(v.path) && (owner == null || v.path.length > owner.path.length)) owner = v;
+    }
+    if (owner != null) _rootPath = owner.path;
+  }
+
   void setActiveTab(int index) {
     if (index >= 0 && index < _tabs.length) {
       _activeTabIndex = index;
+      _syncRootToActiveTab();
       _persistTabs();
       notifyListeners();
     }
@@ -1027,6 +1056,15 @@ class FileManagerProvider extends ChangeNotifier {
     tab.searchResults = [];
 
     if (tab.searchQuery.isEmpty) {
+      tab.isSearching = false;
+      notifyListeners();
+      return;
+    }
+
+    // Network folder: search the names in the current folder only
+    if (RemotePaths.isRemote(tab.currentPath)) {
+      final q = tab.searchQuery.toLowerCase();
+      tab.searchResults = tab.currentFiles.where((f) => f.name.toLowerCase().contains(q)).toList();
       tab.isSearching = false;
       notifyListeners();
       return;
@@ -1295,6 +1333,8 @@ class FileManagerProvider extends ChangeNotifier {
     final path = currentPath;
     if (path.isEmpty || _rootPath.isEmpty) return false;
     if (path == '/' || p.dirname(path) == path) return false;
+    // Network folder: always stop at the connection's top
+    if (RemotePaths.isRemote(path)) return path != _rootPath && path.startsWith('$_rootPath/');
     // At a volume's top folder: stop (Back goes Home) unless Restricted Directories is on
     if (path == _rootPath && !_showRestrictedDirectories) return false;
     return true;
@@ -1516,6 +1556,8 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    NetworkConnectionsService.revision.removeListener(_onConnectionsChanged);
+    NetworkConnectionsService.revision.addListener(_onConnectionsChanged);
     String initialPath = '/';
     if (Platform.isAndroid) {
       initialPath = '/storage/emulated/0';
@@ -1536,7 +1578,11 @@ class FileManagerProvider extends ChangeNotifier {
       final allTabs = savedTabsData.map((data) {
         return FolderTab(
           id: data['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
-          currentPath: data['currentPath']?.toString() ?? initialPath,
+          // Network folders are not reopened at launch (no surprise connections)
+          currentPath: (() {
+            final saved = data['currentPath']?.toString() ?? initialPath;
+            return RemotePaths.isRemote(saved) ? initialPath : saved;
+          })(),
           isPinned: data['isPinned'] ?? false,
         );
       }).toList();
@@ -1591,7 +1637,14 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// The app's own private folders (e.g. the cache holding downloaded network
+  /// files) are readable without root, unlike the rest of /data.
+  static final RegExp _ownDataDir =
+      RegExp(r'^/data/(data|user/\d+)/dev\.aesophor\.filemanager(/|$)');
+
   bool isRestrictedPath(String path) {
+    if (RemotePaths.isRemote(path)) return false;
+    if (_ownDataDir.hasMatch(path.replaceAll(RegExp(r'/+'), '/'))) return false;
     // Collapse double slashes to prevent bypasses, e.g. //data -> /data
     String normalized = path.replaceAll(RegExp(r'/+'), '/');
     if (path.startsWith('/') && !normalized.startsWith('/')) {
@@ -1645,6 +1698,13 @@ class FileManagerProvider extends ChangeNotifier {
       resolvedPath = resolvedPath.replaceFirst('/mnt/sdcard', '/storage/emulated/0');
     }
     path = resolvedPath;
+
+    if (RemotePaths.isRemote(path)) {
+      if (currentPath != path) _highlightedPaths.clear();
+      await _loadRemoteDirectory(path, showLoading: showLoading);
+      return;
+    }
+    activeTab.loadError = null;
 
     if (clearCache) {
       clearFolderItemCountsCache();
@@ -1882,6 +1942,16 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> deleteSelected() async {
     if (selectedPaths.isEmpty) return;
 
+    if (selectedPaths.any(RemotePaths.isRemote)) {
+      activeTab.isLoading = true;
+      notifyListeners();
+      await _deleteRemotePaths(selectedPaths);
+      selectedPaths.clear();
+      activeTab.isLoading = false;
+      await loadDirectory(currentPath, showLoading: false);
+      return;
+    }
+
     activeTab.isLoading = true;
     notifyListeners();
 
@@ -1918,6 +1988,15 @@ class FileManagerProvider extends ChangeNotifier {
 
     if (_isRemoteClipboard) {
       await _pasteFromRemoteToLocal(context, clearAfterPaste);
+      return;
+    }
+
+    if (RemotePaths.isRemote(currentPath) || _clipboardPaths.any(RemotePaths.isRemote)) {
+      final sources = List<String>.from(_clipboardPaths);
+      final cut = _isCut;
+      if (clearAfterPaste || cut) clearClipboard();
+      await _transferRemote(sources, currentPath, isCut: cut);
+      await loadDirectory(currentPath, showLoading: false);
       return;
     }
 
@@ -2568,6 +2647,11 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> deleteFile(String path) async {
+    if (RemotePaths.isRemote(path)) {
+      await _deleteRemotePaths([path]);
+      await loadDirectory(currentPath, showLoading: false);
+      return;
+    }
     try {
       if (RecycleBinService.isEnabled()) {
         await RecycleBinService.moveToTrash(path, useRoot: useRootMode);
@@ -2590,6 +2674,7 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> renameFile(String oldPath, String newName) async {
+    if (RemotePaths.isRemote(oldPath)) return _renameRemote(oldPath, newName);
     try {
       if (isRestrictedPath(oldPath)) {
         await RootShizukuService.renameItem(oldPath, newName, useRoot: useRootMode);
@@ -2609,6 +2694,7 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<String?> createFolder(String name) async {
+    if (RemotePaths.isRemote(currentPath)) return _createRemoteEntry(name, isDir: true);
     try {
       String finalName = name;
       final targetPath = p.join(currentPath, name);
@@ -2631,6 +2717,7 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<String?> createFile(String name) async {
+    if (RemotePaths.isRemote(currentPath)) return _createRemoteEntry(name, isDir: false);
     try {
       String finalName = name;
       final targetPath = p.join(currentPath, name);
@@ -2883,6 +2970,13 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> openFile(BuildContext context, String path, {bool showOpenWithPopup = true, bool forceOpenWith = false}) async {
+    if (RemotePaths.isRemote(path)) {
+      // Network file: download a copy to the cache, then open that like a local file
+      final local = await localPathFor(context, path);
+      if (local == null || !context.mounted) return;
+      await openFile(context, local, showOpenWithPopup: showOpenWithPopup, forceOpenWith: forceOpenWith);
+      return;
+    }
     _highlightedPaths.clear();
     _highlightedPaths.add(path);
     notifyListeners();
@@ -2944,7 +3038,542 @@ class FileManagerProvider extends ChangeNotifier {
     await openFileNatively(context, targetPath);
   }
 
+  // ─── Network storage (SMB / FTP / SFTP / WebDAV) in the folder view ───────
+  //
+  // Remote folders use virtual paths (see RemotePaths). Every operation below is
+  // the remote counterpart of a local one and is called from it when a path is remote.
+
+  /// Opens a saved network connection in the active folder tab.
+  Future<void> openConnection(NetworkConnectionModel conn) async {
+    final root = RemotePaths.rootFor(conn);
+    _rootPath = root;
+    await loadDirectory(root);
+  }
+
+  /// A connection was removed: close its session and move tabs showing it home.
+  Future<void> _onConnectionsChanged() async {
+    final ids = NetworkConnectionsService.getConnections().map((c) => c.id).toSet();
+    final fallback = _storageVolumes.isNotEmpty ? _storageVolumes.first.path : '/storage/emulated/0';
+    final affected = <FolderTab>[];
+    for (final tab in _tabs) {
+      final id = RemotePaths.connId(tab.currentPath);
+      if (id != null && !ids.contains(id)) {
+        RemoteSessions.close(id);
+        affected.add(tab);
+      }
+    }
+    // One at a time: loadDirectoryForTab temporarily switches the active tab.
+    for (final tab in affected) {
+      final i = _tabs.indexOf(tab);
+      if (i < 0) continue;
+      if (i == _activeTabIndex) {
+        _rootPath = fallback;
+        await loadDirectory(fallback, showLoading: false);
+      } else {
+        await loadDirectoryForTab(i, fallback, showLoading: false);
+      }
+    }
+  }
+
+  /// One-line messages about network operations (failures, results) for the UI.
+  final ValueNotifier<String?> remoteMessage = ValueNotifier<String?>(null);
+
+  void _notifyRemote(String msg) {
+    remoteMessage.value = null;
+    remoteMessage.value = msg;
+  }
+
+  static String _errorText(Object e) {
+    final s = e.toString();
+    return s.startsWith('Exception: ') ? s.substring(11) : s;
+  }
+
+  NetworkConnectionModel _remoteConn(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null) throw Exception('This network connection no longer exists');
+    return conn;
+  }
+
+  Future<T> _remote<T>(
+    String path,
+    Future<T> Function(RemoteClient client, String remotePath) op, {
+    bool retry = false,
+  }) {
+    final conn = _remoteConn(path);
+    return RemoteSessions.run(conn, (c) => op(c, RemotePaths.remotePath(path)), retry: retry);
+  }
+
+  /// Folder flag and size of every remote item listed so far (the clipboard can
+  /// hold items from a folder that is no longer shown).
+  final Map<String, ({bool isDir, int size})> _remoteInfo = {};
+
+  Future<List<FileItemModel>> _listRemote(String path) async {
+    final items = await _remote(path, (c, rp) => c.listDirectory(rp), retry: true);
+    final list = items
+        .where((e) => e.name.isNotEmpty && e.name != '.' && e.name != '..')
+        .map((e) => FileItemModel.fromCustom(
+              path: p.join(path, e.name),
+              isDirectory: e.isDirectory,
+              size: e.size,
+              modified: e.modified,
+            ))
+        .toList();
+    for (final f in list) {
+      _remoteInfo[f.path] = (isDir: f.isDirectory, size: f.size);
+    }
+    return list;
+  }
+
+  bool _isKnownRemoteDir(String path) => _remoteInfo[path]?.isDir ?? false;
+
+  int _knownRemoteSize(String path) => _remoteInfo[path]?.size ?? 0;
+
+  Future<void> _loadRemoteDirectory(String path, {required bool showLoading}) async {
+    final tab = activeTab;
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || !RemotePaths.isBrowsable(conn)) {
+      // The connection was removed: go back to internal storage.
+      final fallback = _storageVolumes.isNotEmpty ? _storageVolumes.first.path : '/storage/emulated/0';
+      _rootPath = fallback;
+      await loadDirectory(fallback, showLoading: showLoading);
+      return;
+    }
+
+    // Back stops at the connection's start folder (or the server root when the
+    // user went above it, e.g. by typing an address).
+    bool within(String root) => path == root || path.startsWith('$root/');
+    if (!RemotePaths.isRemote(_rootPath) || !within(_rootPath)) {
+      final root = RemotePaths.rootFor(conn);
+      _rootPath = within(root) ? root : RemotePaths.make(conn.id, '/');
+    }
+
+    tab.isRestrictedMode = false;
+    tab.needsPermission = false;
+    tab.useRootMode = false;
+    tab.useShizukuMode = false;
+    tab.loadError = null;
+    // Entering another folder: drop the old list right away so the spinner shows
+    // instead of the previous (e.g. local) files while the server answers.
+    // (Home's storage cards set currentPath before loading, so also check
+    // whether the shown files belong to this folder.)
+    final showsOtherFolder = tab.currentPath != path ||
+        (tab.currentFiles.isNotEmpty && p.dirname(tab.currentFiles.first.path) != path);
+    if (showsOtherFolder) {
+      tab.currentPath = path;
+      tab.currentFiles = [];
+      tab.isLoading = true;
+      notifyListeners();
+    } else if (showLoading) {
+      tab.isLoading = true;
+      notifyListeners();
+    }
+
+    try {
+      final items = await _listRemote(path);
+      final folders = <FileItemModel>[];
+      final files = <FileItemModel>[];
+      for (final item in items) {
+        if (!_showHiddenFiles && item.isHidden) continue;
+        (item.isDirectory ? folders : files).add(item);
+      }
+      final filteredFiles =
+          _filterType == FileFilterType.all ? files : files.where((e) => _matchesFilter(e.path)).toList();
+      final filteredFolders =
+          (_filterType != FileFilterType.all && _hideFoldersInFilter) ? <FileItemModel>[] : folders;
+      _sortList(filteredFolders, path);
+      _sortList(filteredFiles, path);
+      tab.currentPath = path;
+      tab.currentFiles = [...filteredFolders, ...filteredFiles];
+    } catch (e) {
+      debugPrint('Error loading remote directory: $e');
+      tab.currentPath = path;
+      tab.currentFiles = [];
+      tab.loadError = _errorText(e);
+    }
+    tab.isLoading = false;
+    _persistTabs();
+    notifyListeners();
+  }
+
+  Future<void> _deleteRemotePaths(Iterable<String> paths) async {
+    final failed = <String>[];
+    for (final path in paths.toList()) {
+      final isDir = _isKnownRemoteDir(path);
+      try {
+        await _remote(path, (c, rp) => c.delete(rp, isDir));
+      } catch (e) {
+        failed.add('${p.basename(path)}: ${_errorText(e)}');
+      }
+    }
+    if (failed.isNotEmpty) _notifyRemote('Delete failed — ${failed.join('; ')}');
+  }
+
+  /// Unique name in a folder: "name (1).ext", or "name (copy).ext" for a copy into
+  /// the same folder (same scheme as local paste). [existing] holds lower-cased
+  /// names: SMB shares and Android shared storage ignore letter case.
+  String _uniqueName(Set<String> existing, String name, bool isDir, {bool asCopy = false}) {
+    bool taken(String n) => existing.contains(n.toLowerCase());
+    final ext = isDir ? '' : p.extension(name);
+    final base = isDir ? name : p.basenameWithoutExtension(name);
+    if (asCopy) {
+      final copy = '$base (copy)$ext';
+      if (!taken(copy)) return copy;
+      for (var i = 1;; i++) {
+        final c = '$base (copy) ($i)$ext';
+        if (!taken(c)) return c;
+      }
+    }
+    if (!taken(name)) return name;
+    for (var i = 1;; i++) {
+      final c = '$base ($i)$ext';
+      if (!taken(c)) return c;
+    }
+  }
+
+  /// Lower-cased names in [dir]. Throws when the folder can't be read, so nothing
+  /// is overwritten because a listing silently came back empty.
+  Future<Set<String>> _namesIn(String dir) async {
+    if (RemotePaths.isRemote(dir)) {
+      return (await _listRemote(dir)).map((e) => e.name.toLowerCase()).toSet();
+    }
+    return Directory(dir).listSync().map((e) => p.basename(e.path).toLowerCase()).toSet();
+  }
+
+  Future<String?> _createRemoteEntry(String name, {required bool isDir}) async {
+    final dir = currentPath;
+    try {
+      final finalName = _uniqueName(await _namesIn(dir), name, isDir);
+      final target = p.join(dir, finalName);
+      if (isDir) {
+        await _remote(target, (c, rp) => c.createDirectory(rp));
+      } else {
+        final tmp = File(p.join((await getTemporaryDirectory()).path, 'empty_${DateTime.now().microsecondsSinceEpoch}'));
+        await tmp.writeAsBytes(const []);
+        try {
+          await _remote(target, (c, rp) => c.uploadFile(tmp.path, rp, (_) {}));
+        } finally {
+          try {
+            await tmp.delete();
+          } catch (_) {}
+        }
+      }
+      await loadDirectory(dir, showLoading: false);
+      return finalName;
+    } catch (e) {
+      _notifyRemote('Could not create "$name": ${_errorText(e)}');
+      return null;
+    }
+  }
+
+  Future<void> _renameRemote(String oldPath, String newName) async {
+    final newPath = p.join(p.dirname(oldPath), newName);
+    try {
+      await _remote(oldPath, (c, rp) => c.rename(rp, RemotePaths.remotePath(newPath)));
+    } catch (e) {
+      _notifyRemote('Rename failed: ${_errorText(e)}');
+    }
+    await loadDirectory(currentPath, showLoading: false);
+  }
+
+  /// Downloads a remote file to the app cache and returns the local copy
+  /// (local paths are returned as-is). Shows the progress dialog while downloading.
+  Future<String?> localPathFor(BuildContext context, String path) async {
+    if (!RemotePaths.isRemote(path)) return path;
+    final NetworkConnectionModel conn;
+    try {
+      conn = _remoteConn(path);
+    } catch (e) {
+      _notifyRemote(_errorText(e));
+      return null;
+    }
+    final cacheRoot = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache'));
+    _trimRemoteCache(cacheRoot);
+    final folderKey = RemotePaths.remotePath(p.dirname(path)).hashCode.toUnsigned(32).toRadixString(16);
+    final dir = Directory(p.join(cacheRoot.path, conn.id, folderKey));
+    await dir.create(recursive: true);
+    final local = p.join(dir.path, p.basename(path));
+    final size = _knownRemoteSize(path);
+
+    _isOperationCancelled = false;
+    final sw = Stopwatch()..start();
+    void report(double frac) {
+      final done = (size * frac).round();
+      final secs = sw.elapsedMilliseconds / 1000.0;
+      final speed = secs > 0 ? done / secs / (1024 * 1024) : 0.0;
+      progressNotifier.value = FileOperationProgress(
+        totalFiles: 1,
+        currentFileIndex: 1,
+        currentFileName: p.basename(path),
+        percentage: frac,
+        speedMBs: speed,
+        eta: speed > 0 ? Duration(seconds: ((size - done) / (speed * 1024 * 1024)).round()) : Duration.zero,
+        totalBytes: size > 0 ? size : 1,
+        bytesProcessed: done,
+      );
+    }
+
+    report(0);
+    if (context.mounted) FileOperationProgressDialog.show(context, this);
+    try {
+      await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
+      if (_isOperationCancelled) return null;
+      _remoteCacheOrigins[local] = path;
+      return local;
+    } catch (e) {
+      _notifyRemote('Download failed: ${_errorText(e)}');
+      return null;
+    } finally {
+      progressNotifier.value = null;
+      // The progress dialog closes itself in a post-frame callback; wait for it so
+      // the viewer / chooser opened next isn't the route that gets popped.
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+    }
+  }
+
+  /// Cached local copy → the network file it was downloaded from.
+  final Map<String, String> _remoteCacheOrigins = {};
+
+  /// The network file a cached copy came from, or null for ordinary files.
+  String? remoteOriginOf(String localPath) => _remoteCacheOrigins[localPath];
+
+  /// Uploads an edited cached copy back to its network file (text editor Save).
+  /// Throws on failure so the editor can report it.
+  Future<void> saveBackToRemote(String localPath) async {
+    final origin = _remoteCacheOrigins[localPath];
+    if (origin == null) return;
+    await _remote(origin, (c, rp) => c.uploadFile(localPath, rp, (_) {}));
+    if (currentPath == p.dirname(origin)) {
+      await loadDirectory(currentPath, showLoading: false);
+    }
+  }
+
+  /// Removes cached remote files older than a day.
+  void _trimRemoteCache(Directory cacheRoot) {
+    Future(() async {
+      try {
+        if (!await cacheRoot.exists()) return;
+        final cutoff = DateTime.now().subtract(const Duration(days: 1));
+        await for (final e in cacheRoot.list(recursive: true)) {
+          if (e is File && (await e.stat()).modified.isBefore(cutoff)) {
+            try {
+              await e.delete();
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    });
+  }
+
+  /// Copies / moves [sources] into [destDir] when either side is a network folder.
+  /// Folders are copied recursively; name clashes get a "(1)" suffix.
+  Future<void> _transferRemote(List<String> sources, String destDir, {required bool isCut}) async {
+    _isOperationCancelled = false;
+    progressNotifier.value = FileOperationProgress(
+      totalFiles: 1,
+      currentFileIndex: 1,
+      currentFileName: 'Preparing...',
+      percentage: 0,
+      speedMBs: 0,
+      eta: Duration.zero,
+      totalBytes: 1,
+      bytesProcessed: 0,
+    );
+
+    final errors = <String>[];
+    var moved = 0;
+    try {
+      final tempDir = (await getTemporaryDirectory()).path;
+      final existing = await _namesIn(destDir);
+      final jobs = <_TransferJob>[];
+      var totalBytes = 0;
+
+      for (final src in sources) {
+        final name = p.basename(src);
+        if (src == destDir || destDir.startsWith('$src/')) {
+          errors.add('$name: cannot copy a folder into itself');
+          continue;
+        }
+        final sameFolder = p.dirname(src) == destDir;
+        if (isCut && sameFolder) continue;
+
+        final srcRemote = RemotePaths.isRemote(src);
+        final isDir = srcRemote ? _isKnownRemoteDir(src) : FileSystemEntity.isDirectorySync(src);
+        final destName = _uniqueName(existing, name, isDir, asCopy: sameFolder && !isCut);
+        existing.add(destName.toLowerCase());
+        final dest = p.join(destDir, destName);
+
+        // Move within one server: a rename, no data copied (SMB only within a share).
+        if (isCut &&
+            srcRemote &&
+            RemotePaths.isRemote(destDir) &&
+            RemotePaths.connId(src) == RemotePaths.connId(destDir) &&
+            _sameSmbShareOrNotSmb(src, destDir)) {
+          try {
+            await _remote(src, (c, rp) => c.rename(rp, RemotePaths.remotePath(dest)));
+            moved++;
+          } catch (e) {
+            errors.add('$name: ${_errorText(e)}');
+          }
+          continue;
+        }
+
+        final job = _TransferJob(src, dest, isDir);
+        try {
+          if (isDir) {
+            await _walk(src, '', job.items);
+          } else {
+            job.items.add(_TransferItem('', false, srcRemote ? _knownRemoteSize(src) : File(src).lengthSync()));
+          }
+        } catch (e) {
+          errors.add('$name: ${_errorText(e)}');
+          continue;
+        }
+        totalBytes += job.items.fold<int>(0, (a, b) => a + b.size);
+        jobs.add(job);
+      }
+
+      final totalFiles = jobs.fold<int>(0, (a, j) => a + j.items.where((i) => !i.isDir).length);
+      var fileIndex = 0;
+      var bytesDone = 0;
+      final sw = Stopwatch()..start();
+
+      for (final job in jobs) {
+        try {
+          if (job.isDir) await _mkdirAny(job.dest);
+          for (final item in job.items) {
+            if (_isOperationCancelled) throw Exception('Cancelled');
+            final src = item.rel.isEmpty ? job.src : p.join(job.src, item.rel);
+            final dest = item.rel.isEmpty ? job.dest : p.join(job.dest, item.rel);
+            if (item.isDir) {
+              await _mkdirAny(dest);
+              continue;
+            }
+            fileIndex++;
+            final base = bytesDone;
+            void report(double frac) {
+              final done = base + (item.size * frac.clamp(0.0, 1.0)).round();
+              final secs = sw.elapsedMilliseconds / 1000.0;
+              final speed = secs > 0 ? done / secs / (1024 * 1024) : 0.0;
+              progressNotifier.value = FileOperationProgress(
+                totalFiles: totalFiles,
+                currentFileIndex: fileIndex,
+                currentFileName: p.basename(src),
+                percentage: totalBytes > 0 ? done / totalBytes : fileIndex / (totalFiles == 0 ? 1 : totalFiles),
+                speedMBs: speed,
+                eta: speed > 0
+                    ? Duration(seconds: ((totalBytes - done) / (speed * 1024 * 1024)).round())
+                    : Duration.zero,
+                totalBytes: totalBytes > 0 ? totalBytes : 1,
+                bytesProcessed: done,
+              );
+            }
+
+            report(0);
+            await _copyFileAny(src, dest, report, tempDir);
+            bytesDone += item.size;
+            report(1);
+          }
+          if (isCut) {
+            if (RemotePaths.isRemote(job.src)) {
+              await _remote(job.src, (c, rp) => c.delete(rp, job.isDir));
+            } else if (job.isDir) {
+              await Directory(job.src).delete(recursive: true);
+            } else {
+              await File(job.src).delete();
+            }
+          }
+          moved++;
+        } catch (e) {
+          if (_isOperationCancelled) {
+            errors.add('Cancelled');
+            break;
+          }
+          errors.add('${p.basename(job.src)}: ${_errorText(e)}');
+        }
+      }
+    } catch (e) {
+      errors.add(_errorText(e));
+    } finally {
+      progressNotifier.value = null;
+    }
+
+    if (errors.isNotEmpty) {
+      _notifyRemote('${isCut ? 'Move' : 'Copy'} problem — ${errors.join('; ')}');
+    } else if (moved > 0) {
+      _notifyRemote('${isCut ? 'Moved' : 'Copied'} $moved item${moved == 1 ? '' : 's'}');
+    }
+  }
+
+  bool _sameSmbShareOrNotSmb(String a, String b) {
+    if (RemotePaths.connectionFor(a)?.type != 'LAN/SMB') return true;
+    String share(String x) => RemotePaths.remotePath(x).split('/').firstWhere((e) => e.isNotEmpty, orElse: () => '');
+    return share(a).isNotEmpty && share(a) == share(b);
+  }
+
+  /// Lists every file and folder under [dir] (local or remote), relative paths.
+  Future<void> _walk(String dir, String rel, List<_TransferItem> out) async {
+    if (RemotePaths.isRemote(dir)) {
+      for (final c in await _listRemote(dir)) {
+        final r = rel.isEmpty ? c.name : p.join(rel, c.name);
+        if (c.isDirectory) {
+          out.add(_TransferItem(r, true, 0));
+          await _walk(c.path, r, out);
+        } else {
+          out.add(_TransferItem(r, false, c.size));
+        }
+      }
+      return;
+    }
+    await for (final e in Directory(dir).list(recursive: true, followLinks: false)) {
+      final r = p.relative(e.path, from: dir);
+      if (e is Directory) {
+        out.add(_TransferItem(rel.isEmpty ? r : p.join(rel, r), true, 0));
+      } else if (e is File) {
+        out.add(_TransferItem(rel.isEmpty ? r : p.join(rel, r), false, e.lengthSync()));
+      }
+    }
+    // Parents before children so folders exist before their files are copied.
+    out.sort((a, b) => a.rel.split('/').length.compareTo(b.rel.split('/').length));
+  }
+
+  Future<void> _mkdirAny(String path) async {
+    if (RemotePaths.isRemote(path)) {
+      await _remote(path, (c, rp) => c.createDirectory(rp));
+    } else {
+      await Directory(path).create(recursive: true);
+    }
+  }
+
+  Future<void> _copyFileAny(String src, String dest, void Function(double) onProgress, String tempDir) async {
+    final srcRemote = RemotePaths.isRemote(src);
+    final destRemote = RemotePaths.isRemote(dest);
+    if (srcRemote && !destRemote) {
+      await _remote(src, (c, rp) => c.downloadFile(rp, dest, onProgress));
+    } else if (!srcRemote && destRemote) {
+      await _remote(dest, (c, rp) => c.uploadFile(src, rp, onProgress));
+    } else if (srcRemote && destRemote) {
+      final tmp = p.join(tempDir, 'xfer_${DateTime.now().microsecondsSinceEpoch}_${p.basename(src)}');
+      try {
+        await _remote(src, (c, rp) => c.downloadFile(rp, tmp, (f) => onProgress(f / 2)));
+        await _remote(dest, (c, rp) => c.uploadFile(tmp, rp, (f) => onProgress(0.5 + f / 2)));
+      } finally {
+        try {
+          await File(tmp).delete();
+        } catch (_) {}
+      }
+    } else {
+      await File(src).copy(dest);
+      onProgress(1);
+    }
+  }
+
   Future<void> moveItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
+    if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
+      await _transferRemote([sourcePath], destFolderPath, isCut: true);
+      await loadDirectory(currentPath, showLoading: false);
+      return;
+    }
     final name = p.basename(sourcePath);
     final destPath = p.join(destFolderPath, name);
 
@@ -3026,6 +3655,11 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> copyItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
+    if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
+      await _transferRemote([sourcePath], destFolderPath, isCut: false);
+      await loadDirectory(currentPath, showLoading: false);
+      return;
+    }
     final name = p.basename(sourcePath);
     final destPath = p.join(destFolderPath, name);
 
@@ -3106,4 +3740,20 @@ class FileOperationProgress {
     required this.totalBytes,
     required this.bytesProcessed,
   });
+}
+
+class _TransferItem {
+  /// Path relative to the copied folder ('' = the item itself).
+  final String rel;
+  final bool isDir;
+  final int size;
+  _TransferItem(this.rel, this.isDir, this.size);
+}
+
+class _TransferJob {
+  final String src;
+  final String dest;
+  final bool isDir;
+  final List<_TransferItem> items = [];
+  _TransferJob(this.src, this.dest, this.isDir);
 }

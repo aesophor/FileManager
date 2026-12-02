@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../../services/pin_service.dart';
@@ -22,6 +23,8 @@ class SelectionActionBar extends StatelessWidget {
     final theme = Theme.of(context);
     final selectedCount = provider.selectedPaths.length;
     final hasClipboard = provider.hasClipboard;
+    // Network folder: Properties / Archive / Share need local files
+    final remote = RemotePaths.isRemote(provider.currentPath);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -101,6 +104,7 @@ class SelectionActionBar extends StatelessWidget {
                 }
               },
             ),
+            if (!remote)
             _ActionButton(
               icon: Icons.info_outline,
               label: 'Properties',
@@ -181,6 +185,7 @@ class SelectionActionBar extends StatelessWidget {
                 final selected = provider.selectedPaths.toList();
                 final allPinned = selected.isNotEmpty && selected.every((p) => PinService.isPinned(p));
                 return [
+                  if (!remote)
                   const PopupMenuItem(
                     value: 'archive',
                     child: Row(
@@ -202,6 +207,7 @@ class SelectionActionBar extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (!remote)
                   const PopupMenuItem(
                     value: 'share',
                     child: Row(

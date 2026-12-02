@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
+import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
@@ -76,7 +77,10 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     final provider = context.read<FileManagerProvider>();
     setState(() {
       _isEditing = true;
-      _controller.text = provider.currentPath;
+      // Network folders are edited as smb://host/share/... addresses
+      _controller.text = RemotePaths.isRemote(provider.currentPath)
+          ? RemotePaths.display(provider.currentPath)
+          : provider.currentPath;
       _controller.selection = TextSelection.fromPosition(
         TextPosition(offset: _controller.text.length),
       );
@@ -108,6 +112,20 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   // --- Breadcrumbs Parser ---
   List<BreadcrumbSegment> _getBreadcrumbs(String path, List<StorageVolume> volumes) {
     final List<BreadcrumbSegment> list = [];
+
+    // Network folder: "<connection name> › share › dir"
+    final conn = RemotePaths.connectionFor(path);
+    if (conn != null) {
+      final start = RemotePaths.rootFor(conn);
+      final base = (path == start || path.startsWith('$start/')) ? start : RemotePaths.make(conn.id, '/');
+      list.add(BreadcrumbSegment(name: conn.displayName, path: base));
+      var current = base;
+      for (final part in path.substring(base.length).split('/').where((e) => e.isNotEmpty)) {
+        current = '$current/$part';
+        list.add(BreadcrumbSegment(name: part, path: current));
+      }
+      return list;
+    }
     
     // Find matched storage volume prefix
     StorageVolume? matchedVol;
@@ -147,6 +165,15 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   Future<void> _fetchSuggestions() async {
     final provider = context.read<FileManagerProvider>();
     final input = _controller.text.trim();
+    // No folder suggestions for network addresses
+    if (input.contains('://') || RemotePaths.isRemote(input)) {
+      setState(() {
+        _suggestions = [];
+        _isLoadingSuggestions = false;
+      });
+      _overlayEntry?.markNeedsBuild();
+      return;
+    }
     if (input.isEmpty) {
       setState(() {
         _suggestions = provider.storageVolumes.map((v) => Directory(v.path)).toList();
@@ -367,6 +394,22 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     final provider = context.read<FileManagerProvider>();
     _focusNode.unfocus();
 
+    // Network address (smb://host/share/dir) of a saved connection
+    if (path.contains('://') || RemotePaths.isRemote(path)) {
+      final target = RemotePaths.isRemote(path) ? path : RemotePaths.parseDisplay(path);
+      if (target != null) {
+        provider.loadDirectory(target);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No saved connection for $path'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
     // Check if the path exists
     final isDir = await Directory(path).exists();
     if (isDir) {
@@ -397,6 +440,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   /// Icon for the storage volume containing the current path.
   IconData _volumeIcon(FileManagerProvider provider) {
     final path = provider.currentPath;
+    if (RemotePaths.isRemote(path)) return Icons.dns_rounded;
     StorageVolume? vol;
     for (final v in provider.storageVolumes) {
       if (path == v.path || path.startsWith('${v.path}/')) {

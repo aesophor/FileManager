@@ -363,6 +363,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         }
       } catch (_) {}
 
+      // Opened from a network folder: upload the saved copy back to the server
+      if (mounted) {
+        final fm = context.read<FileManagerProvider>();
+        if (fm.remoteOriginOf(_normalizedPath) != null) {
+          await fm.saveBackToRemote(_normalizedPath);
+        }
+      }
+
       if (IntentHandlerService.isIncomingCacheFile(_normalizedPath)) {
         final success = await IntentHandlerService.saveContentUriFile(_normalizedPath, _controller.text);
         if (!success) {

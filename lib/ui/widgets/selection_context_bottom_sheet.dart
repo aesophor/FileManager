@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'selection_action_bar.dart'; // To access PropertiesModalDialog
 import 'file_action_dialogs.dart';
@@ -42,6 +43,8 @@ class SelectionContextBottomSheet extends StatelessWidget {
     final selectedCount = provider.selectedPaths.length;
     final isSingle = selectedCount == 1;
     final displayTitle = isSingle ? p.basename(targetPath) : '$selectedCount items selected';
+    // Network folder: Archive / Share / Properties need local files
+    final remote = RemotePaths.isRemote(targetPath);
     final isFolder = Directory(targetPath).existsSync() || 
         provider.currentFiles.firstWhere((e) => e.path == targetPath, orElse: () => provider.currentFiles.first).isDirectory;
 
@@ -80,8 +83,11 @@ class SelectionContextBottomSheet extends StatelessWidget {
                       try {
                         HapticFeedback.mediumImpact();
                       } catch (_) {}
+                      // The sheet's context is gone once it closes; network files are
+                      // downloaded first, so open with the navigator's context.
+                      final navContext = Navigator.of(context).context;
                       Navigator.pop(context);
-                      provider.openFile(context, targetPath, forceOpenWith: true);
+                      provider.openFile(navContext, targetPath, forceOpenWith: true);
                     }
                   : null,
               child: Padding(
@@ -201,10 +207,12 @@ class SelectionContextBottomSheet extends StatelessWidget {
                 icon: Icons.visibility_outlined,
                 label: 'Open with...',
                 onTap: () {
+                  final navContext = Navigator.of(context).context;
                   Navigator.pop(context);
-                  provider.openFile(context, targetPath, forceOpenWith: true);
+                  provider.openFile(navContext, targetPath, forceOpenWith: true);
                 },
               ),
+            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.folder_zip_outlined,
@@ -232,6 +240,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
                 }
               },
             ),
+            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.share_outlined,
@@ -242,6 +251,7 @@ class SelectionContextBottomSheet extends StatelessWidget {
                 await FolderShareService.sharePaths(context, selectedPaths);
               },
             ),
+            if (!remote)
             _buildMenuItem(
               context: context,
               icon: Icons.info_outline,

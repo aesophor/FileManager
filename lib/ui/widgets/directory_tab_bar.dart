@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'tab_options_sheet.dart';
 
@@ -39,7 +40,15 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
                 final tab = tabs[index];
                 final isSelected = index == activeIndex;
                 final isRoot = tab.currentPath == provider.rootPath;
-                final title = isRoot ? 'Home' : p.basename(tab.currentPath);
+                // Network folder top: the connection's name, not its id
+                final conn = RemotePaths.connectionFor(tab.currentPath);
+                final title = conn != null && RemotePaths.remotePath(tab.currentPath) == conn.rootPath
+                    ? conn.displayName
+                    : conn != null && RemotePaths.remotePath(tab.currentPath) == '/'
+                        ? conn.displayName
+                        : isRoot
+                            ? 'Home'
+                            : p.basename(tab.currentPath);
 
                 return Container(
                   margin: const EdgeInsets.only(right: 8),

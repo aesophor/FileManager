@@ -5,6 +5,7 @@ import '../screens/global_search_screen.dart';
 import '../screens/more_settings_screen.dart';
 import '../screens/vault_lock_screen.dart';
 import '../../services/network_connections_service.dart';
+import '../../services/remote/remote_paths.dart';
 import '../screens/network_connection_wizard_screen.dart';
 import '../screens/remote_explorer_screen.dart';
 import '../screens/about_screen.dart';
@@ -51,7 +52,6 @@ class NFileDrawer extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final fileManager = context.watch<FileManagerProvider>();
     final mediaProvider = context.watch<MediaProvider>();
-    final connections = NetworkConnectionsService.getConnections();
     final allCategoriesMap = QuickCategoriesGrid.getAllCategoriesMap(context, isDark, onNavigateTab ?? (index) {});
     final activeList = mediaProvider.categoryOrder
         .where((label) => mediaProvider.activeCategories.contains(label) && allCategoriesMap.containsKey(label))
@@ -102,23 +102,28 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
-                    // Saved network connections, shown only when there is at least one
-                    if (connections.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-                        child: Theme(
-                          data: theme.copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                            title: Text(
-                              'Network Storage',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
-                            ),
-                            iconColor: theme.colorScheme.primary,
-                            textColor: theme.colorScheme.primary,
-                            collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
-                            tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
-                            children: [
+                    // Saved network connections (SMB / FTP / SFTP / WebDAV), shown only
+                    // when there is at least one. StatefulBuilder so unmounting refreshes in place.
+                    StatefulBuilder(
+                      builder: (context, setConnState) {
+                        final connections = NetworkConnectionsService.getConnections();
+                        if (connections.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+                          child: Theme(
+                            data: theme.copyWith(dividerColor: Colors.transparent),
+                            child: ExpansionTile(
+                              initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath),
+                              leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                              title: Text(
+                                'Network Storage',
+                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
+                              ),
+                              iconColor: theme.colorScheme.primary,
+                              textColor: theme.colorScheme.primary,
+                              collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
+                              tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
+                              children: [
                             ...connections.map((conn) {
                               IconData iconData;
                               switch (conn.type) {
@@ -140,22 +145,44 @@ class NFileDrawer extends StatelessWidget {
                               return _buildDrawerTile(
                                 context,
                                 icon: iconData,
-                                title: conn.name,
+                                title: conn.displayName,
+                                isSelected: !isHome && RemotePaths.connId(fileManager.rootPath) == conn.id,
+                                trailing: RemotePaths.isBrowsable(conn)
+                                    ? IconButton(
+                                        icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                                        tooltip: 'Unmount',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () async {
+                                          if (await _confirmUnmount(context, conn.displayName)) {
+                                            await NetworkConnectionsService.deleteConnection(conn.id);
+                                            setConnState(() {});
+                                          }
+                                        },
+                                      )
+                                    : null,
                                 onTap: () {
                                   Navigator.pop(context);
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RemoteExplorerScreen(connection: conn),
-                                    ),
-                                  );
+                                  if (RemotePaths.isBrowsable(conn)) {
+                                    // Browse it in the normal folder view
+                                    fileManager.openConnection(conn);
+                                    onNavigateTab?.call(1);
+                                  } else {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => RemoteExplorerScreen(connection: conn),
+                                      ),
+                                    );
+                                  }
                                 },
                               );
                             }),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
+                    ),
                     _buildDrawerTile(
                       context,
                       icon: Icons.lock_outline,
@@ -327,6 +354,21 @@ class NFileDrawer extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<bool> _confirmUnmount(BuildContext context, String name) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Unmount "$name"?'),
+        content: const Text('The connection will be removed from your saved connections.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unmount')),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Widget _buildDrawerTile(

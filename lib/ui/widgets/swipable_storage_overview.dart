@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
+import '../../services/remote/remote_paths.dart';
+import '../../models/network_connection_model.dart';
+import '../../services/network_connections_service.dart';
 
 class SwipableStorageOverview extends StatefulWidget {
   final Function(String) onBrowseVolume;
@@ -77,19 +80,33 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild when network connections are added or removed.
+    return ValueListenableBuilder<int>(
+      valueListenable: NetworkConnectionsService.revision,
+      builder: (context, _, __) => _buildCards(context),
+    );
+  }
+
+  Widget _buildCards(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
     final volumes = provider.storageVolumes;
+    // Saved network storage (SMB / FTP / SFTP / WebDAV) after the local volumes.
+    final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
 
     // Show shimmering skeleton loading card while spaces are being calculated
     if (volumes.isEmpty || provider.totalStorageBytes == 0) {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
-    // Lay volumes out side by side (two per row) instead of a swipeable carousel
-    final bool compact = volumes.length > 1;
+    // Lay cards out side by side (two per row) instead of a swipeable carousel
+    final cards = <Widget Function(bool compact)>[
+      for (final vol in volumes) (compact) => _buildVolumeCard(context, provider, vol, compact),
+      for (final conn in connections) (compact) => _buildNetworkCard(context, conn, compact),
+    ];
+    final bool compact = cards.length > 1;
     final rows = <Widget>[];
-    for (var i = 0; i < volumes.length; i += 2) {
-      final pair = volumes.sublist(i, i + 2 > volumes.length ? volumes.length : i + 2);
+    for (var i = 0; i < cards.length; i += 2) {
+      final pair = cards.sublist(i, i + 2 > cards.length ? cards.length : i + 2);
       rows.add(Padding(
         padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: compact ? 8.0 : 4.0),
         child: IntrinsicHeight(
@@ -98,7 +115,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
             children: [
               for (var j = 0; j < pair.length; j++) ...[
                 if (j > 0) const SizedBox(width: 12),
-                Expanded(child: _buildVolumeCard(context, provider, pair[j], compact)),
+                Expanded(child: pair[j](compact)),
               ],
               if (compact && pair.length == 1) ...[
                 const SizedBox(width: 12),
@@ -113,6 +130,120 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: rows,
+    );
+  }
+
+  /// Card for a saved network connection: no capacity (not queried), just
+  /// the name and address. Tap opens it like the drawer entry does.
+  Widget _buildNetworkCard(BuildContext context, NetworkConnectionModel conn, bool compact) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final IconData iconData = switch (conn.type) {
+      'LAN/SMB' => Icons.dns_rounded,
+      'FTP' => Icons.swap_horizontal_circle_rounded,
+      'SFTP' => Icons.vpn_lock_rounded,
+      'WebDav' => Icons.web_rounded,
+      _ => Icons.wifi,
+    };
+    final scheme = switch (conn.type) {
+      'LAN/SMB' => 'smb',
+      'FTP' => 'ftp',
+      'SFTP' => 'sftp',
+      'WebDav' => conn.protocol == 'https' ? 'https' : 'http',
+      _ => conn.type.toLowerCase(),
+    };
+    final root = conn.rootPath == '/' ? '' : conn.rootPath;
+    final address = '$scheme://${conn.host}$root';
+    final typeLabel = conn.type == 'LAN/SMB' ? 'SMB' : (conn.type == 'WebDav' ? 'WebDAV' : conn.type);
+
+    final gradientColors = isDark
+        ? const [Color(0xFF4C1D95), Color(0xFF2E1065)]
+        : const [Color(0xFF7C3AED), Color(0xFF6D28D9)];
+    final accentColor = isDark ? const Color(0xFFC4B5FD) : Colors.white;
+    final iconBgColor = isDark ? accentColor.withOpacity(0.15) : Colors.white.withOpacity(0.25);
+    final iconBorderColor = isDark ? accentColor.withOpacity(0.3) : Colors.white.withOpacity(0.4);
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: gradientColors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? Colors.black.withOpacity(0.2) : Colors.black.withOpacity(0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+        border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          // Browse it in the normal folder view, like a storage volume
+          onTap: () => widget.onBrowseVolume(RemotePaths.rootFor(conn)),
+          borderRadius: BorderRadius.circular(24),
+          splashColor: Colors.white.withOpacity(0.15),
+          highlightColor: Colors.white.withOpacity(0.08),
+          child: Padding(
+            padding: EdgeInsets.all(compact ? 14.0 : 16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(compact ? 8 : 12),
+                      decoration: BoxDecoration(
+                        color: iconBgColor,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: iconBorderColor, width: 1),
+                      ),
+                      child: Icon(iconData, color: accentColor, size: compact ? 22 : 26),
+                    ),
+                    SizedBox(width: compact ? 10 : 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            conn.displayName,
+                            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.2),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            address,
+                            style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: compact ? 10.5 : 11.5, fontWeight: FontWeight.w500),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: compact ? 14.0 : 12.0),
+                Row(
+                  children: [
+                    Icon(Icons.lan_outlined, size: 14, color: Colors.white.withOpacity(0.82)),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
+                        style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

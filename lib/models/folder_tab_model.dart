@@ -16,6 +16,9 @@ class FolderTab {
   bool isPinned;
   /// Why the folder couldn't be listed (network folders), shown instead of the list.
   String? loadError;
+  /// Bumped by every folder load; a load that finishes after a newer one started
+  /// is dropped (a slow network listing must not replace a later folder).
+  int loadToken = 0;
 
   // Tab-specific search state
   String searchQuery;

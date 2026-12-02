@@ -1736,9 +1736,10 @@ class FileManagerProvider extends ChangeNotifier {
     }
     path = resolvedPath;
 
+    final loadToken = ++activeTab.loadToken;
     if (RemotePaths.isRemote(path)) {
       if (currentPath != path) _highlightedPaths.clear();
-      await _loadRemoteDirectory(path, showLoading: showLoading);
+      await _loadRemoteDirectory(path, showLoading: showLoading, token: loadToken);
       return;
     }
     activeTab.loadError = null;
@@ -3204,7 +3205,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   int _knownRemoteSize(String path) => _remoteInfo[path]?.size ?? 0;
 
-  Future<void> _loadRemoteDirectory(String path, {required bool showLoading}) async {
+  Future<void> _loadRemoteDirectory(String path, {required bool showLoading, required int token}) async {
     final tab = activeTab;
     final conn = RemotePaths.connectionFor(path);
     if (conn == null || !RemotePaths.isBrowsable(conn)) {
@@ -3246,6 +3247,8 @@ class FileManagerProvider extends ChangeNotifier {
 
     try {
       final items = await _listRemote(path);
+      // The user opened something else meanwhile: drop this result
+      if (tab.loadToken != token) return;
       final folders = <FileItemModel>[];
       final files = <FileItemModel>[];
       for (final item in items) {
@@ -3262,6 +3265,7 @@ class FileManagerProvider extends ChangeNotifier {
       tab.currentFiles = [...filteredFolders, ...filteredFiles];
       _remoteInfo[path] = (isDir: true, size: 0);
     } catch (e) {
+      if (tab.loadToken != token) return;
       debugPrint('Error loading remote directory: $e');
       tab.currentPath = path;
       tab.currentFiles = [];

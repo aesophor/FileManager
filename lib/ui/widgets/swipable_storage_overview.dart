@@ -98,38 +98,54 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
-    // Lay cards out side by side (two per row) instead of a swipeable carousel
-    final cards = <Widget Function(bool compact)>[
-      for (final vol in volumes) (compact) => _buildVolumeCard(context, provider, vol, compact),
-      for (final conn in connections) (compact) => _buildNetworkCard(context, conn, compact),
-    ];
-    final bool compact = cards.length > 1;
-    final rows = <Widget>[];
-    for (var i = 0; i < cards.length; i += 2) {
-      final pair = cards.sublist(i, i + 2 > cards.length ? cards.length : i + 2);
-      rows.add(Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: compact ? 8.0 : 4.0),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var j = 0; j < pair.length; j++) ...[
-                if (j > 0) const SizedBox(width: 12),
-                Expanded(child: pair[j](compact)),
+    // Lay cards out side by side (two per row) instead of a swipeable carousel.
+    // Same card size in both sections (half width once there is more than one card).
+    final bool compact = volumes.length + connections.length > 1;
+    List<Widget> rowsOf(List<Widget Function(bool compact)> cards) {
+      final rows = <Widget>[];
+      for (var i = 0; i < cards.length; i += 2) {
+        final pair = cards.sublist(i, i + 2 > cards.length ? cards.length : i + 2);
+        rows.add(Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: compact ? 8.0 : 4.0),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = 0; j < pair.length; j++) ...[
+                  if (j > 0) const SizedBox(width: 12),
+                  Expanded(child: pair[j](compact)),
+                ],
+                if (compact && pair.length == 1) ...[
+                  const SizedBox(width: 12),
+                  const Expanded(child: SizedBox()),
+                ],
               ],
-              if (compact && pair.length == 1) ...[
-                const SizedBox(width: 12),
-                const Expanded(child: SizedBox()),
-              ],
-            ],
+            ),
           ),
-        ),
-      ));
+        ));
+      }
+      return rows;
     }
 
+    final theme = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: rows,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ...rowsOf([for (final vol in volumes) (c) => _buildVolumeCard(context, provider, vol, c)]),
+        // Saved network connections get their own section, only when there are any
+        if (connections.isNotEmpty) ...[
+          Padding(
+            // Same style as the "Local Storage" title above (home_screen.dart)
+            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 2.0),
+            child: Text(
+              'Remote Storage',
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+          ),
+          ...rowsOf([for (final conn in connections) (c) => _buildNetworkCard(context, conn, c)]),
+        ],
+      ],
     );
   }
 

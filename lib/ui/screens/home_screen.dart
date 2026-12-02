@@ -228,7 +228,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Si
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
                     child: Text(
-                      'All Storage',
+                      'Local Storage',
                       style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
                     ),
                   ),

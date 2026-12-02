@@ -337,6 +337,28 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     }
   }
 
+  /// Save / Discard prompt for unsaved changes. True = leave the editor
+  /// (saved or discarded); false = stay (dismissed, or saving failed).
+  Future<bool> _confirmLeave() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Save changes?'),
+        content: Text('"${p.basename(widget.filePath)}" has unsaved changes.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, 'discard'), child: const Text('Discard')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (choice == 'discard') return true;
+    if (choice == 'save') {
+      await _saveFile();
+      return !_isModified; // still modified = the save failed (its snackbar says why)
+    }
+    return false;
+  }
+
   Future<void> _saveFile() async {
     setState(() => _isSaving = true);
     try {
@@ -525,14 +547,21 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     final isHtml = lowerPath.endsWith('.html') || lowerPath.endsWith('.htm');
     final isMd = lowerPath.endsWith('.md') || lowerPath.endsWith('.markdown');
 
-    return Scaffold(
+    // Unsaved changes: ask Save / Discard before leaving (Back key or ← button)
+    return PopScope(
+      canPop: !_isModified,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmLeave() && mounted) Navigator.pop(context);
+      },
+      child: Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.colorScheme.surface,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.maybePop(context),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -826,6 +855,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                   ),
               ],
             ),
+    ),
     );
   }
 

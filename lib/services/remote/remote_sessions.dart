@@ -14,6 +14,9 @@ class RemoteSessions {
   static final Map<String, RemoteClient> _clients = {};
   static final Map<String, Future<void>> _locks = {};
 
+  /// Completed by [cancelAll]: every running / waiting call stops at once.
+  static Completer<void> _cancel = Completer<void>();
+
   static RemoteClient createClient(NetworkConnectionModel conn) {
     switch (conn.type) {
       case 'FTP':
@@ -46,19 +49,32 @@ class RemoteSessions {
     Future<T> Function(RemoteClient client) op, {
     bool retry = false,
   }) async {
+    final cancel = _cancel.future;
     final prev = _locks[conn.id] ?? Future<void>.value();
     final done = Completer<void>();
     _locks[conn.id] = done.future;
+
+    // Waits for [f] unless Cancel is pressed first (the abandoned call keeps
+    // running natively and fails once its session is closed).
+    Future<R> orCancel<R>(Future<R> f) {
+      f.ignore();
+      return Future.any([f, cancel.then<R>((_) => throw RemoteCancelledException())]);
+    }
+
     try {
       try {
-        await prev;
+        await orCancel(prev);
+      } on RemoteCancelledException {
+        rethrow;
       } catch (_) {}
       try {
-        return await op(await _clientFor(conn));
+        return await orCancel(_clientFor(conn).then(op));
+      } on RemoteCancelledException {
+        rethrow;
       } catch (e) {
         await _drop(conn.id);
         if (!retry) rethrow;
-        return await op(await _clientFor(conn));
+        return await orCancel(_clientFor(conn).then(op));
       }
     } finally {
       done.complete();
@@ -86,11 +102,24 @@ class RemoteSessions {
   /// Closes the session for a connection (e.g. when it is unmounted / deleted).
   static Future<void> close(String id) => _drop(id);
 
-  /// Closes every session: aborts transfers that are stuck waiting on a server
-  /// (Cancel in the progress dialog). The next call reconnects.
+  /// Cancel: stops every running / waiting call right away and closes all
+  /// sessions (a transfer can be stuck reconnecting on a flaky network).
+  static void cancelAll() {
+    final c = _cancel;
+    _cancel = Completer<void>();
+    if (!c.isCompleted) c.complete();
+    closeAll();
+  }
+
+  /// Closes every session. The next call reconnects.
   static Future<void> closeAll() async {
     for (final id in _clients.keys.toList()) {
       await _drop(id);
     }
   }
+}
+
+class RemoteCancelledException implements Exception {
+  @override
+  String toString() => 'Cancelled';
 }

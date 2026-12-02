@@ -177,7 +177,7 @@ class FileManagerProvider extends ChangeNotifier {
     _isOperationCancelled = true;
     // Network transfers can be stuck waiting on the server: drop the sessions so
     // the pending call fails right away (the next action reconnects).
-    if (_remoteTransferActive) RemoteSessions.closeAll();
+    if (_remoteTransferActive) RemoteSessions.cancelAll();
   }
 
   /// True while a network download / upload runs (Cancel then closes sessions).

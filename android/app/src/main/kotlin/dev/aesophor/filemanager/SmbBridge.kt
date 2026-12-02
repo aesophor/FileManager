@@ -123,9 +123,9 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                         null
                     }
                     "delete" -> {
-                        val share = s.share(requireShare(shareName, "delete"))
+                        val name = requireShare(shareName, "delete")
                         require(inner.isNotEmpty()) { "Cannot delete a share" }
-                        if (call.argument<Boolean>("isDir") == true) share.rmdir(inner, true) else share.rm(inner)
+                        if (call.argument<Boolean>("isDir") == true) deleteFolder(s, name, inner) else s.share(name).rm(inner)
                         null
                     }
                     "rename" -> {
@@ -183,8 +183,9 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         localNetworkSocketFactory(host)?.let { builder.withSocketFactory(it) }
         val config = builder
             .withSecurityProvider(BCSecurityProvider())
-            .withTimeout(30, TimeUnit.SECONDS)
-            .withSoTimeout(30, TimeUnit.SECONDS)
+            // Fail within ~15 s on a flaky network instead of hanging for 30+ s
+            .withTimeout(15, TimeUnit.SECONDS)
+            .withSoTimeout(15, TimeUnit.SECONDS)
             .build()
         val client = SMBClient(config)
         try {
@@ -295,6 +296,40 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         val share = s.openShare(shareName)
         s.shares[shareName] = share
         return listDir(share, inner)
+    }
+
+    /** Closes the cached tree connect and opens a new one (see [listFresh]). */
+    private fun freshShare(s: SmbSession, shareName: String): DiskShare {
+        s.shares.remove(shareName)?.let { runCatching { it.close() } }
+        return s.openShare(shareName).also { s.shares[shareName] = it }
+    }
+
+    /**
+     * Deletes a folder and everything in it, then checks through a fresh tree
+     * connect that it is really gone (macOS's server keeps serving old listings on
+     * an open one, and a folder moved off the share could be left behind empty).
+     * Retries a few times before reporting an error.
+     */
+    private fun deleteFolder(s: SmbSession, shareName: String, inner: String) {
+        repeat(4) { attempt ->
+            val share = if (attempt == 0) s.share(shareName) else freshShare(s, shareName)
+            if (attempt > 0 && !share.folderExists(inner)) return
+            deleteTree(share, inner)
+            if (!freshShare(s, shareName).folderExists(inner)) return
+            Thread.sleep(400L * (attempt + 1))
+        }
+        throw IllegalStateException("The server didn't remove the folder \"${inner.substringAfterLast('\\')}\"")
+    }
+
+    private fun deleteTree(share: DiskShare, path: String) {
+        val dirBit = FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value
+        for (e in share.list(path)) {
+            val name = e.fileName
+            if (name == "." || name == "..") continue
+            val child = "$path\\$name"
+            if (e.fileAttributes and dirBit != 0L) deleteTree(share, child) else share.rm(child)
+        }
+        share.rmdir(path, false)
     }
 
     private fun listDir(share: DiskShare, inner: String): List<Map<String, Any>> {

@@ -258,12 +258,16 @@ class MediaThumbnail extends StatefulWidget {
   /// list's 160.
   final int cacheWidth;
 
+  /// APK icon at this size (centered) instead of filling the whole tile
+  final double? apkIconSize;
+
   const MediaThumbnail({
     required this.file,
     required this.iconScale,
     required this.isSelected,
     required this.iconColor,
     this.cacheWidth = 160,
+    this.apkIconSize,
   });
 
   @override
@@ -398,6 +402,19 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         FileUtils.getIconForFile(widget.file.path),
         color: widget.iconColor,
         size: 28 * widget.iconScale,
+      );
+    }
+
+    if (isApk && _apkIcon != null && widget.apkIconSize != null) {
+      final size = widget.apkIconSize!;
+      return Center(
+        child: Image.memory(
+          _apkIcon!,
+          fit: BoxFit.contain,
+          width: size,
+          height: size,
+          errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.android), color: widget.iconColor, size: size),
+        ),
       );
     }
 

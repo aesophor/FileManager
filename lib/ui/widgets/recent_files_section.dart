@@ -11,6 +11,9 @@ class RecentFilesSection extends StatelessWidget {
   /// Card width; the preview is a square of this size.
   static const double _cardWidth = 124;
 
+  /// File-type icon / APK icon size inside the preview (when there's no thumbnail)
+  static const double _iconSize = 56;
+
   final Function(int)? onNavigateTab;
   const RecentFilesSection({super.key, this.onNavigateTab});
 
@@ -180,7 +183,9 @@ class RecentFilesSection extends StatelessWidget {
                         alignment: Alignment.center,
                         child: MediaThumbnail(
                           file: file,
-                          iconScale: 1.4,
+                          // File-type icons and APK icons at the same size
+                          iconScale: _iconSize / 28,
+                          apkIconSize: _iconSize,
                           isSelected: false,
                           iconColor: iconColor,
                           cacheWidth: 400,

@@ -22,6 +22,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   // Connection parameters
   String _selectedType = '';
+  bool _showPassword = false;
 
   /// Display name for a connection type. 'LAN/SMB' stays the stored type key
   /// (saved connections depend on it) but is shown as "SMB".
@@ -675,7 +676,17 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             controller: _passwordController,
             hint: '••••••••',
             icon: Icons.lock_outline,
-            obscure: true,
+            obscure: !_showPassword,
+            suffix: ExcludeFocus(
+              child: IconButton(
+                tooltip: _showPassword ? 'Hide' : 'Show',
+                icon: Icon(
+                  _showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  size: 20,
+                ),
+                onPressed: () => setState(() => _showPassword = !_showPassword),
+              ),
+            ),
           ),
 
           const SizedBox(height: 40),
@@ -964,6 +975,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     required String hint,
     required IconData icon,
     bool obscure = false,
+    Widget? suffix,
     TextInputType keyboardType = TextInputType.text,
   }) {
     final theme = Theme.of(context);
@@ -978,6 +990,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         hintText: hint,
         hintStyle: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.35)),
         prefixIcon: Icon(icon, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+        suffixIcon: suffix,
         filled: true,
         fillColor: isDark ? const Color(0xFF1E293B) : theme.colorScheme.primary.withOpacity(0.04),
         contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),

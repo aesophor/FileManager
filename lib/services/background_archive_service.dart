@@ -10,6 +10,7 @@ import 'package:just_zstd/just_zstd.dart';
 import '../providers/file_manager_provider.dart';
 import 'package:provider/provider.dart';
 import '../ui/widgets/background_operation_progress_dialog.dart';
+import 'archive_service.dart';
 import 'native_archive_service.dart';
 
 class BackgroundOperation {
@@ -69,6 +70,8 @@ class BackgroundArchiveService {
     required int level,
     required bool deleteSource,
     int? splitSizeMB,
+    String? password,
+    bool separateArchives = false,
     Future<void> Function(bool success)? onComplete,
   }) async {
     final archiveName = p.basename(destinationPath);
@@ -85,7 +88,7 @@ class BackgroundArchiveService {
     _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
 
     if (format == '7z') {
-      return _compressNative(context, operation, sourcePaths, destinationPath, level, deleteSource, splitSizeMB, onComplete);
+      return _compressNative(context, operation, sourcePaths, destinationPath, level, deleteSource, splitSizeMB, separateArchives, onComplete);
     }
 
     _receivePort = ReceivePort();
@@ -99,6 +102,9 @@ class BackgroundArchiveService {
         'format': format,
         'level': level,
         'deleteSource': deleteSource,
+        'password': password,
+        'splitSizeMB': splitSizeMB,
+        'separateArchives': separateArchives,
       },
     );
 
@@ -198,31 +204,39 @@ class BackgroundArchiveService {
     int level,
     bool deleteSource,
     int? splitSizeMB,
+    bool separateArchives,
     Future<void> Function(bool success)? onComplete,
   ) async {
-    final opId = NativeArchiveService.newOperationId();
-    operation.nativeId = opId;
     operation.currentFile = 'Scanning files...';
+    // One archive, or one per item next to the chosen destination
+    final jobs = compressJobs(sourcePaths, destinationPath, '7z', separateArchives);
     String? error;
     try {
-      await NativeArchiveService.create7z(
-        sourcePaths,
-        destinationPath,
-        level: level,
-        splitSizeMB: splitSizeMB,
-        operationId: opId,
-        onProgress: (done, total, file) {
-          if (operation.cancelled) return;
-          operation.progress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
-          operation.currentFile = file;
-          if (activeOperation.value == operation) {
-            // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-            activeOperation.notifyListeners();
-          }
-          if (operation.isRunningInBackground) _updateNotification(operation);
-        },
-      );
-      // Only once the archive is complete
+      for (var k = 0; k < jobs.length; k++) {
+        if (operation.cancelled) return;
+        final (sources, dest) = jobs[k];
+        final opId = NativeArchiveService.newOperationId();
+        operation.nativeId = opId;
+        await NativeArchiveService.create7z(
+          sources,
+          dest,
+          level: level,
+          splitSizeMB: splitSizeMB,
+          operationId: opId,
+          onProgress: (done, total, file) {
+            if (operation.cancelled) return;
+            final f = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+            operation.progress = (k + f) / jobs.length;
+            operation.currentFile = file;
+            if (activeOperation.value == operation) {
+              // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+              activeOperation.notifyListeners();
+            }
+            if (operation.isRunningInBackground) _updateNotification(operation);
+          },
+        );
+      }
+      // Only once every archive is complete
       if (deleteSource && !operation.cancelled) {
         for (final path in sourcePaths) {
           final type = FileSystemEntity.typeSync(path);
@@ -422,6 +436,33 @@ class BackgroundArchiveService {
     }
   }
 
+  /// Archive name for one item with "Separate archives": "photos" for a folder,
+  /// "report" for report.pdf.
+  static String separateArchiveName(String path) =>
+      FileSystemEntity.isDirectorySync(path) ? p.basename(path) : p.basenameWithoutExtension(path);
+
+  /// One archive per source, or all in [destinationPath]. Separate names that
+  /// would clash ("a" folder and "a.txt") get " (2)", " (3)", ...
+  static List<(List<String>, String)> compressJobs(List<String> sources, String destinationPath, String ext, bool separate) {
+    if (!separate || sources.length < 2) return [(sources, destinationPath)];
+    final used = <String>{};
+    return [
+      for (final s in sources)
+        () {
+          final base = separateArchiveName(s);
+          var name = '$base.$ext';
+          for (var i = 2; used.contains(name.toLowerCase()); i++) {
+            name = '$base ($i).$ext';
+          }
+          used.add(name.toLowerCase());
+          return ([s], p.join(p.dirname(destinationPath), name));
+        }(),
+    ];
+  }
+
+  @visibleForTesting
+  static void compressIsolateTaskForTest(Map<String, dynamic> args) => _compressIsolateTask(args);
+
   static void _compressIsolateTask(Map<String, dynamic> args) async {
     final sendPort = args['sendPort'] as SendPort;
     final sourcePaths = args['sourcePaths'] as List<String>;
@@ -429,92 +470,19 @@ class BackgroundArchiveService {
     final format = args['format'] as String;
     final level = args['level'] as int;
     final deleteSource = args['deleteSource'] as bool;
+    final password = args['password'] as String?;
+    final splitSizeMB = args['splitSizeMB'] as int?;
+    final separate = args['separateArchives'] as bool? ?? false;
 
     try {
-      sendPort.send({'status': 'progress', 'progress': 0.0, 'currentFile': 'Scanning files...'});
-
-      final allFiles = <_FileEntry>[];
-      for (final path in sourcePaths) {
-        final entityType = FileSystemEntity.typeSync(path);
-        if (entityType == FileSystemEntityType.file) {
-          allFiles.add(_FileEntry(path, p.basename(path)));
-        } else if (entityType == FileSystemEntityType.directory) {
-          final dir = Directory(path);
-          if (dir.existsSync()) {
-            final list = dir.listSync(recursive: true);
-            for (final sub in list) {
-              if (sub is File) {
-                final relPath = p.relative(sub.path, from: p.dirname(path));
-                allFiles.add(_FileEntry(sub.path, relPath));
-              }
-            }
-          }
-        }
+      // One archive, or one per item next to the chosen destination
+      final jobs = compressJobs(sourcePaths, destinationPath, format, separate);
+      for (var k = 0; k < jobs.length; k++) {
+        final (sources, dest) = jobs[k];
+        _compressOne(sendPort, sources, dest, format, level, password, splitSizeMB, k / jobs.length, 1 / jobs.length);
       }
 
-      if (allFiles.isEmpty) {
-        sendPort.send({'status': 'error', 'error': 'No files found to compress'});
-        return;
-      }
-
-      final archive = Archive();
-      for (int i = 0; i < allFiles.length; i++) {
-        final entry = allFiles[i];
-        final progress = (i / allFiles.length) * 0.4;
-        sendPort.send({
-          'status': 'progress',
-          'progress': progress,
-          'currentFile': entry.relPath,
-        });
-
-        final bytes = File(entry.fullPath).readAsBytesSync();
-        archive.addFile(ArchiveFile(entry.relPath, bytes.length, bytes));
-      }
-
-      sendPort.send({
-        'status': 'progress',
-        'progress': 0.5,
-        'currentFile': 'Encoding archive structure...',
-      });
-
-      List<int>? encodedBytes;
-      if (format == 'zip') {
-        encodedBytes = ZipEncoder().encode(archive, level: level);
-      } else if (format == 'tar') {
-        encodedBytes = TarEncoder().encode(archive);
-      } else if (format == 'tar.gz') {
-        final tarBytes = TarEncoder().encode(archive);
-        sendPort.send({'status': 'progress', 'progress': 0.7, 'currentFile': 'Applying GZIP compression...'});
-        encodedBytes = GZipEncoder().encode(tarBytes);
-      } else if (format == 'tar.bz2') {
-        final tarBytes = TarEncoder().encode(archive);
-        sendPort.send({'status': 'progress', 'progress': 0.7, 'currentFile': 'Applying BZIP2 compression...'});
-        encodedBytes = BZip2Encoder().encode(tarBytes);
-      } else if (format == 'tar.lz4') {
-        final tarBytes = TarEncoder().encode(archive);
-        sendPort.send({'status': 'progress', 'progress': 0.7, 'currentFile': 'Applying LZ4 compression...'});
-        encodedBytes = lz4FrameEncode(Uint8List.fromList(tarBytes));
-      } else if (format == 'tar.zst') {
-        final tarBytes = TarEncoder().encode(archive);
-        sendPort.send({'status': 'progress', 'progress': 0.7, 'currentFile': 'Applying ZSTD compression...'});
-        encodedBytes = const ZstdEncoder().encodeBytes(Uint8List.fromList(tarBytes));
-      }
-
-      if (encodedBytes == null) {
-        sendPort.send({'status': 'error', 'error': 'Unsupported format'});
-        return;
-      }
-
-      sendPort.send({
-        'status': 'progress',
-        'progress': 0.9,
-        'currentFile': 'Saving archive to disk...',
-      });
-
-      final outFile = File(destinationPath);
-      outFile.createSync(recursive: true);
-      outFile.writeAsBytesSync(encodedBytes);
-
+      // Only once every archive is complete
       if (deleteSource) {
         for (final path in sourcePaths) {
           final type = FileSystemEntity.typeSync(path);
@@ -529,7 +497,7 @@ class BackgroundArchiveService {
       sendPort.send({
         'status': 'progress',
         'progress': 1.0,
-        'currentFile': 'Archive created successfully',
+        'currentFile': jobs.length > 1 ? '${jobs.length} archives created' : 'Archive created successfully',
       });
       await Future.delayed(const Duration(milliseconds: 300));
 
@@ -537,6 +505,87 @@ class BackgroundArchiveService {
     } catch (e) {
       sendPort.send({'status': 'error', 'error': e.toString()});
     }
+  }
+
+  /// Writes one archive; progress goes from [base] to [base] + [span].
+  /// [password]: ZIP only (WinZip AES). [splitSizeMB]: a bigger archive is cut
+  /// into dest.001, dest.002, ...
+  static void _compressOne(
+    SendPort sendPort,
+    List<String> sourcePaths,
+    String destinationPath,
+    String format,
+    int level,
+    String? password,
+    int? splitSizeMB,
+    double base,
+    double span,
+  ) {
+    void progress(double f, String file) => sendPort.send({'status': 'progress', 'progress': base + f * span, 'currentFile': file});
+
+    progress(0, 'Scanning files...');
+
+    final allFiles = <_FileEntry>[];
+    for (final path in sourcePaths) {
+      final entityType = FileSystemEntity.typeSync(path);
+      if (entityType == FileSystemEntityType.file) {
+        allFiles.add(_FileEntry(path, p.basename(path)));
+      } else if (entityType == FileSystemEntityType.directory) {
+        final dir = Directory(path);
+        if (dir.existsSync()) {
+          final list = dir.listSync(recursive: true);
+          for (final sub in list) {
+            if (sub is File) {
+              final relPath = p.relative(sub.path, from: p.dirname(path));
+              allFiles.add(_FileEntry(sub.path, relPath));
+            }
+          }
+        }
+      }
+    }
+
+    if (allFiles.isEmpty) {
+      throw 'No files found to compress in ${sourcePaths.map(p.basename).join(', ')}';
+    }
+
+    final archive = Archive();
+    for (int i = 0; i < allFiles.length; i++) {
+      final entry = allFiles[i];
+      progress((i / allFiles.length) * 0.4, entry.relPath);
+      final bytes = File(entry.fullPath).readAsBytesSync();
+      archive.addFile(ArchiveFile(entry.relPath, bytes.length, bytes));
+    }
+
+    progress(0.5, 'Encoding archive structure...');
+
+    final zipPassword = (password != null && password.isNotEmpty) ? password : null;
+    List<int>? encodedBytes;
+    if (format == 'zip') {
+      encodedBytes = ZipEncoder(password: zipPassword).encode(archive, level: level);
+    } else if (format == 'tar') {
+      encodedBytes = TarEncoder().encode(archive);
+    } else if (format == 'tar.gz') {
+      final tarBytes = TarEncoder().encode(archive);
+      progress(0.7, 'Applying GZIP compression...');
+      encodedBytes = GZipEncoder().encode(tarBytes);
+    } else if (format == 'tar.bz2') {
+      final tarBytes = TarEncoder().encode(archive);
+      progress(0.7, 'Applying BZIP2 compression...');
+      encodedBytes = BZip2Encoder().encode(tarBytes);
+    } else if (format == 'tar.lz4') {
+      final tarBytes = TarEncoder().encode(archive);
+      progress(0.7, 'Applying LZ4 compression...');
+      encodedBytes = lz4FrameEncode(Uint8List.fromList(tarBytes));
+    } else if (format == 'tar.zst') {
+      final tarBytes = TarEncoder().encode(archive);
+      progress(0.7, 'Applying ZSTD compression...');
+      encodedBytes = const ZstdEncoder().encodeBytes(Uint8List.fromList(tarBytes));
+    }
+
+    if (encodedBytes == null) throw 'Unsupported format';
+
+    progress(0.9, 'Saving archive to disk...');
+    ArchiveService.writeMaybeSplit(destinationPath, encodedBytes, splitSizeMB);
   }
 
   static void _extractIsolateTask(Map<String, dynamic> args) async {

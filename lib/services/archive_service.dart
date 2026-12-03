@@ -26,7 +26,7 @@ class ArchiveService {
     }
     if (separateArchives) {
       for (final path in sourcePaths) {
-        final name = p.basenameWithoutExtension(path);
+        final name = FileSystemEntity.isDirectorySync(path) ? p.basename(path) : p.basenameWithoutExtension(path);
         final fullDest = p.join(destinationDir, '$name.$format');
         await _createSingleArchive([path], fullDest, format, compressionLevel, password, splitSizeMB);
         if (deleteSource) {
@@ -99,7 +99,10 @@ class ArchiveService {
     List<int>? encodedBytes;
 
     if (format == 'zip') {
-      encodedBytes = ZipEncoder().encode(archive, level: level);
+      // WinZip AES when a password is given
+      final password = args['password'] as String?;
+      encodedBytes = ZipEncoder(password: (password != null && password.isNotEmpty) ? password : null)
+          .encode(archive, level: level);
     } else if (format == 'tar') {
       encodedBytes = TarEncoder().encode(archive);
     } else if (format == 'tar.gz') {
@@ -117,25 +120,31 @@ class ArchiveService {
     }
 
     if (encodedBytes != null) {
-      final outFile = File(destinationPath);
-      outFile.writeAsBytesSync(encodedBytes);
+      writeMaybeSplit(destinationPath, encodedBytes, splitSizeMB);
+    }
+  }
 
-      // Handle Volume Splitting
-      if (splitSizeMB != null && splitSizeMB > 0) {
-        final chunkSize = splitSizeMB * 1024 * 1024;
-        if (encodedBytes.length > chunkSize) {
-          int partNum = 1;
-          for (int i = 0; i < encodedBytes.length; i += chunkSize) {
-            int end = (i + chunkSize > encodedBytes.length) ? encodedBytes.length : i + chunkSize;
-            final chunk = encodedBytes.sublist(i, end);
-            final partExt = partNum.toString().padLeft(3, '0');
-            final partFile = File('$destinationPath.$partExt');
-            partFile.writeAsBytesSync(chunk);
-            partNum++;
-          }
-          outFile.deleteSync();
-        }
-      }
+  /// Writes [bytes] to [destinationPath], or, when bigger than [splitSizeMB],
+  /// as destinationPath.001, .002, ... (parts left from an older, longer archive
+  /// of the same name are removed so they aren't read as part of this one).
+  static void writeMaybeSplit(String destinationPath, List<int> bytes, int? splitSizeMB) {
+    final chunkSize = (splitSizeMB != null && splitSizeMB > 0) ? splitSizeMB * 1024 * 1024 : 0;
+    if (chunkSize == 0 || bytes.length <= chunkSize) {
+      final outFile = File(destinationPath);
+      outFile.parent.createSync(recursive: true);
+      outFile.writeAsBytesSync(bytes);
+      return;
+    }
+    File part(int n) => File('$destinationPath.${n.toString().padLeft(3, '0')}');
+    var n = 1;
+    for (int i = 0; i < bytes.length; i += chunkSize) {
+      final end = (i + chunkSize > bytes.length) ? bytes.length : i + chunkSize;
+      final f = part(n++);
+      f.parent.createSync(recursive: true);
+      f.writeAsBytesSync(bytes.sublist(i, end));
+    }
+    while (part(n).existsSync()) {
+      part(n++).deleteSync();
     }
   }
 

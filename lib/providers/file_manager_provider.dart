@@ -2890,6 +2890,9 @@ class FileManagerProvider extends ChangeNotifier {
         format: format,
         compressionLevel: compressionLevel,
         deleteSource: deleteSource,
+        password: password,
+        splitSizeMB: splitSizeMB,
+        separateArchives: separateArchives,
       );
       return;
     }
@@ -2924,8 +2927,9 @@ class FileManagerProvider extends ChangeNotifier {
         format: format,
         level: compressionLevel,
         deleteSource: deleteSource,
-        // Only 7z (native) honours a split size on this path
         splitSizeMB: splitSizeMB,
+        password: password,
+        separateArchives: separateArchives,
       );
     } else {
       try {
@@ -3754,6 +3758,9 @@ class FileManagerProvider extends ChangeNotifier {
     required String format,
     required int compressionLevel,
     required bool deleteSource,
+    String? password,
+    int? splitSizeMB,
+    bool separateArchives = false,
   }) async {
     final destFolder = currentPath;
     selectedPaths.clear();
@@ -3771,9 +3778,15 @@ class FileManagerProvider extends ChangeNotifier {
       format: format,
       level: compressionLevel,
       deleteSource: false,
+      password: password,
+      splitSizeMB: splitSizeMB,
+      separateArchives: separateArchives,
       onComplete: (success) async {
         if (!success || !context.mounted) return;
-        final up = await _withProgress(context, () => _transferRemote([archive], destFolder, isCut: false, quiet: true));
+        // Everything the job wrote: one archive, split parts or one per item
+        final made = stage.listSync().whereType<File>().map((f) => f.path).where((x) => !staged.contains(x)).toList();
+        if (made.isEmpty) return;
+        final up = await _withProgress(context, () => _transferRemote(made, destFolder, isCut: false, quiet: true));
         if (up && deleteSource) await _deleteRemotePaths(paths);
         if (up) _notifyRemote('Archive saved to ${RemotePaths.display(destFolder)}');
         if (currentPath == destFolder) await loadDirectory(currentPath, showLoading: false);

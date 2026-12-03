@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dartssh2/dartssh2.dart';
+// Not exported by the package root
+import 'package:dartssh2/src/sftp/sftp_statvfs.dart' show SftpStatVfs; // ignore: implementation_imports
 import 'remote_client.dart';
 
 class SftpRemoteClient implements RemoteClient {
@@ -142,14 +144,79 @@ class SftpRemoteClient implements RemoteClient {
     }
   }
 
-  /// Via the statvfs@openssh.com extension (most OpenSSH servers).
+  /// Space of the disks the connection's folder spans, via the
+  /// statvfs@openssh.com extension (most OpenSSH servers).
+  ///
+  /// The start folder alone can be misleading: on a NAS (e.g. Synology), "/"
+  /// is the small system partition while the shares under it sit on the data
+  /// volume. So, like SMB, the folders directly inside are measured too (up to
+  /// 16) and each disk is counted once. Falls back to the start folder alone.
   @override
   Future<RemoteSpace?> getSpace(String path) async {
-    if (_sftpClient == null) throw Exception('SFTP not connected');
-    final st = await _sftpClient!.statvfs(path.isEmpty ? '/' : path);
+    final sftp = _sftpClient;
+    if (sftp == null) throw Exception('SFTP not connected');
+    final root = path.isEmpty ? '/' : path;
+    final rootVol = _volumeOf(await sftp.statvfs(root));
+
+    final children = <SftpVolume>[];
+    try {
+      final names = <String>[];
+      for (final item in await sftp.listdir(root)) {
+        final n = item.filename;
+        if (n == '.' || n == '..' || n.startsWith('.') || !isSafeRemoteName(n)) continue;
+        final a = item.attr;
+        if (!a.isDirectory && !a.isSymbolicLink) continue;
+        if (root == '/' && pseudoRootFolders.contains(n)) continue;
+        names.add(n);
+        if (names.length >= 16) break;
+      }
+      final base = root.endsWith('/') ? root : '$root/';
+      final stats = await Future.wait(names.map((n) => sftp.statvfs('$base$n').then<SftpStatVfs?>((v) => v, onError: (_) => null)));
+      for (final st in stats) {
+        final v = st == null ? null : _volumeOf(st);
+        if (v != null) children.add(v);
+      }
+    } catch (_) {
+      // Can't list: the start folder alone
+    }
+    return combineSpace(rootVol, children);
+  }
+
+  /// Folders at "/" of a Linux server that are memory or system filesystems,
+  /// not storage (their sizes would only inflate the total).
+  static const pseudoRootFolders = {'proc', 'sys', 'dev', 'run', 'tmp', 'boot', 'snap', 'lost+found'};
+
+  static SftpVolume? _volumeOf(SftpStatVfs st) {
     final unit = st.fundamentalBlockSize > 0 ? st.fundamentalBlockSize : st.blockSize;
     if (unit <= 0 || st.totalBlocks <= 0) return null;
-    return RemoteSpace(total: unit * st.totalBlocks, free: unit * st.freeBlocksForNonRoot);
+    return SftpVolume(
+      id: st.fileSystemId,
+      total: unit * st.totalBlocks,
+      free: unit * st.freeBlocksForNonRoot,
+      readOnly: st.isReadOnly,
+    );
+  }
+
+  /// Adds up the distinct disks among the start folder's subfolders
+  /// ([children]); the start folder's own disk ([root]) is used only when none
+  /// of them could be measured. Read-only filesystems (snaps, ISO images) are
+  /// left out. Two measurements are the same disk when their filesystem ids
+  /// match, or their totals match and free space is nearly equal (Btrfs gives
+  /// every subvolume, e.g. each Synology share, its own id on one disk; and
+  /// free space can move a little between the measurements).
+  static RemoteSpace? combineSpace(SftpVolume? root, List<SftpVolume> children) {
+    final usable = children.where((v) => !v.readOnly).toList();
+    if (usable.isEmpty) {
+      return root == null ? null : RemoteSpace(total: root.total, free: root.free);
+    }
+    final distinct = <SftpVolume>[];
+    for (final v in usable) {
+      if (!distinct.any((d) => d.sameDiskAs(v))) distinct.add(v);
+    }
+    return RemoteSpace(
+      total: distinct.fold(0, (sum, v) => sum + v.total),
+      free: distinct.fold(0, (sum, v) => sum + v.free),
+    );
   }
 
   @override
@@ -231,5 +298,22 @@ class SftpRemoteClient implements RemoteClient {
     }
 
     onProgress(1.0);
+  }
+}
+
+/// One statvfs measurement (see [SftpRemoteClient.getSpace]).
+class SftpVolume {
+  final int id;
+  final int total;
+  final int free;
+  final bool readOnly;
+  const SftpVolume({required this.id, required this.total, required this.free, this.readOnly = false});
+
+  bool sameDiskAs(SftpVolume o) {
+    if (id != 0 && id == o.id) return true;
+    if (total != o.total) return false;
+    // 0.1% of the disk, at least 64 MB: writes going on between the two calls
+    final slack = (total ~/ 1000) > (64 << 20) ? total ~/ 1000 : (64 << 20);
+    return (free - o.free).abs() <= slack;
   }
 }

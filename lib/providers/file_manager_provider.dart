@@ -2866,6 +2866,20 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     final paths = targetPaths ?? (selectedPaths.isNotEmpty ? selectedPaths.toList() : [currentPath]);
 
+    // "Delete source" with the archive saved inside a folder being archived would
+    // delete the new archive too (e.g. compressing the folder you're in)
+    if (deleteSource && paths.any((s) => s == currentPath || p.isWithin(s, currentPath))) {
+      if (context != null && context.mounted) {
+        await FileActionDialogs.showWarningDialog(
+          context,
+          title: "Can't delete the source",
+          content: 'The archive would be saved inside a folder that is being deleted. '
+              'Compress it again without "Delete source", or from the parent folder.',
+        );
+      }
+      return;
+    }
+
     if (RemotePaths.isRemote(currentPath) || paths.any(RemotePaths.isRemote)) {
       if (context == null || !context.mounted) return;
       await _createRemoteArchive(

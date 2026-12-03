@@ -18,6 +18,10 @@ class ArchiveService {
     required bool deleteSource,
     required bool separateArchives,
   }) async {
+    // Never delete a folder the archive is being written into
+    if (deleteSource && sourcePaths.any((s) => s == destinationDir || p.isWithin(s, destinationDir))) {
+      throw StateError("Can't delete the source: the archive would be saved inside it");
+    }
     if (separateArchives) {
       for (final path in sourcePaths) {
         final name = p.basenameWithoutExtension(path);

@@ -147,7 +147,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: theme.colorScheme.primary.withOpacity(0.2)),
                     ),
                     child: Text(
-                      'v1.2.0 (Stable)',
+                      'v1.3.0 (Stable)',
                       style: TextStyle(
                         color: theme.colorScheme.primary,
                         fontSize: 12.5,
@@ -167,7 +167,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: borderCol),
                     ),
                     child: Text(
-                      'File Manager is a beautiful, fluid, and open-source file manager and offline media hub built with Flutter. Designed for extreme performance, clean glassmorphic aesthetics, and seamless user experiences.',
+                      'A fast, keyboard-friendly file manager for the Zinwa Q25. Internal storage, SD cards, USB drives and network shares in one place, with archives and an encrypted vault built in.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.colorScheme.onSurface.withOpacity(0.85),
@@ -198,8 +198,18 @@ class AboutNFileScreen extends StatelessWidget {
 
                   // Two columns sized to their content (the old square grid left lots of empty space)
                   for (final pair in [
-                    [_buildFeatureTile(context, icon: Icons.flash_on, title: 'Extreme Speed', subtitle: 'Stateless caching & async scans'), _buildFeatureTile(context, icon: Icons.lock_outline, title: 'Vault Secure', subtitle: 'Encrypted safe workspace')],
-                    [_buildFeatureTile(context, icon: Icons.wifi, title: 'Servers Hub', subtitle: 'FTP, LAN, SFTP & WebDAV'), _buildFeatureTile(context, icon: Icons.auto_fix_high, title: 'Rich UI', subtitle: 'AMOLED Black & beautiful seeds')],
+                    [
+                      _buildFeatureTile(context, icon: Icons.keyboard_alt_outlined, title: 'Made for Q25', subtitle: 'Square screen & keyboard'),
+                      _buildFeatureTile(context, icon: Icons.dns_outlined, title: 'Network Storage', subtitle: 'SMB, FTP(S), SFTP & WebDAV'),
+                    ],
+                    [
+                      _buildFeatureTile(context, icon: Icons.folder_zip_outlined, title: 'Archives', subtitle: 'ZIP, RAR & 7z'),
+                      _buildFeatureTile(context, icon: Icons.lock_outline, title: 'Secure Vault', subtitle: 'AES-256-GCM encrypted'),
+                    ],
+                    [
+                      _buildFeatureTile(context, icon: Icons.visibility_outlined, title: 'Built-in Viewers', subtitle: 'Images, PDF & text editor'),
+                      _buildFeatureTile(context, icon: Icons.admin_panel_settings_outlined, title: 'Permissions', subtitle: 'Edit modes, root & Shizuku'),
+                    ],
                   ]) ...[
                     IntrinsicHeight(
                       child: Row(
@@ -238,7 +248,7 @@ class AboutNFileScreen extends StatelessWidget {
                     label: 'Share App with Friends',
                     onTap: () {
                       Share.share(
-                        'Check out File Manager, a beautiful offline file manager and media hub: https://github.com/aesophor/FileManager',
+                        'Check out File Manager, a file manager for the Zinwa Q25: https://github.com/aesophor/FileManager',
                         subject: 'File Manager',
                       );
                     },
@@ -253,18 +263,10 @@ class AboutNFileScreen extends StatelessWidget {
 
                   const SizedBox(height: 48),
 
-                  // ── Elegant Footer Tribute ──
+                  // ── Footer ──
                   Text(
-                    'Made with ❤️ by Rubex',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface.withOpacity(0.5),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Based on NFile. Copyright © 2026 NFile.\nLicensed under GPL-3.0.',
+                    'Copyright © 2026 aesophor\nBased on NFile, copyright © 2026 Rubex\nLicensed under GPL-3.0',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
                       color: theme.colorScheme.onSurface.withOpacity(0.35),

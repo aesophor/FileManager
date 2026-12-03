@@ -32,6 +32,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   String _webdavProtocol = 'http';
+  /// FTP security: 'ftp' (plain), 'ftpes' (explicit TLS), 'ftps' (implicit TLS)
+  String _ftpProtocol = 'ftp';
   final _pathController = TextEditingController(text: '/');
 
   // Testing steps states
@@ -94,6 +96,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
       // Set default ports
       if (protocol == 'FTP') {
+        _ftpProtocol = 'ftp';
         _portController.text = '21';
       } else if (protocol == 'SFTP') {
         _portController.text = '22';
@@ -247,10 +250,21 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
       // Step 3: Authenticating credentials in real time!
       RemoteClient? client;
-      // SFTP: the host key seen now is pinned once the connection is saved
-      String? sftpHostKey;
+      // SFTP host key / FTPS certificate seen now, pinned once the connection is saved
+      String? pinnedKey;
       if (_selectedType == 'FTP') {
-        client = FtpRemoteClient(host: host, port: port, username: username, password: password);
+        client = FtpRemoteClient(
+          host: host,
+          port: port,
+          username: username,
+          password: password,
+          security: FtpSecurity.fromProtocol(_ftpProtocol),
+          // The certificate seen now is pinned once the connection is saved
+          verifyCertificate: (cert) {
+            pinnedKey = cert;
+            return true;
+          },
+        );
       } else if (_selectedType == 'SFTP') {
         client = SftpRemoteClient(
           host: host,
@@ -258,7 +272,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           username: username,
           password: password,
           verifyHostKey: (key) {
-            sftpHostKey = key;
+            pinnedKey = key;
             return true;
           },
         );
@@ -298,11 +312,15 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         username: username,
         password: password,
         rootPath: path,
-        protocol: _selectedType == 'WebDav' ? _webdavProtocol : 'http',
+        protocol: switch (_selectedType) {
+          'WebDav' => _webdavProtocol,
+          'FTP' => _ftpProtocol,
+          _ => 'http',
+        },
       );
 
       await NetworkConnectionsService.saveConnection(connection);
-      if (sftpHostKey != null) await NetworkConnectionsService.setHostKey(connection.id, sftpHostKey!);
+      if (pinnedKey != null) await NetworkConnectionsService.setHostKey(connection.id, pinnedKey!);
 
       if (mounted) {
         setState(() {
@@ -587,6 +605,11 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           if (_selectedType == 'WebDav') ...[
             _buildInputLabel('Protocol'),
             _buildProtocolToggle(theme),
+            const SizedBox(height: 18),
+          ],
+          if (_selectedType == 'FTP') ...[
+            _buildInputLabel('Security'),
+            _buildFtpSecurityToggle(theme),
             const SizedBox(height: 18),
           ],
 
@@ -934,6 +957,35 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             },
           ),
         ),
+      ],
+    );
+  }
+
+  /// Plain FTP / FTPES (TLS upgrade on port 21) / FTPS (TLS from the start, 990).
+  Widget _buildFtpSecurityToggle(ThemeData theme) {
+    Widget option(String value, String label) => Expanded(
+          child: _buildProtocolButton(
+            theme: theme,
+            label: label,
+            isSelected: _ftpProtocol == value,
+            onTap: () {
+              setState(() {
+                _ftpProtocol = value;
+                final port = _portController.text.trim();
+                if (port.isEmpty || port == '21' || port == '990') {
+                  _portController.text = value == 'ftps' ? '990' : '21';
+                }
+              });
+            },
+          ),
+        );
+    return Row(
+      children: [
+        option('ftp', 'None'),
+        const SizedBox(width: 8),
+        option('ftpes', 'FTPES'),
+        const SizedBox(width: 8),
+        option('ftps', 'FTPS'),
       ],
     );
   }

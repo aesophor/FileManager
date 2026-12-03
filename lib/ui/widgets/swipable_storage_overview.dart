@@ -182,7 +182,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     };
     final scheme = switch (conn.type) {
       'LAN/SMB' => 'smb',
-      'FTP' => 'ftp',
+        'FTP' => conn.protocol == 'ftpes' || conn.protocol == 'ftps' ? 'ftps' : 'ftp',
       'SFTP' => 'sftp',
       'WebDav' => conn.protocol == 'https' ? 'https' : 'http',
       _ => conn.type.toLowerCase(),

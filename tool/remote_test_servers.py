@@ -1,10 +1,11 @@
-"""Local FTP (2121), SFTP (2222) and WebDAV (8088) test servers, user test / test,
+"""Local FTP (2121), FTPES (2990, explicit TLS, self-signed), SFTP (2222) and
+WebDAV (8088) test servers, user test / test,
 for test/remote_clients_live_test.dart.
 
 Each serves its own folder under build/remote_test_roots/<proto>, re-seeded with
 tricky names (spaces, '#?%', CJK, a symlink to a folder) on every start.
 
-    python3 -m venv /tmp/venv && /tmp/venv/bin/pip install pyftpdlib wsgidav cheroot asyncssh
+    python3 -m venv /tmp/venv && /tmp/venv/bin/pip install pyftpdlib pyopenssl wsgidav cheroot asyncssh
     /tmp/venv/bin/python tool/remote_test_servers.py &
     flutter test test/remote_clients_live_test.dart --run-skipped
 """
@@ -47,7 +48,37 @@ def ftp():
     h = FTPHandler
     h.authorizer = auth
     h.passive_ports = range(30000, 30100)
-    FTPServer(("0.0.0.0", 2121), h).serve_forever()
+    return FTPServer(("0.0.0.0", 2121), h)
+
+
+def ftps():
+    import subprocess
+    from pyftpdlib.handlers import TLS_FTPHandler
+    root = os.path.join(BASE, "ftps")
+    seed(root)
+    cert = os.path.join(BASE, "..", "ftps_cert.pem")
+    if not os.path.exists(cert):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", cert,
+                        "-out", cert, "-days", "365", "-subj", "/CN=localhost"], check=True, capture_output=True)
+    auth = DummyAuthorizer()
+    auth.add_user("test", "test", root, perm="elradfmwMT")
+
+    class H(TLS_FTPHandler):
+        pass
+    H.certfile = cert
+    H.authorizer = auth
+    H.tls_control_required = True
+    H.tls_data_required = True
+    H.passive_ports = range(30100, 30200)
+    return FTPServer(("0.0.0.0", 2990), H)
+
+
+def ftp_both():
+    # pyftpdlib has one IO loop per process: serve both FTP servers from it
+    # (two serve_forever threads corrupt each other's transfers)
+    plain = ftp()
+    ftps()
+    plain.serve_forever()
 
 
 def dav():
@@ -89,7 +120,7 @@ async def sftp_main():
 
 if __name__ == "__main__":
     os.makedirs(BASE, exist_ok=True)
-    threading.Thread(target=ftp, daemon=True).start()
+    threading.Thread(target=ftp_both, daemon=True).start()
     threading.Thread(target=dav, daemon=True).start()
     print("servers up", flush=True)
     asyncio.run(sftp_main())

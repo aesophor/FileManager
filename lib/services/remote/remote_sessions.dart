@@ -21,7 +21,22 @@ class RemoteSessions {
   static RemoteClient createClient(NetworkConnectionModel conn) {
     switch (conn.type) {
       case 'FTP':
-        return FtpRemoteClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
+        return FtpRemoteClient(
+          host: conn.host,
+          port: conn.port,
+          username: conn.username,
+          password: conn.password,
+          security: FtpSecurity.fromProtocol(conn.protocol),
+          // Self-signed certificate: trust on first use, then refuse a different one
+          verifyCertificate: (cert) {
+            final known = NetworkConnectionsService.hostKey(conn.id);
+            if (known == null) {
+              NetworkConnectionsService.setHostKey(conn.id, cert);
+              return true;
+            }
+            return known == cert;
+          },
+        );
       case 'SFTP':
         return SftpRemoteClient(
           host: conn.host,

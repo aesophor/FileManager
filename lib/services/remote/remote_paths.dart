@@ -53,7 +53,7 @@ class RemotePaths {
 
   static String scheme(NetworkConnectionModel conn) => switch (conn.type) {
         'LAN/SMB' => 'smb',
-        'FTP' => 'ftp',
+        'FTP' => conn.protocol == 'ftpes' || conn.protocol == 'ftps' ? 'ftps' : 'ftp',
         'SFTP' => 'sftp',
         'WebDav' => conn.protocol == 'https' ? 'davs' : 'dav',
         _ => conn.type.toLowerCase(),

@@ -17,6 +17,14 @@ import 'package:nfile/services/remote/webdav_client.dart';
 void main() {
   final clients = <String, RemoteClient Function()>{
     'FTP': () => FtpRemoteClient(host: '127.0.0.1', port: 2121, username: 'test', password: 'test'),
+    'FTP (LIST)': () => FtpRemoteClient(host: '127.0.0.1', port: 2121, username: 'test', password: 'test', forceList: true),
+    'FTPES': () => FtpRemoteClient(
+          host: '127.0.0.1',
+          port: 2990,
+          username: 'test',
+          password: 'test',
+          security: FtpSecurity.explicit,
+        ),
     'SFTP': () => SftpRemoteClient(host: '127.0.0.1', port: 2222, username: 'test', password: 'test'),
     'WebDAV': () => WebDavRemoteClient(host: '127.0.0.1', port: 8088, username: 'test', password: 'test'),
   };
@@ -61,6 +69,43 @@ void main() {
       make().connect(),
       throwsA(predicate((e) => e.toString().contains('host key) changed'))),
     );
+  });
+
+  test('FTP LIST parsing (Unix and Windows)', () {
+    final unix = FtpRemoteClient.parseListForTest('''
+drwxr-xr-x   4 user staff         128 Dec 02 17:43 docs
+-rw-r--r--   1 user staff           6 Jan 05  2024 hello world.txt
+lrwxr-xr-x   1 user staff           4 Dec 02 17:43 link -> docs
+drwxr-xr-x   2 user staff          64 Dec 02 17:43 .
+''');
+    expect(unix, [('docs', true, false, 128), ('hello world.txt', false, false, 6), ('link', false, true, 4)]);
+    final dos = FtpRemoteClient.parseListForTest('''
+01-15-24  10:30AM       <DIR>          My Folder
+12-31-23  11:59PM              1234567 big file.zip
+''');
+    expect(dos, [('My Folder', true, false, 0), ('big file.zip', false, false, 1234567)]);
+  });
+
+  test('FTPES certificate pinning', () async {
+    String? pinned;
+    FtpRemoteClient make() => FtpRemoteClient(
+          host: '127.0.0.1',
+          port: 2990,
+          username: 'test',
+          password: 'test',
+          security: FtpSecurity.explicit,
+          verifyCertificate: (cert) {
+            pinned ??= cert;
+            return pinned == cert;
+          },
+        );
+    final first = make();
+    await first.connect();
+    await first.listDirectory('/'); // data connections use the same check
+    await first.disconnect();
+    expect(pinned, startsWith('x509-sha256 '));
+    pinned = 'x509-sha256 00:11';
+    await expectLater(make().connect(), throwsA(predicate((e) => e.toString().contains('certificate changed'))));
   });
 
   test('WebDAV connection rooted in a subfolder', () async {
@@ -149,7 +194,8 @@ void main() {
         await c.createDirectory('/t');
         await c.uploadFile(File('${tmp.path}/$name-src.bin').existsSync() ? '${tmp.path}/$name-src.bin' : '/etc/hosts', '/t/keep.bin', (_) {});
         // Server-side link /t-link -> t, made here in the servers' folder
-        final link = Link('build/remote_test_roots/${name.toLowerCase()}/t-link');
+        final dir = switch (name) { 'FTPES' => 'ftps', 'FTP (LIST)' => 'ftp', _ => name.toLowerCase() };
+        final link = Link('build/remote_test_roots/$dir/t-link');
         if (link.existsSync()) link.deleteSync();
         link.createSync('t');
         final root = await ls('/');
@@ -160,7 +206,7 @@ void main() {
 
       test('space', () async {
         final s = await c.getSpace('/');
-        if (name == 'FTP') {
+        if (name.startsWith('FTP')) {
           expect(s, isNull);
         }
       });

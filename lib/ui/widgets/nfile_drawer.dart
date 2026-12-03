@@ -115,8 +115,11 @@ class NFileDrawer extends StatelessWidget {
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                           child: Theme(
-                            data: theme.copyWith(dividerColor: Colors.transparent),
+                            data: _expansionTheme(theme),
                             child: ExpansionTile(
+                              minTileHeight: _rowHeight,
+                              shape: _rowShape,
+                              collapsedShape: _rowShape,
                               initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath),
                               leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                               title: Text(
@@ -208,8 +211,11 @@ class NFileDrawer extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                       child: Theme(
-                        data: theme.copyWith(dividerColor: Colors.transparent),
+                        data: _expansionTheme(theme),
                         child: ExpansionTile(
+                          minTileHeight: _rowHeight,
+                          shape: _rowShape,
+                          collapsedShape: _rowShape,
                           leading: NfileIcon(Icons.category_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Categories',
@@ -356,6 +362,20 @@ class NFileDrawer extends StatelessWidget {
       ),
     );
   }
+
+  /// Expandable rows (Network Storage, Categories) sized like [_buildDrawerTile]:
+  /// 22 px icon slot, 16 px gap, ~46 px tall, rounded ink.
+  static const double _rowHeight = 46;
+  static final _rowShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+
+  ThemeData _expansionTheme(ThemeData theme) => theme.copyWith(
+        dividerColor: Colors.transparent,
+        listTileTheme: theme.listTileTheme.copyWith(
+          minLeadingWidth: 22,
+          horizontalTitleGap: 16,
+          minVerticalPadding: 0,
+        ),
+      );
 
   Widget _buildDrawerTile(
     BuildContext context, {

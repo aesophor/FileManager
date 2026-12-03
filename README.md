@@ -1,6 +1,6 @@
 # File Manager
 
-A file manager for Android, tuned for the Zinwa Q25 (a BlackBerry Q20 restomod: 720×720 screen, hardware keyboard). Fork of [NFile](https://github.com/Senzme/NFile).
+The ultimate file manager for Android. Fork of [NFile](https://github.com/Senzme/NFile).
 
 | | | | |
 |:---:|:---:|:---:|:---:|

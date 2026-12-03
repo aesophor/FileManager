@@ -254,11 +254,16 @@ class MediaThumbnail extends StatefulWidget {
   final bool isSelected;
   final Color iconColor;
 
+  /// Width images are decoded at (pixels); larger previews need more than the
+  /// list's 160.
+  final int cacheWidth;
+
   const MediaThumbnail({
     required this.file,
     required this.iconScale,
     required this.isSelected,
     required this.iconColor,
+    this.cacheWidth = 160,
   });
 
   @override
@@ -413,7 +418,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
           fit: BoxFit.cover,
           width: double.infinity,
           height: double.infinity,
-          cacheWidth: 160,
+          cacheWidth: widget.cacheWidth,
           errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.image_outlined), color: widget.iconColor, size: 28 * widget.iconScale),
         );
       }
@@ -422,7 +427,7 @@ class _MediaThumbnailState extends State<MediaThumbnail> {
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        cacheWidth: 160,
+        cacheWidth: widget.cacheWidth,
         errorBuilder: (context, error, stackTrace) => Icon(FileUtils.getAdaptiveIcon(Icons.image_outlined), color: widget.iconColor, size: 28 * widget.iconScale),
       );
     }

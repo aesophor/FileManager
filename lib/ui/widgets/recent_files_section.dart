@@ -8,6 +8,9 @@ import '../screens/all_recent_files_screen.dart';
 import 'file_item.dart';
 
 class RecentFilesSection extends StatelessWidget {
+  /// Card width; the preview is a square of this size.
+  static const double _cardWidth = 124;
+
   final Function(int)? onNavigateTab;
   const RecentFilesSection({super.key, this.onNavigateTab});
 
@@ -79,7 +82,8 @@ class RecentFilesSection extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           SizedBox(
-            height: 135,
+            // Square preview (card width) + name / details + margins
+            height: _cardWidth + 56,
             child: isLoading
                 ? _buildShimmer(isDark, theme)
                 : ListView.builder(
@@ -122,7 +126,7 @@ class RecentFilesSection extends StatelessWidget {
     final iconColor = isFolder ? theme.colorScheme.primary : FileUtils.getColorForFile(file.name, context);
 
     return Container(
-      width: 160,
+      width: _cardWidth,
       margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF13131A) : Colors.white,
@@ -159,48 +163,55 @@ class RecentFilesSection extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           splashColor: iconColor.withAlpha(25),
           highlightColor: iconColor.withAlpha(13),
-          child: Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: iconColor.withAlpha(38),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: iconColor.withAlpha(25),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+          // Large preview filling the top of the card, name and details below
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Square preview, as wide as the card
+              AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(19)),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Container(
+                        color: iconColor.withAlpha(30),
+                        alignment: Alignment.center,
                         child: MediaThumbnail(
                           file: file,
-                          iconScale: 0.8,
+                          iconScale: 1.4,
                           isSelected: false,
                           iconColor: iconColor,
+                          cacheWidth: 400,
                         ),
                       ),
-                    ),
-                    // Where the file lives: internal storage or an SD card / USB drive
-                    Icon(
-                      file.path.startsWith('/storage/emulated/') ? Icons.phone_android_outlined : Icons.sd_card_outlined,
-                      size: 16,
-                      color: theme.colorScheme.onSurface.withOpacity(0.35),
-                    ),
-                  ],
+                      // Where the file lives: internal storage or an SD card / USB drive
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withAlpha(90),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            file.path.startsWith('/storage/emulated/')
+                                ? Icons.phone_android_outlined
+                                : Icons.sd_card_outlined,
+                            size: 12,
+                            color: Colors.white.withAlpha(220),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Column(
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -209,7 +220,7 @@ class RecentFilesSection extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 3),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -229,8 +240,8 @@ class RecentFilesSection extends StatelessWidget {
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -273,7 +284,7 @@ class _ShimmerCardState extends State<_ShimmerCard> with SingleTickerProviderSta
       animation: _animation,
       builder: (context, _) {
         return Container(
-          width: 160,
+          width: RecentFilesSection._cardWidth,
           margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),

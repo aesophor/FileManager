@@ -1599,6 +1599,13 @@ class MediaProvider extends ChangeNotifier {
     }
   }
 
+  /// Drops [path] from Recents now (after a delete), before MediaStore reports it.
+  void forgetRecent(String path) {
+    final before = _recentFiles.length;
+    _recentFiles = _recentFiles.where((e) => e.path != path).toList();
+    if (_recentFiles.length != before) notifyListeners();
+  }
+
   /// Reloads only Recents (one MediaStore query, well under a second).
   Future<void> refreshRecents() {
     if (_recentsInFlight != null) {

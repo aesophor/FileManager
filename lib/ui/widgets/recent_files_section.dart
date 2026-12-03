@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/utils.dart';
@@ -5,7 +7,11 @@ import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
 import '../screens/all_recent_files_screen.dart';
+import '../../services/open_with_service.dart';
+import 'file_action_dialogs.dart';
 import 'file_item.dart';
+import 'nfile_icon.dart';
+import 'selection_action_bar.dart';
 
 class RecentFilesSection extends StatelessWidget {
   /// Card width; the preview is a square of this size.
@@ -104,6 +110,67 @@ class RecentFilesSection extends StatelessWidget {
     );
   }
 
+  /// Long-press menu, opened just below the card.
+  Future<void> _showCardMenu(BuildContext cardContext, FileItemModel file, FileManagerProvider provider) async {
+    final box = cardContext.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(cardContext).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    // Menu starts at the card's bottom-right corner so it doesn't hide the card
+    // (it's moved up / left only as far as needed to stay on screen)
+    final corner = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
+    final rect = corner & Size.zero;
+    PopupMenuItem<String> item(String value, Widget icon, String label, {Color? color}) => PopupMenuItem(
+          value: value,
+          child: Row(children: [
+            icon,
+            const SizedBox(width: 12),
+            Text(label, style: TextStyle(fontWeight: FontWeight.w500, color: color)),
+          ]),
+        );
+    final action = await showMenu<String>(
+      context: cardContext,
+      position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 8,
+      items: [
+        item('show_in_location', const NfileIcon(Icons.folder_open, size: 20), 'Open enclosing folder'),
+        item('open_with', const Icon(Icons.open_in_new, size: 20), 'Open with'),
+        item('info', const NfileIcon(Icons.info_outline, size: 20), 'Info'),
+        item('delete', const NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), 'Delete',
+            color: Colors.redAccent),
+      ],
+    );
+    if (action == null || !cardContext.mounted) return;
+    switch (action) {
+      case 'show_in_location':
+        provider.showFileInLocation(file.path);
+        onNavigateTab?.call(1);
+      case 'open_with':
+        await OpenWithService.open(cardContext, file.path, ask: true);
+      case 'info':
+        await showDialog(
+          context: cardContext,
+          builder: (_) => PropertiesModalDialog(selectedPaths: [file.path], provider: provider),
+        );
+      case 'delete':
+        final media = cardContext.read<MediaProvider>();
+        final messenger = ScaffoldMessenger.of(cardContext);
+        final confirm = await FileActionDialogs.showConfirmDialog(
+          cardContext,
+          title: 'Delete File',
+          content: FileActionDialogs.deleteMessage([file.path]),
+        );
+        if (!confirm) return;
+        await provider.deleteFile(file.path);
+        // Gone from the card row right away; MediaStore catches up on its own
+        if (FileSystemEntity.typeSync(file.path) == FileSystemEntityType.notFound) {
+          media.forgetRecent(file.path);
+        } else {
+          messenger.showSnackBar(SnackBar(content: Text("Couldn't delete ${file.name}")));
+        }
+    }
+  }
+
   Widget _buildShimmer(bool isDark, ThemeData theme) {
     final baseColor = isDark ? const Color(0xFF1E1E2A) : const Color(0xFFE8E8EE);
     final highlightColor = isDark ? const Color(0xFF2A2A3A) : const Color(0xFFF5F5FA);
@@ -128,7 +195,8 @@ class RecentFilesSection extends StatelessWidget {
     final isFolder = file.isDirectory;
     final iconColor = isFolder ? theme.colorScheme.primary : FileUtils.getColorForFile(file.name, context);
 
-    return Container(
+    // Builder: the menu anchors to this card, not the list
+    return Builder(builder: (context) => Container(
       width: _cardWidth,
       margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       decoration: BoxDecoration(
@@ -157,12 +225,7 @@ class RecentFilesSection extends StatelessWidget {
               provider.openFile(context, file.path);
             }
           },
-          onLongPress: () {
-            if (!isFolder) {
-              provider.showFileInLocation(file.path);
-              onNavigateTab?.call(1);
-            }
-          },
+          onLongPress: () => _showCardMenu(context, file, provider),
           borderRadius: BorderRadius.circular(20),
           splashColor: iconColor.withAlpha(25),
           highlightColor: iconColor.withAlpha(13),
@@ -250,7 +313,7 @@ class RecentFilesSection extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

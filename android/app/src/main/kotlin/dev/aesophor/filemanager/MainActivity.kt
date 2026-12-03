@@ -788,39 +788,6 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/web_sharing_service").setMethodCallHandler { call, result ->
-            when (call.method) {
-                "startWebSharingService" -> {
-                    val url = call.argument<String>("url") ?: "http://127.0.0.1:8080"
-                    val isInternet = call.argument<Boolean>("isInternet") ?: false
-                    try {
-                        val intent = Intent(this, WebSharingForegroundService::class.java).apply {
-                            putExtra("url", url)
-                            putExtra("isInternet", isInternet)
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intent)
-                        } else {
-                            startService(intent)
-                        }
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("START_FAILED", e.message, null)
-                    }
-                }
-                "stopWebSharingService" -> {
-                    try {
-                        val intent = Intent(this, WebSharingForegroundService::class.java)
-                        stopService(intent)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("STOP_FAILED", e.message, null)
-                    }
-                }
-                else -> result.notImplemented()
-            }
-        }
-
         notificationsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/notifications")
         notificationsChannel?.setMethodCallHandler { call, result ->
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

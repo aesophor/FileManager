@@ -24,10 +24,25 @@ class LanDiscoveredServer {
 ///
 /// Paths are `/share/dir/file`; `/` lists the server's shares.
 class LanClient implements RemoteClient {
+  @override
+  Future<void> chmod(String path, int mode) async =>
+      throw UnsupportedError("This protocol doesn't have Unix permissions");
+
   final String host;
   final int port;
   final String username;
   final String password;
+
+  /// SMB3 encryption: 'prefer' (encrypt when the server can), 'require' (refuse
+  /// an unencrypted session) or 'off' (don't ask; the server may still enforce it).
+  /// Stored in NetworkConnectionModel.protocol as smb / smb-require / smb-off.
+  final String encryption;
+
+  static String encryptionFromProtocol(String protocol) => switch (protocol) {
+        'smb-require' => 'require',
+        'smb-off' => 'off',
+        _ => 'prefer',
+      };
   
   static const _channel = MethodChannel('dev.aesophor.filemanager/smb');
   static final Map<int, Function(double progress)> _progressListeners = {};
@@ -43,6 +58,7 @@ class LanClient implements RemoteClient {
     required this.port,
     required this.username,
     required this.password,
+    this.encryption = 'prefer',
   });
 
   static Future<List<String>> getLocalIps() async {
@@ -164,6 +180,7 @@ class LanClient implements RemoteClient {
       'port': port,
       'username': username,
       'password': password,
+      'encryption': encryption,
     });
   }
 

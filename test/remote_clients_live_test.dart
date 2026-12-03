@@ -84,6 +84,11 @@ drwxr-xr-x   2 user staff          64 Dec 02 17:43 .
 12-31-23  11:59PM              1234567 big file.zip
 ''');
     expect(dos, [('My Folder', true, false, 0), ('big file.zip', false, false, 1234567)]);
+    expect(FtpRemoteClient.parseListModesForTest('''
+drwxr-sr-x   4 user staff         128 Dec 02 17:43 a
+-rwSr--r--   1 user staff           6 Jan 05  2024 b
+drwxrwxrwt   2 user staff          64 Dec 02 17:43 c
+'''), [0x400 | 0x1ed, 0x800 | 0x1a4, 0x200 | 0x1ff]);
   });
 
   test('FTPES certificate pinning', () async {
@@ -202,6 +207,19 @@ drwxr-xr-x   2 user staff          64 Dec 02 17:43 .
         await c.delete('/t-link', root['t-link']!.isDirectory);
         expect((await ls('/t')).keys, contains('keep.bin'), reason: 'deleting a link must not empty its target');
         await c.delete('/t', true);
+      });
+
+      test('permissions: listed and changed', () async {
+        if (name == 'WebDAV') {
+          await expectLater(c.chmod('/hello.txt', 0x1a4), throwsA(isA<UnsupportedError>()));
+          return;
+        }
+        int modeOf(Map<String, RemoteFileItem> m, String n) => m[n]!.mode & 0x1ff;
+        expect(modeOf(await ls('/'), 'hello.txt'), isNot(0), reason: 'listing should carry permissions');
+        await c.chmod('/hello.txt', 0x180); // 600
+        expect(modeOf(await ls('/'), 'hello.txt'), 0x180);
+        await c.chmod('/hello.txt', 0x1a4); // 644
+        expect(modeOf(await ls('/'), 'hello.txt'), 0x1a4);
       });
 
       test('space', () async {

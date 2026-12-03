@@ -2,6 +2,10 @@ import 'package:flutter/services.dart';
 import 'remote_client.dart';
 
 class SafRemoteClient implements RemoteClient {
+  @override
+  Future<void> chmod(String path, int mode) async =>
+      throw UnsupportedError("This protocol doesn't have Unix permissions");
+
   final String rootUri;
   static const _channel = MethodChannel('dev.aesophor.filemanager/saf');
 

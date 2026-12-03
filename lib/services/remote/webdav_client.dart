@@ -4,6 +4,10 @@ import 'package:xml/xml.dart' as xml;
 import 'remote_client.dart';
 
 class WebDavRemoteClient implements RemoteClient {
+  @override
+  Future<void> chmod(String path, int mode) async =>
+      throw UnsupportedError("This protocol doesn't have Unix permissions");
+
   final String host;
   final int port;
   final String username;

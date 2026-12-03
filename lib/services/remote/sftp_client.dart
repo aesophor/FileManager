@@ -83,12 +83,14 @@ class SftpRemoteClient implements RemoteClient {
       final fullPath = path == '/' ? '/${item.filename}' : '$path/${item.filename}';
       var isDir = item.attr.isDirectory;
       var size = item.attr.size ?? 0;
+      var mode = item.attr.mode?.value ?? 0;
       // listdir reports links themselves: open a link to a folder as a folder
       if (item.attr.isSymbolicLink) {
         try {
           final target = await _sftpClient!.stat(fullPath);
           isDir = target.isDirectory;
           size = isDir ? 0 : (target.size ?? 0);
+          mode = target.mode?.value ?? mode;
         } catch (_) {
           // Broken link: list it as a file
         }
@@ -105,6 +107,7 @@ class SftpRemoteClient implements RemoteClient {
         isDirectory: isDir,
         size: size,
         modified: modifiedDate,
+        mode: mode & 0xfff,
       ));
     }
     return list;
@@ -147,6 +150,12 @@ class SftpRemoteClient implements RemoteClient {
     final unit = st.fundamentalBlockSize > 0 ? st.fundamentalBlockSize : st.blockSize;
     if (unit <= 0 || st.totalBlocks <= 0) return null;
     return RemoteSpace(total: unit * st.totalBlocks, free: unit * st.freeBlocksForNonRoot);
+  }
+
+  @override
+  Future<void> chmod(String path, int mode) async {
+    if (_sftpClient == null) throw Exception('SFTP not connected');
+    await _sftpClient!.setStat(path, SftpFileAttrs(mode: SftpFileMode.value(mode & 0xfff)));
   }
 
   @override

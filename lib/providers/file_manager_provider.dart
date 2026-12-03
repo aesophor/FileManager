@@ -3222,6 +3222,7 @@ class FileManagerProvider extends ChangeNotifier {
               isDirectory: e.isDirectory,
               size: e.size,
               modified: e.modified,
+              mode: e.mode,
             ))
         .toList();
     for (final f in list) {
@@ -3650,6 +3651,34 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Number of items in a network folder (one listing), or -1 on error.
+  /// Whether a network item's permissions can be changed (SFTP, FTP).
+  bool remoteSupportsPermissions(String path) {
+    final type = RemotePaths.connectionFor(path)?.type;
+    return type == 'SFTP' || type == 'FTP';
+  }
+
+  /// Changes a network item's permissions on the server; null when done, else
+  /// the server's reason. Updates the item in the open folder views.
+  Future<String?> remoteChmod(String path, int mode) async {
+    try {
+      await _remote(path, (c, rp) => c.chmod(rp, mode));
+    } catch (e) {
+      return e.toString().replaceFirst('Exception: ', '');
+    }
+    var changed = false;
+    for (final tab in _tabs) {
+      for (var i = 0; i < tab.currentFiles.length; i++) {
+        final f = tab.currentFiles[i];
+        if (f.path == path) {
+          tab.currentFiles[i] = f.withMode((f.mode & ~0xfff) | (mode & 0xfff));
+          changed = true;
+        }
+      }
+    }
+    if (changed) notifyListeners();
+    return null;
+  }
+
   Future<int> remoteItemCount(String path) async {
     try {
       return (await _listRemote(path)).length;

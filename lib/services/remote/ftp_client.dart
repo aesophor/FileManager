@@ -258,6 +258,8 @@ class FtpRemoteClient implements RemoteClient {
       final feat = await _cmd('FEAT');
       final feats = feat.ok ? feat.text.toUpperCase() : '';
       _mlsd = !forceList && (feats.contains('MLSD') || feats.contains('MLST'));
+      // Ask MLSD for permissions too (most servers leave unix.mode out by default)
+      if (_mlsd && feats.contains('UNIX.MODE')) await _cmd('OPTS MLST type;size;modify;unix.mode;');
       if (feats.contains('UTF8')) await _cmd('OPTS UTF8 ON');
       // Binary: ASCII mode (TYPE A) rewrites line endings and corrupts files
       await _expect('TYPE I');
@@ -391,6 +393,7 @@ class FtpRemoteClient implements RemoteClient {
         isDirectory: isDir,
         size: isDir ? 0 : e.size,
         modified: e.modified ?? DateTime.fromMillisecondsSinceEpoch(0),
+        mode: e.mode,
       ));
     }
     return out;
@@ -416,9 +419,26 @@ class FtpRemoteClient implements RemoteClient {
       if (m != null && m.length >= 14) {
         modified = DateTime.tryParse('${m.substring(0, 8)}T${m.substring(8, 14)}Z')?.toLocal();
       }
-      out.add(_Entry(name, isDir, isLink, int.tryParse(facts['size'] ?? '') ?? 0, modified));
+      // "0644" / "644"; pyftpdlib writes Python's "0o644"
+      final rawMode = (facts['unix.mode'] ?? '').toLowerCase().replaceFirst('0o', '');
+      final mode = int.tryParse(rawMode, radix: 8) ?? 0;
+      out.add(_Entry(name, isDir, isLink, int.tryParse(facts['size'] ?? '') ?? 0, modified, mode));
     }
     return out;
+  }
+
+  /// "rwxr-sr-t" (9 chars after the type) to permission bits, special bits included.
+  static int _modeFromLs(String perms) {
+    if (perms.length < 9) return 0;
+    var m = 0;
+    for (var i = 0; i < 9; i++) {
+      final c = perms[i];
+      if (c != '-' && c != 'S' && c != 'T') m |= 1 << (8 - i);
+    }
+    if ('sS'.contains(perms[2])) m |= 0x800;
+    if ('sS'.contains(perms[5])) m |= 0x400;
+    if ('tT'.contains(perms[8])) m |= 0x200;
+    return m;
   }
 
   static const _months = {
@@ -430,10 +450,13 @@ class FtpRemoteClient implements RemoteClient {
   static List<(String, bool, bool, int)> parseListForTest(String text) =>
       [for (final e in _parseList(text)) (e.name, e.isDir, e.isLink, e.size)];
 
+  /// Tests: permission bits parsed from LIST output.
+  static List<int> parseListModesForTest(String text) => [for (final e in _parseList(text)) e.mode];
+
   /// Unix "ls -l" lines and Windows / IIS "MM-DD-YY  HH:MMAM  <DIR>  name" lines.
   static List<_Entry> _parseList(String text) {
     final unix = RegExp(
-        r'^([\-dlbcps])[rwxsStT\-]{9}\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\w{3})\s+(\d{1,2})\s+(\d{1,2}:\d{2}|\d{4})\s(.+)$');
+        r'^([\-dlbcps])([rwxsStT\-]{9})\S*\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\w{3})\s+(\d{1,2})\s+(\d{1,2}:\d{2}|\d{4})\s(.+)$');
     final dos = RegExp(r'^(\d{2})-(\d{2})-(\d{2,4})\s+(\d{1,2}):(\d{2})(AM|PM)?\s+(<DIR>|\d+)\s+(.+)$',
         caseSensitive: false);
     final now = DateTime.now();
@@ -441,16 +464,16 @@ class FtpRemoteClient implements RemoteClient {
     for (final line in const LineSplitter().convert(text)) {
       final u = unix.firstMatch(line);
       if (u != null) {
-        var name = u.group(6)!;
+        var name = u.group(7)!;
         final kind = u.group(1)!;
         if (kind == 'l') {
           final arrow = name.indexOf(' -> ');
           if (arrow > 0) name = name.substring(0, arrow);
         }
         if (name == '.' || name == '..') continue;
-        final month = _months[u.group(3)!.toLowerCase()] ?? 1;
-        final day = int.parse(u.group(4)!);
-        final t = u.group(5)!;
+        final month = _months[u.group(4)!.toLowerCase()] ?? 1;
+        final day = int.parse(u.group(5)!);
+        final t = u.group(6)!;
         DateTime modified;
         if (t.contains(':')) {
           final hm = t.split(':');
@@ -462,7 +485,8 @@ class FtpRemoteClient implements RemoteClient {
         } else {
           modified = DateTime(int.parse(t), month, day);
         }
-        out.add(_Entry(name, kind == 'd', kind == 'l', int.tryParse(u.group(2)!) ?? 0, modified));
+        out.add(_Entry(name, kind == 'd', kind == 'l', int.tryParse(u.group(3)!) ?? 0, modified,
+            _modeFromLs(u.group(2)!)));
         continue;
       }
       final d = dos.firstMatch(line);
@@ -511,6 +535,14 @@ class FtpRemoteClient implements RemoteClient {
   /// FTP has no standard way to ask for free space.
   @override
   Future<RemoteSpace?> getSpace(String path) async => null;
+
+  /// SITE CHMOD: not in the FTP standard, but supported by most Unix servers
+  /// (vsftpd, ProFTPD, Pure-FTPd, Synology).
+  @override
+  Future<void> chmod(String path, int mode) async {
+    final r = await _cmd('SITE CHMOD ${(mode & 0xfff).toRadixString(8)} $path');
+    if (!r.ok) throw FtpException("The server didn't change the permissions: ${r.text} (${r.code})");
+  }
 
   @override
   Future<void> rename(String from, String to) async {
@@ -579,5 +611,6 @@ class _Entry {
   final bool isLink;
   final int size;
   final DateTime? modified;
-  _Entry(this.name, this.isDir, this.isLink, this.size, this.modified);
+  final int mode;
+  _Entry(this.name, this.isDir, this.isLink, this.size, this.modified, [this.mode = 0]);
 }

@@ -13,8 +13,9 @@ class PermissionsDialog extends StatefulWidget {
   final int mode;
   final bool isDirectory;
 
-  /// Applies the picked mode; true when it took effect.
-  final Future<bool> Function(int mode) apply;
+  /// Applies the picked mode; null when it took effect, else why not (shown in
+  /// the window).
+  final Future<String?> Function(int mode) apply;
 
   const PermissionsDialog({
     super.key,
@@ -40,8 +41,24 @@ class PermissionsDialog extends StatefulWidget {
         name: path.split('/').last,
         mode: mode,
         isDirectory: isDirectory,
-        apply: (m) => chmod(path, m, useRoot: useRoot),
+        apply: (m) async => await chmod(path, m, useRoot: useRoot)
+            ? null
+            : "Android doesn't allow changing permissions on this storage.",
       ),
+    );
+  }
+
+  /// Editor for a network file (SFTP / FTP): [apply] changes it on the server.
+  static Future<int?> editRemote(
+    BuildContext context, {
+    required String name,
+    required int mode,
+    required bool isDirectory,
+    required Future<String?> Function(int mode) apply,
+  }) {
+    return showDialog<int>(
+      context: context,
+      builder: (_) => PermissionsDialog(name: name, mode: mode, isDirectory: isDirectory, apply: apply),
     );
   }
 
@@ -93,14 +110,14 @@ class _PermissionsDialogState extends State<PermissionsDialog> {
       _busy = true;
       _error = null;
     });
-    final ok = await widget.apply(_mode);
+    final error = await widget.apply(_mode);
     if (!mounted) return;
-    if (ok) {
+    if (error == null) {
       Navigator.pop(context, _mode);
     } else {
       setState(() {
         _busy = false;
-        _error = 'Android doesn\'t allow changing permissions on this storage.';
+        _error = error;
       });
     }
   }

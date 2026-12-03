@@ -73,6 +73,7 @@ class FileItemModel {
     required bool isDirectory,
     required int size,
     required DateTime modified,
+    int mode = 0,
   }) {
     final entity = isDirectory ? Directory(path) : File(path);
     return FileItemModel(
@@ -82,8 +83,19 @@ class FileItemModel {
       isDirectory: isDirectory,
       size: size,
       modified: modified,
+      mode: mode,
     );
   }
+
+  FileItemModel withMode(int newMode) => FileItemModel(
+        entity: entity,
+        name: name,
+        path: path,
+        isDirectory: isDirectory,
+        size: size,
+        modified: modified,
+        mode: newMode,
+      );
 
   /// "drwxrwx--x" style permissions; null when unknown.
   String? get permissions => mode == 0 ? null : modeString(mode, isDirectory: isDirectory);

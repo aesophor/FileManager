@@ -7,6 +7,7 @@ import '../../models/file_item_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/remote/remote_paths.dart';
 import 'info_row.dart';
+import 'permissions_dialog.dart';
 
 /// Info for network files / folders (the local Properties dialog reads the
 /// file system): name, location, type, size, item count, modified, connection.
@@ -49,6 +50,31 @@ class RemoteInfoDialog extends StatelessWidget {
         else
           InfoRow(label: 'Size', value: '${FileUtils.formatBytes(item.size, 2)} (${item.size} bytes)'),
         InfoRow(label: 'Modified', value: FileUtils.formatDate(item.modified)),
+        // SFTP / FTP report Unix permissions; tap to edit them on the server
+        if (item.mode != 0)
+          StatefulBuilder(
+            builder: (rowCtx, setRow) {
+              final current = _item(item.path) ?? item;
+              final editable = provider.remoteSupportsPermissions(item.path);
+              return InfoRow(
+                label: 'Permissions',
+                value: FileItemModel.modeWithOctal(current.mode, isDirectory: current.isDirectory),
+                trailing: editable ? const InfoEditIcon() : null,
+                onTap: !editable
+                    ? null
+                    : () async {
+                        final mode = await PermissionsDialog.editRemote(
+                          rowCtx,
+                          name: current.name,
+                          mode: current.mode,
+                          isDirectory: current.isDirectory,
+                          apply: (m) => provider.remoteChmod(current.path, m),
+                        );
+                        if (mode != null) setRow(() {});
+                      },
+              );
+            },
+          ),
       ]);
     } else {
       final files = items.where((e) => !e.isDirectory);

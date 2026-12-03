@@ -5,6 +5,8 @@ class RemoteFileItem {
   final bool isDirectory;
   final int size;
   final DateTime modified;
+  /// Unix permission bits (0 when the protocol doesn't report them).
+  final int mode;
 
   RemoteFileItem({
     required this.name,
@@ -12,6 +14,7 @@ class RemoteFileItem {
     required this.isDirectory,
     required this.size,
     required this.modified,
+    this.mode = 0,
   });
 
   String get formattedSize {
@@ -50,6 +53,9 @@ abstract class RemoteClient {
   Future<void> delete(String path, bool isDir);
   /// Renames / moves [from] to [to] on the same server (full remote paths).
   Future<void> rename(String from, String to);
+  /// Sets Unix permission bits (SFTP, FTP via SITE CHMOD); throws
+  /// UnsupportedError where the protocol has none (SMB, WebDAV).
+  Future<void> chmod(String path, int mode);
   /// Total / free space of the volume holding [path], or null when the protocol
   /// can't tell (FTP) or [path] isn't on one volume (the SMB share list).
   Future<RemoteSpace?> getSpace(String path);

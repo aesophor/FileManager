@@ -551,6 +551,64 @@ class FileManagerProvider extends ChangeNotifier {
   bool get showRestrictedDirectories => _showRestrictedDirectories;
 
   /// Home storage card colors (Settings > Appearance > Storage Card Colors).
+  /// Home sections, in their default order.
+  static const homeSections = ['local', 'remote', 'recents', 'categories'];
+  static const homeSectionLabels = {
+    'local': 'Local Storage',
+    'remote': 'Remote Storage',
+    'recents': 'Recents',
+    'categories': 'Categories',
+  };
+
+  List<String> _homeSectionOrder = _normalizeSections(PreferencesService.getHomeSectionOrder());
+
+  /// Order of the sections on Home (Settings > Customize Home Sections).
+  List<String> get homeSectionOrder => List.unmodifiable(_homeSectionOrder);
+
+  /// Known sections only, each once; ones missing from a saved order (added in
+  /// a later version) go at the end.
+  static List<String> _normalizeSections(List<String>? saved) {
+    final out = <String>[];
+    for (final s in saved ?? const <String>[]) {
+      if (homeSections.contains(s) && !out.contains(s)) out.add(s);
+    }
+    for (final s in homeSections) {
+      if (!out.contains(s)) out.add(s);
+    }
+    return out;
+  }
+
+  void setHomeSectionOrder(List<String> order) {
+    _homeSectionOrder = _normalizeSections(order);
+    PreferencesService.saveHomeSectionOrder(_homeSectionOrder);
+    notifyListeners();
+  }
+
+  Set<String> _hiddenHomeSections = PreferencesService.getHiddenHomeSections().toSet();
+
+  /// Sections unchecked in Customize Home Sections.
+  /// Recents follows Settings > Show Recent Files (one switch, not two).
+  bool isHomeSectionVisible(String section) =>
+      section == 'recents' ? _showRecentFiles : !_hiddenHomeSections.contains(section);
+
+  void setHomeSectionVisible(String section, bool visible) {
+    if (section == 'recents') {
+      if (_showRecentFiles != visible) toggleShowRecentFiles();
+      return;
+    }
+    visible ? _hiddenHomeSections.remove(section) : _hiddenHomeSections.add(section);
+    PreferencesService.saveHiddenHomeSections(_hiddenHomeSections.toList());
+    notifyListeners();
+  }
+
+  /// Default order, everything shown.
+  void resetHomeSections() {
+    _hiddenHomeSections = {};
+    if (!_showRecentFiles) toggleShowRecentFiles();
+    PreferencesService.saveHiddenHomeSections(const []);
+    setHomeSectionOrder(homeSections);
+  }
+
   static const cardKinds = ['internal', 'sd', 'usb', 'remote'];
   final Map<String, int?> _cardColors = {
     for (final k in cardKinds) k: PreferencesService.getCardColor(k),

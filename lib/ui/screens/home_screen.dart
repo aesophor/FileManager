@@ -197,28 +197,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Section title, same style as "Recents" / "Categories"
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
-                        child: Text(
-                          'Local Storage',
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-                        ),
-                      ),
-                      SwipableStorageOverview(
-                        onBrowseVolume: (path) {
-                          final provider = context.read<FileManagerProvider>();
-                          // Make the volume the browsing root (like the drawer does), so Back at
-                          // its top returns Home instead of going up into restricted /storage
-                          provider.setRootPath(path);
-                          provider.loadDirectory(path);
-                          setState(() => _currentIndex = 1);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      RecentFilesSection(onNavigateTab: _switchTab),
-                      const SizedBox(height: 8),
-                      QuickCategoriesGrid(onNavigateTab: _switchTab),
+                      // Sections in the order picked in Settings > Home Screen
+                      for (final section in context.watch<FileManagerProvider>().homeSectionOrder)
+                        if (context.read<FileManagerProvider>().isHomeSectionVisible(section))
+                          ..._homeSection(context, section),
                       const SizedBox(height: 24),
                     ],
                   ),
@@ -229,5 +211,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ],
       ),
     );
+  }
+
+  /// One Home section ([FileManagerProvider.homeSections]) with its spacing.
+  List<Widget> _homeSection(BuildContext context, String section) {
+    final theme = Theme.of(context);
+    void browse(String path) {
+      final provider = context.read<FileManagerProvider>();
+      // Make the volume the browsing root (like the drawer does), so Back at
+      // its top returns Home instead of going up into restricted /storage
+      provider.setRootPath(path);
+      provider.loadDirectory(path);
+      setState(() => _currentIndex = 1);
+    }
+
+    void showFile(String volumePath, String filePath) {
+      final provider = context.read<FileManagerProvider>();
+      provider.setRootPath(volumePath);
+      provider.showFileInLocation(filePath);
+      setState(() => _currentIndex = 1);
+    }
+
+    switch (section) {
+      case 'local':
+        return [
+          // Section title, same style as "Recents" / "Categories"
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
+            child: Text(
+              'Local Storage',
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+          ),
+          SwipableStorageOverview(section: StorageSection.local, onBrowseVolume: browse, onShowFile: showFile),
+          const SizedBox(height: 8),
+        ];
+      case 'remote':
+        return [
+          SwipableStorageOverview(section: StorageSection.remote, onBrowseVolume: browse, onShowFile: showFile),
+          const SizedBox(height: 8),
+        ];
+      case 'recents':
+        return [RecentFilesSection(onNavigateTab: _switchTab), const SizedBox(height: 8)];
+      case 'categories':
+        return [QuickCategoriesGrid(onNavigateTab: _switchTab), const SizedBox(height: 8)];
+    }
+    return const [];
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/home_sections_sheet.dart';
 import 'package:provider/provider.dart';
 import '../widgets/storage_card_colors.dart';
 import '../../core/catppuccin.dart';
@@ -192,7 +193,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
     final showRecentVis = _shouldShow('Show Recent Files', 'Display the list of recently accessed files on the Home screen');
-    final homeScreenList = [customizeShortcutsVis, showRecentVis];
+    final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder, show or hide Local Storage, Remote Storage, Recents and Categories on Home');
+    final homeScreenList = [sectionOrderVis, customizeShortcutsVis, showRecentVis];
 
     final backupSettingsVis = _shouldShow('Backup Settings', 'Save all your current settings to NFile/Backups/Settings/');
     final restoreSettingsVis = _shouldShow('Restore Settings', 'Select and restore settings from a JSON backup file');
@@ -501,6 +503,16 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           ),
                         ),
                         onTap: () => fileManager.toggleHideActionText(),
+                      ),
+                    if (sectionOrderVis)
+                      SettingsTile(
+                        icon: Icons.reorder_rounded,
+                        title: 'Customize Home Sections',
+                        subtitle: fileManager.homeSectionOrder
+                            .where(fileManager.isHomeSectionVisible)
+                            .map((s) => FileManagerProvider.homeSectionLabels[s] ?? s)
+                            .join(' · '),
+                        onTap: () => HomeSectionsSheet.show(context, fileManager),
                       ),
                     if (customizeShortcutsVis)
                       SettingsTile(
@@ -1169,6 +1181,15 @@ class GeneralSettingsScreen extends StatelessWidget {
                 ),
               ),
               onTap: () => fileManager.toggleHideActionText(),
+            ),
+            SettingsTile(
+              icon: Icons.reorder_rounded,
+              title: 'Customize Home Sections',
+              subtitle: fileManager.homeSectionOrder
+                  .where(fileManager.isHomeSectionVisible)
+                  .map((s) => FileManagerProvider.homeSectionLabels[s] ?? s)
+                  .join(' · '),
+              onTap: () => HomeSectionsSheet.show(context, fileManager),
             ),
             SettingsTile(
               icon: Icons.settings_outlined,

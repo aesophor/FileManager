@@ -107,8 +107,12 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     // Saved network storage (SMB / FTP / SFTP / WebDAV) after the local volumes.
     final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
 
+    final showLocal = widget.section != StorageSection.remote;
+    final showRemote = widget.section != StorageSection.local;
+    if (!showLocal && connections.isEmpty) return const SizedBox.shrink();
+
     // Show shimmering skeleton loading card while spaces are being calculated
-    if (volumes.isEmpty || provider.totalStorageBytes == 0) {
+    if (showLocal && (volumes.isEmpty || provider.totalStorageBytes == 0)) {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
@@ -146,12 +150,12 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ...rowsOf([for (final vol in volumes) (c) => _buildVolumeCard(context, provider, vol, c)]),
+        if (showLocal) ...rowsOf([for (final vol in volumes) (c) => _buildVolumeCard(context, provider, vol, c)]),
         // Saved network connections get their own section, only when there are any
-        if (connections.isNotEmpty) ...[
+        if (showRemote && connections.isNotEmpty) ...[
           Padding(
-            // Same style as the "Local Storage" title above (home_screen.dart)
-            padding: const EdgeInsets.fromLTRB(16.0, 12.0, 4.0, 2.0),
+            // Same style as the "Local Storage" title (home_screen.dart)
+            padding: EdgeInsets.fromLTRB(16.0, showLocal ? 12.0 : 4.0, 4.0, 2.0),
             child: Row(
               children: [
                 Expanded(

@@ -80,6 +80,18 @@ class PreferencesService {
   /// Home storage card color per kind ('internal', 'sd', 'usb', 'remote'); null = default.
   static int? getCardColor(String kind) => _prefs?.getInt('card_color_$kind');
 
+  static List<String>? getHomeSectionOrder() => _prefs?.getStringList('home_section_order');
+
+  static List<String> getHiddenHomeSections() => _prefs?.getStringList('home_hidden_sections') ?? const [];
+
+  static Future<void> saveHiddenHomeSections(List<String> hidden) async {
+    await _prefs?.setStringList('home_hidden_sections', hidden);
+  }
+
+  static Future<void> saveHomeSectionOrder(List<String> order) async {
+    await _prefs?.setStringList('home_section_order', order);
+  }
+
   static Future<void> saveCardColor(String kind, int? argb) async {
     if (argb == null) {
       await _prefs?.remove('card_color_$kind');

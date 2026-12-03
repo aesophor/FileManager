@@ -10,6 +10,7 @@ import 'package:just_zstd/just_zstd.dart';
 import '../providers/file_manager_provider.dart';
 import 'package:provider/provider.dart';
 import '../ui/widgets/background_operation_progress_dialog.dart';
+import 'native_archive_service.dart';
 
 class BackgroundOperation {
   final String id;
@@ -19,6 +20,10 @@ class BackgroundOperation {
   double progress; // 0.0 to 1.0
   String currentFile;
   bool isRunningInBackground;
+
+  /// RAR / 7z: the native operation to cancel (see NativeArchiveService)
+  String? nativeId;
+  bool cancelled = false;
 
   BackgroundOperation({
     required this.id,
@@ -63,6 +68,7 @@ class BackgroundArchiveService {
     required String format,
     required int level,
     required bool deleteSource,
+    int? splitSizeMB,
     Future<void> Function(bool success)? onComplete,
   }) async {
     final archiveName = p.basename(destinationPath);
@@ -77,6 +83,10 @@ class BackgroundArchiveService {
 
     // Show progress dialog
     _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+
+    if (format == '7z') {
+      return _compressNative(context, operation, sourcePaths, destinationPath, level, deleteSource, splitSizeMB, onComplete);
+    }
 
     _receivePort = ReceivePort();
 
@@ -137,6 +147,10 @@ class BackgroundArchiveService {
 
     _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
 
+    if (NativeArchiveService.handles(archivePath)) {
+      return _extractNative(context, operation, archivePath, destinationDir, onComplete);
+    }
+
     _receivePort = ReceivePort();
 
     _activeIsolate = await Isolate.spawn(
@@ -175,7 +189,127 @@ class BackgroundArchiveService {
     });
   }
 
+  /// 7z: libarchive writes it natively (no isolate); progress comes over the channel.
+  Future<void> _compressNative(
+    BuildContext context,
+    BackgroundOperation operation,
+    List<String> sourcePaths,
+    String destinationPath,
+    int level,
+    bool deleteSource,
+    int? splitSizeMB,
+    Future<void> Function(bool success)? onComplete,
+  ) async {
+    final opId = NativeArchiveService.newOperationId();
+    operation.nativeId = opId;
+    operation.currentFile = 'Scanning files...';
+    String? error;
+    try {
+      await NativeArchiveService.create7z(
+        sourcePaths,
+        destinationPath,
+        level: level,
+        splitSizeMB: splitSizeMB,
+        operationId: opId,
+        onProgress: (done, total, file) {
+          if (operation.cancelled) return;
+          operation.progress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+          operation.currentFile = file;
+          if (activeOperation.value == operation) {
+            // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+            activeOperation.notifyListeners();
+          }
+          if (operation.isRunningInBackground) _updateNotification(operation);
+        },
+      );
+      // Only once the archive is complete
+      if (deleteSource && !operation.cancelled) {
+        for (final path in sourcePaths) {
+          final type = FileSystemEntity.typeSync(path);
+          if (type == FileSystemEntityType.directory) {
+            await Directory(path).delete(recursive: true);
+          } else if (type == FileSystemEntityType.file) {
+            await File(path).delete();
+          }
+        }
+      }
+    } on ArchiveCancelledException {
+      return; // cancelOperation already cleaned up
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      operation.nativeId = null;
+    }
+    if (operation.cancelled) return;
+    if (error == null) {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Archive created successfully', onComplete: onComplete, native: true);
+    } else {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Compression failed: $error', isError: true, onComplete: onComplete, native: true);
+    }
+  }
+
+  /// RAR / 7z: libarchive runs natively, so no isolate; progress comes over the channel.
+  Future<void> _extractNative(
+    BuildContext context,
+    BackgroundOperation operation,
+    String archivePath,
+    String destinationDir,
+    Future<void> Function(bool success)? onComplete,
+  ) async {
+    final opId = NativeArchiveService.newOperationId();
+    operation.nativeId = opId;
+    operation.currentFile = 'Reading archive...';
+    String? error;
+    try {
+      await NativeArchiveService.extract(
+        archivePath,
+        dest: destinationDir,
+        operationId: opId,
+        onProgress: (done, total, file) {
+          if (operation.cancelled) return;
+          operation.progress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+          operation.currentFile = file;
+          // Another operation may have taken the dialog since "Run in background"
+          if (activeOperation.value == operation) {
+            // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+            activeOperation.notifyListeners();
+          }
+          if (operation.isRunningInBackground) _updateNotification(operation);
+        },
+      );
+    } on ArchiveCancelledException {
+      return; // cancelOperation already cleaned up
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      operation.nativeId = null;
+    }
+    // Cancelled while libarchive was finishing up
+    if (operation.cancelled) return;
+    if (error == null) {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Archive extracted successfully', onComplete: onComplete, native: true);
+    } else {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Extraction failed: $error', isError: true, onComplete: onComplete, native: true);
+    }
+  }
+
   void cancelOperation() {
+    // Only the operation on screen: a RAR running in the background isn't touched
+    final current = activeOperation.value;
+    if (current != null) {
+      current.cancelled = true;
+      final nativeId = current.nativeId;
+      if (nativeId != null) {
+        NativeArchiveService.cancel(nativeId);
+        _cancelNotification(current);
+        activeOperation.value = null;
+        return;
+      }
+    }
     _activeIsolate?.kill(priority: Isolate.beforeNextEvent);
     _activeIsolate = null;
     _receivePort?.close();
@@ -233,10 +367,14 @@ class BackgroundArchiveService {
 
   /// [onComplete] runs last, after the progress dialog has closed (network
   /// folders upload the result from there).
-  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success)? onComplete}) async {
-    _activeIsolate = null;
-    _receivePort?.close();
-    _receivePort = null;
+  /// [native]: a RAR / 7z run, which has no isolate, so a zip job started
+  /// meanwhile keeps its own.
+  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success)? onComplete, bool native = false}) async {
+    if (!native) {
+      _activeIsolate = null;
+      _receivePort?.close();
+      _receivePort = null;
+    }
 
     if (operation.isRunningInBackground) {
       if (Platform.isAndroid) {
@@ -255,19 +393,26 @@ class BackgroundArchiveService {
       }
     }
 
-    try {
-      final provider = Provider.of<FileManagerProvider>(context, listen: false);
-      await provider.loadDirectory(provider.currentPath, showLoading: false);
-    } catch (_) {}
+    // The screen that started this may be gone ("Run in background", then left):
+    // finish the bookkeeping anyway, just skip the UI bits
+    if (context.mounted) {
+      try {
+        final provider = Provider.of<FileManagerProvider>(context, listen: false);
+        await provider.loadDirectory(provider.currentPath, showLoading: false);
+      } catch (_) {}
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Colors.redAccent : Colors.green,
-      ),
-    );
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: isError ? Colors.redAccent : Colors.green,
+        ),
+      );
+    }
 
-    activeOperation.value = null;
+    // Not a newer operation that took over the dialog
+    if (activeOperation.value == operation) activeOperation.value = null;
 
     if (onComplete != null) {
       // Wait until the progress dialog is really gone (it pops the top route), so

@@ -128,6 +128,7 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                       decoration: deco('Format'),
                       items: const [
                         DropdownMenuItem(value: 'zip', child: Text('ZIP')),
+                        DropdownMenuItem(value: '7z', child: Text('7Z')),
                         DropdownMenuItem(value: 'tar', child: Text('TAR')),
                         DropdownMenuItem(value: 'tar.gz', child: Text('TAR.GZ')),
                         DropdownMenuItem(value: 'tar.bz2', child: Text('TAR.BZ2')),

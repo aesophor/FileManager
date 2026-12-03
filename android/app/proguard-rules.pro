@@ -38,3 +38,6 @@
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn org.checkerframework.**
 -dontwarn javax.annotation.**
+
+# libarchive (RAR / 7z): JNI looks these up by name
+-keep class me.zhanghai.android.libarchive.** { *; }

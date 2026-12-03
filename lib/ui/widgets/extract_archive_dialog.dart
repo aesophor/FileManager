@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/native_archive_service.dart';
+
 class ExtractArchiveResult {
   final String destinationDir;
   final String? password;
@@ -104,8 +106,8 @@ class _ExtractArchiveDialogState extends State<ExtractArchiveDialog> {
               ),
               const SizedBox(height: 16),
 
-              // Password
-              TextField(
+              // Password (RAR / 7z: libarchive can't decrypt, so no field)
+              if (!NativeArchiveService.handles(widget.archiveName)) TextField(
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(

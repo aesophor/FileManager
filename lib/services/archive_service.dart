@@ -5,6 +5,8 @@ import 'package:archive/archive_io.dart';
 import 'package:dart_lz4/dart_lz4.dart';
 import 'package:just_zstd/just_zstd.dart';
 
+import 'native_archive_service.dart';
+
 class ArchiveService {
   /// Creates an archive or multiple separate archives.
   static Future<void> createArchive({
@@ -50,6 +52,11 @@ class ArchiveService {
     String? password,
     int? splitSizeMB,
   ) async {
+    if (format == '7z') {
+      // libarchive, natively (no password support for 7z)
+      await NativeArchiveService.create7z(sourcePaths, destinationPath, level: level, splitSizeMB: splitSizeMB);
+      return;
+    }
     return compute(_encodeArchiveTask, {
       'sourcePaths': sourcePaths,
       'destinationPath': destinationPath,

@@ -234,6 +234,7 @@ class MainActivity : FlutterFragmentActivity() {
         RecentsBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         SecretsBridge(flutterEngine.dartExecutor.binaryMessenger)
         VaultBridge(flutterEngine.dartExecutor.binaryMessenger, this)
+        ArchiveBridge(flutterEngine.dartExecutor.binaryMessenger, cacheDir)
         storageChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, STORAGE_CHANNEL).also { ch ->
             ch.setMethodCallHandler { call, result ->
                 when (call.method) {

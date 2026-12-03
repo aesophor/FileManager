@@ -17,7 +17,7 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "dev.aesophor.filemanager"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // libarchive-android 1.1.7 (libarchive 3.8.8) needs 37
     ndkVersion = "28.2.13676358"
 
     compileOptions {
@@ -91,4 +91,6 @@ dependencies {
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("com.hierynomus:smbj:0.15.0")
     implementation("com.rapid7.client:dcerpc:0.12.13")
+    // RAR 4/5 and 7z reading (libarchive)
+    implementation("me.zhanghai.android.libarchive:library:1.1.7")
 }

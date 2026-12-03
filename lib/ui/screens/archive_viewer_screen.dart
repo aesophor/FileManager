@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
+import '../../services/native_archive_service.dart';
 import 'internal_file_picker_screen.dart';
 
 class ArchiveItem {
@@ -22,6 +23,18 @@ class ArchiveItem {
   });
 }
 
+/// One stored item: from the Dart archive package ([file]) or libarchive ([index]).
+class _Entry {
+  /// Path inside the archive; folders end with '/'
+  final String name;
+  final bool isFile;
+  final int size;
+  final ArchiveFile? file;
+  final int? index;
+
+  const _Entry({required this.name, required this.isFile, required this.size, this.file, this.index});
+}
+
 class ArchiveViewerScreen extends StatefulWidget {
   final String archivePath;
 
@@ -32,7 +45,15 @@ class ArchiveViewerScreen extends StatefulWidget {
 }
 
 class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
-  Archive? _archive;
+  /// Null until loaded or when the archive can't be read ([_loadError])
+  List<_Entry>? _entries;
+  String? _loadError;
+
+  /// RAR / 7z go through native libarchive: read-only
+  bool get _isNative => NativeArchiveService.handles(widget.archivePath);
+
+  /// Native list / extract calls still running; cancelled when the screen closes
+  final Set<String> _nativeOps = {};
   String _currentInternalPath = '';
   bool _isLoading = true;
   final Set<String> _selectedInternalPaths = {};
@@ -57,25 +78,108 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
     _loadArchive();
   }
 
+  @override
+  void dispose() {
+    // Don't keep unpacking a big solid RAR for a screen that's gone
+    for (final id in _nativeOps) {
+      NativeArchiveService.cancel(id);
+    }
+    super.dispose();
+  }
+
+  /// Runs a native call under a fresh operation id; with [cancelOnClose],
+  /// [dispose] cancels it (listing, opening). Extracting and copying out were
+  /// asked for, so they finish even if the screen is left.
+  Future<T> _native<T>(Future<T> Function(String opId) call, {bool cancelOnClose = true}) async {
+    final id = NativeArchiveService.newOperationId();
+    if (cancelOnClose) _nativeOps.add(id);
+    try {
+      return await call(id);
+    } finally {
+      _nativeOps.remove(id);
+    }
+  }
+
   Future<void> _loadArchive() async {
     setState(() => _isLoading = true);
-    final arch = await ArchiveService.readArchive(widget.archivePath);
+    List<_Entry>? entries;
+    String? error;
+    if (_isNative) {
+      try {
+        final list = await _native((id) => NativeArchiveService.list(widget.archivePath, operationId: id));
+        entries = [
+          for (final e in list)
+            if (e.path.isNotEmpty)
+              // Hard links read their data from the entry they point at
+              _Entry(name: e.isDir ? '${e.path}/' : e.path, isFile: !e.isDir, size: e.size, index: e.dataIndex),
+        ];
+      } catch (e) {
+        error = 'Could not read archive: $e';
+      }
+    } else {
+      final arch = await ArchiveService.readArchive(widget.archivePath);
+      if (arch == null) {
+        error = 'Could not read archive';
+      } else {
+        entries = [
+          for (final f in arch.files) _Entry(name: f.name, isFile: f.isFile, size: f.size, file: f),
+        ];
+      }
+    }
     if (mounted) {
       setState(() {
-        _archive = arch;
+        _entries = entries;
+        _loadError = error;
         _isLoading = false;
         _selectedInternalPaths.clear();
       });
     }
   }
 
+  /// Writes each entry to its output file (parent folders created, existing files replaced).
+  Future<void> _writeEntries(List<(_Entry, String)> items, {bool cancelOnClose = false}) async {
+    if (items.isEmpty) return;
+    if (_isNative) {
+      // One call: libarchive reads the archive once for all of them
+      await _native(
+        (id) => NativeArchiveService.extract(
+          widget.archivePath,
+          targets: [for (final (e, out) in items) (e.index!, out)],
+          operationId: id,
+        ),
+        cancelOnClose: cancelOnClose,
+      );
+      return;
+    }
+    for (final (e, out) in items) {
+      final f = File(out);
+      f.parent.createSync(recursive: true);
+      f.writeAsBytesSync(e.file!.content as List<int>);
+    }
+  }
+
+  /// Files inside the folder [prefix] (ends with '/'), with their path below it.
+  List<(_Entry, String)> _filesUnder(String prefix) => [
+        for (final f in _entries ?? const <_Entry>[])
+          if (f.isFile && _normalizePath(f.name).startsWith(prefix))
+            (f, _normalizePath(f.name).substring(prefix.length)),
+      ];
+
+  _Entry _fileEntry(String internalPath) =>
+      _entries!.firstWhere((f) => f.isFile && _normalizePath(f.name) == internalPath);
+
+  void _showError(Object e) {
+    if (e is ArchiveCancelledException || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+  }
+
   List<ArchiveItem> get _currentItems {
-    if (_archive == null) return [];
+    if (_entries == null) return [];
 
     final Set<String> folders = {};
     final List<ArchiveItem> items = [];
 
-    for (final f in _archive!.files) {
+    for (final f in _entries!) {
       final name = _normalizePath(f.name);
       if (name.isEmpty || name == _currentInternalPath) continue;
 
@@ -153,10 +257,16 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
 
   Future<void> _openArchiveItem(ArchiveItem item) async {
     try {
-      final fileObj = _archive!.files.firstWhere((f) => _normalizePath(f.name) == item.fullPath);
+      final fileObj = _fileEntry(item.fullPath);
       final tempDir = Directory.systemTemp.createTempSync('zip_preview');
       final tempFile = File(p.join(tempDir.path, item.name));
-      tempFile.writeAsBytesSync(fileObj.content as List<int>);
+      // A file late in a big solid RAR / 7z can take a while to unpack
+      if (_isNative) setState(() => _isLoading = true);
+      try {
+        await _writeEntries([(fileObj, tempFile.path)], cancelOnClose: true);
+      } finally {
+        if (_isNative && mounted) setState(() => _isLoading = false);
+      }
 
       if (mounted) {
         final provider = context.read<FileManagerProvider>();
@@ -164,6 +274,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
       }
     } catch (e) {
       debugPrint('Error opening item: $e');
+      _showError(e);
     }
   }
 
@@ -175,19 +286,12 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
 
     try {
       if (!item.isDirectory) {
-        final fileObj = _archive!.files.firstWhere((f) => _normalizePath(f.name) == item.fullPath);
-        final destFile = File(p.join(destDir, item.name));
-        destFile.writeAsBytesSync(fileObj.content as List<int>);
+        await _writeEntries([(_fileEntry(item.fullPath), p.join(destDir, item.name))]);
       } else {
-        for (final f in _archive!.files) {
-          final name = _normalizePath(f.name);
-          if (name.startsWith(item.fullPath) && f.isFile) {
-            final rel = name.substring(item.fullPath.length);
-            final destFile = File(p.join(destDir, item.name, rel));
-            destFile.createSync(recursive: true);
-            destFile.writeAsBytesSync(f.content as List<int>);
-          }
-        }
+        Directory(p.join(destDir, item.name)).createSync(recursive: true);
+        await _writeEntries([
+          for (final (f, rel) in _filesUnder(item.fullPath)) (f, p.join(destDir, item.name, rel)),
+        ]);
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Extracted ${item.name} to ${p.basename(destDir)}')));
@@ -195,44 +299,41 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
       await provider.loadDirectory(destDir, showLoading: false);
     } catch (e) {
       debugPrint('Error extracting out: $e');
+      _showError(e);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _copySelectedToClipboard({required bool isCut}) async {
-    if (_selectedInternalPaths.isEmpty || _archive == null) return;
+    if (_selectedInternalPaths.isEmpty || _entries == null) return;
     setState(() => _isLoading = true);
 
     try {
       final tempDir = Directory.systemTemp.createTempSync('archive_clipboard');
       final List<String> physicalPaths = [];
+      final toWrite = <(_Entry, String)>[];
 
       for (final internalPath in _selectedInternalPaths) {
         final isDir = internalPath.endsWith('/');
         if (!isDir) {
-          final fileObj = _archive!.files.firstWhere((f) => _normalizePath(f.name) == internalPath);
           final fileName = p.basename(internalPath);
-          final physicalFile = File(p.join(tempDir.path, fileName));
-          physicalFile.writeAsBytesSync(fileObj.content as List<int>);
-          physicalPaths.add(physicalFile.path);
+          final physicalPath = p.join(tempDir.path, fileName);
+          toWrite.add((_fileEntry(internalPath), physicalPath));
+          physicalPaths.add(physicalPath);
         } else {
           final folderName = p.basename(internalPath.substring(0, internalPath.length - 1));
           final targetSubDir = Directory(p.join(tempDir.path, folderName));
           targetSubDir.createSync(recursive: true);
           physicalPaths.add(targetSubDir.path);
-
-          for (final f in _archive!.files) {
-            final name = _normalizePath(f.name);
-            if (name.startsWith(internalPath) && f.isFile) {
-              final rel = name.substring(internalPath.length);
-              final destFile = File(p.join(targetSubDir.path, rel));
-              destFile.createSync(recursive: true);
-              destFile.writeAsBytesSync(f.content as List<int>);
-            }
+          for (final (f, rel) in _filesUnder(internalPath)) {
+            toWrite.add((f, p.join(targetSubDir.path, rel)));
           }
         }
       }
+      // One pass: a solid RAR / 7z is unpacked once instead of per file
+      await _writeEntries(toWrite);
+      if (!mounted) return;
 
       final provider = context.read<FileManagerProvider>();
       provider.setClipboard(
@@ -251,6 +352,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
       }
     } catch (e) {
       debugPrint('Error copying to clipboard: $e');
+      _showError(e);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -405,17 +507,20 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                     tooltip: 'Copy',
                     onPressed: () => _copySelectedToClipboard(isCut: false),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.content_cut),
-                    tooltip: 'Cut',
-                    onPressed: () => _copySelectedToClipboard(isCut: true),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    color: Colors.redAccent,
-                    tooltip: 'Delete',
-                    onPressed: _deleteSelectedInternalItems,
-                  ),
+                  // RAR / 7z are read-only
+                  if (!_isNative) ...[
+                    IconButton(
+                      icon: const Icon(Icons.content_cut),
+                      tooltip: 'Cut',
+                      onPressed: () => _copySelectedToClipboard(isCut: true),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      color: Colors.redAccent,
+                      tooltip: 'Delete',
+                      onPressed: _deleteSelectedInternalItems,
+                    ),
+                  ],
                   IconButton(
                     icon: const Icon(Icons.checklist),
                     tooltip: 'Select All',
@@ -460,8 +565,13 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
               ),
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : _archive == null
-                ? const Center(child: Text('Could not read archive'))
+            : _entries == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(_loadError ?? 'Could not read archive', textAlign: TextAlign.center),
+                    ),
+                  )
                 : items.isEmpty
                     ? const Center(child: Text('Folder is empty'))
                     : ListView.builder(
@@ -575,7 +685,9 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                           );
                         },
                       ),
-        floatingActionButton: provider.hasClipboard
+        floatingActionButton: _isNative || _entries == null
+            ? null
+            : provider.hasClipboard
             ? FloatingActionButton.extended(
                 onPressed: _pasteFromClipboard,
                 backgroundColor: theme.colorScheme.primaryContainer,

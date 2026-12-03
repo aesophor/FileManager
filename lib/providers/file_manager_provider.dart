@@ -16,6 +16,7 @@ import '../ui/screens/text_editor_screen.dart';
 import '../ui/screens/document_viewer_screen.dart';
 import '../ui/screens/archive_viewer_screen.dart';
 import '../ui/screens/database_reader_screen.dart';
+import '../services/native_archive_service.dart';
 import '../services/archive_service.dart';
 import '../services/apk_installer_service.dart';
 import '../ui/widgets/extract_archive_dialog.dart';
@@ -2923,6 +2924,8 @@ class FileManagerProvider extends ChangeNotifier {
         format: format,
         level: compressionLevel,
         deleteSource: deleteSource,
+        // Only 7z (native) honours a split size on this path
+        splitSizeMB: splitSizeMB,
       );
     } else {
       try {
@@ -2968,9 +2971,14 @@ class FileManagerProvider extends ChangeNotifier {
     return total;
   }
 
+  /// Folder to extract into: "photos.zip" → "photos", "photos.part1.rar" → "photos".
+  static String _extractFolderName(String path) => NativeArchiveService.handles(path)
+      ? NativeArchiveService.baseName(p.basename(path))
+      : p.basenameWithoutExtension(path);
+
   Future<void> extractArchiveDirectly(BuildContext context, String path) async {
     if (RemotePaths.isRemote(path)) return _extractRemoteArchive(context, path);
-    final destDir = p.join(p.dirname(path), p.basenameWithoutExtension(path));
+    final destDir = p.join(p.dirname(path), _extractFolderName(path));
     final res = await ExtractArchiveDialog.show(context, archiveName: p.basename(path), defaultDestDir: destDir);
     if (res != null && context.mounted) {
       await BackgroundArchiveService.instance.startExtraction(
@@ -3778,7 +3786,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> _extractRemoteArchive(BuildContext context, String path) async {
     final local = await localPathFor(context, path);
     if (local == null || !context.mounted) return;
-    final suggested = p.join(p.dirname(path), p.basenameWithoutExtension(path));
+    final suggested = p.join(p.dirname(path), _extractFolderName(path));
     final res = await ExtractArchiveDialog.show(
       context,
       archiveName: p.basename(path),

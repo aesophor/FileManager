@@ -943,7 +943,8 @@ class MainActivity : FlutterFragmentActivity() {
             if (storageStatsManager != null && storageUuid != null && user != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 try {
                     val stats = storageStatsManager.queryStatsForPackage(storageUuid, packageName, user)
-                    totalSize = stats.appBytes + stats.dataBytes + stats.cacheBytes
+                    // dataBytes already includes cacheBytes
+                    totalSize = stats.appBytes + stats.dataBytes
                 } catch (e: Exception) {}
             }
             

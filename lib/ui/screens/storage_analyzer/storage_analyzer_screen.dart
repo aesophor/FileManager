@@ -1,571 +1,373 @@
-import 'dart:io';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
-import '../../../providers/file_manager_provider.dart';
+
 import '../../../core/utils.dart';
+import '../../../providers/file_manager_provider.dart';
 import '../../../services/app_manager_service.dart';
+import '../../../services/recents_service.dart';
 import '../media_category_screen.dart';
 import 'app_manager_screen.dart';
 
+/// What fills a storage volume: categories from the MediaStore index (one query,
+/// about a second, instead of walking every file), app sizes from Android's
+/// storage stats (internal storage, needs Usage access), and the largest files.
 class StorageAnalyzerScreen extends StatefulWidget {
   final String? initialVolumePath;
-  const StorageAnalyzerScreen({super.key, this.initialVolumePath});
+
+  /// Opens the folder view at a file (Home: make its volume the root, highlight
+  /// the file, switch to the folder tab).
+  final void Function(String filePath)? onShowInFolder;
+
+  const StorageAnalyzerScreen({super.key, this.initialVolumePath, this.onShowInFolder});
 
   @override
   State<StorageAnalyzerScreen> createState() => _StorageAnalyzerScreenState();
 }
 
-class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with SingleTickerProviderStateMixin {
-  bool _isScanning = true;
-  String _currentScanningItem = 'Initializing...';
-  
-  int _appsSize = 0;
-  int _imagesSize = 0;
-  int _videosSize = 0;
-  int _audioSize = 0;
-  int _docsSize = 0;
-  int _systemSize = 0;
-  int _totalUsedSize = 0;
-  int _totalStorageSize = 0;
+class _Category {
+  final String title;
+  final int size;
+  final Color color;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? note;
+  const _Category(this.title, this.size, this.color, this.icon, {this.onTap, this.note});
+}
 
-  late AnimationController _radialController;
+class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _radialController =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  bool _scanning = true;
+  StorageBreakdown? _data;
+
+  /// Sent to the Usage access settings: rescan when the user comes back.
+  bool _awaitingUsageAccess = false;
+
+  String get _volumePath => widget.initialVolumePath ?? '/storage/emulated/0';
+  bool get _isInternal => _volumePath.startsWith('/storage/emulated/');
 
   @override
   void initState() {
     super.initState();
-    _radialController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-    _startStorageScan();
+    WidgetsBinding.instance.addObserver(this);
+    _scan();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _radialController.dispose();
     super.dispose();
   }
 
-  Future<void> _startStorageScan() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingUsageAccess) {
+      _awaitingUsageAccess = false;
+      _scan();
+    }
+  }
+
+  Future<void> _scan() async {
+    // From initState it's already true (setState isn't allowed there)
+    if (!_scanning) setState(() => _scanning = true);
+    final data = await RecentsService.storageBreakdown(_volumePath);
     if (!mounted) return;
     setState(() {
-      _isScanning = true;
-      _currentScanningItem = 'Reading system memory...';
+      _data = data;
+      _scanning = false;
     });
+    _radialController.forward(from: 0);
+  }
 
-    final provider = context.read<FileManagerProvider>();
-    final path = widget.initialVolumePath ?? '/storage/emulated/0';
-
-    // 1. Fetch total & used storage via provider
-    _totalStorageSize = provider.totalStorageBytes > 0 ? provider.totalStorageBytes : 128 * 1024 * 1024 * 1024;
-    _totalUsedSize = provider.usedStorageBytes > 0 ? provider.usedStorageBytes : 84 * 1024 * 1024 * 1024;
-
-    // 2. Fetch app sizes from App Manager Service
-    setState(() {
-      _currentScanningItem = 'Calculating Apps capacity...';
-    });
-    try {
-      final userApps = await AppManagerService.getInstalledApps(includeSystem: false);
-      final systemApps = await AppManagerService.getInstalledApps(includeSystem: true);
-      
-      int appsSum = 0;
-      for (final app in userApps) {
-        appsSum += app.apkSize;
-      }
-      for (final app in systemApps) {
-        if (app.isSystem) {
-          appsSum += app.apkSize;
-        }
-      }
-      _appsSize = appsSum;
-    } catch (_) {
-      _appsSize = 0;
+  String _volumeName(FileManagerProvider provider) {
+    for (final v in provider.storageVolumes) {
+      if (v.path == _volumePath) return v.name;
     }
+    return _isInternal ? 'Internal Storage' : p.basename(_volumePath);
+  }
 
-    // 3. Scan directories recursively in background
-    try {
-      final rootDir = Directory(path);
-      if (rootDir.existsSync()) {
-        int imgBytes = 0;
-        int vidBytes = 0;
-        int audBytes = 0;
-        int docBytes = 0;
+  void _openCategory(MediaType type) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => MediaCategoryScreen(mediaType: type)));
+  }
 
-        final stream = rootDir.list(recursive: true, followLinks: false);
-        await for (final entity in stream.handleError((_) {})) {
-          if (entity is File) {
-            final filePath = entity.path;
-            final fileName = filePath.split('/').last.split('\\').last;
-            
-            if (mounted) {
-              setState(() {
-                _currentScanningItem = fileName;
-              });
-            }
-
-            try {
-              final size = entity.lengthSync();
-              final lowerPath = filePath.toLowerCase();
-
-              if (FileUtils.isImage(lowerPath)) {
-                imgBytes += size;
-              } else if (FileUtils.isVideo(lowerPath)) {
-                vidBytes += size;
-              } else if (FileUtils.isAudio(lowerPath)) {
-                audBytes += size;
-              } else {
-                // Check documents
-                const docExts = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.odt', '.ods', '.odp', '.rtf', '.epub'];
-                if (docExts.any((ext) => lowerPath.endsWith(ext)) || FileUtils.isTextOrCode(lowerPath)) {
-                  docBytes += size;
-                }
-              }
-            } catch (_) {}
-          }
-        }
-
-        _imagesSize = imgBytes;
-        _videosSize = vidBytes;
-        _audioSize = audBytes;
-        _docsSize = docBytes;
-      }
-    } catch (_) {}
-
-    // Adjust system/other size
-    final double calculatedUsed = (_appsSize + _imagesSize + _videosSize + _audioSize + _docsSize).toDouble();
-    _systemSize = max(0, _totalUsedSize - calculatedUsed.toInt());
-
-    if (mounted) {
-      setState(() {
-        _isScanning = false;
-      });
-      _radialController.forward();
-    }
+  List<_Category> _categories(StorageBreakdown d) {
+    return [
+      if (_isInternal)
+        _Category(
+          'Apps',
+          d.apps ?? 0,
+          const Color(0xFFEC4899),
+          Icons.android,
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppManagerScreen())),
+          note: d.apps == null ? 'Allow Usage access to measure' : null,
+        ),
+      _Category('Images', d.images, const Color(0xFF8B5CF6), Icons.image_outlined,
+          onTap: () => _openCategory(MediaType.images)),
+      _Category('Videos', d.videos, const Color(0xFFEF4444), Icons.movie_outlined,
+          onTap: () => _openCategory(MediaType.videos)),
+      _Category('Audio', d.audio, const Color(0xFFF97316), Icons.music_note,
+          onTap: () => _openCategory(MediaType.audios)),
+      _Category('Documents', d.documents, const Color(0xFF3B82F6), Icons.description_outlined,
+          onTap: () => _openCategory(MediaType.documents)),
+      _Category('Archives', d.archives, const Color(0xFFEAB308), Icons.archive_outlined,
+          onTap: () => _openCategory(MediaType.archives)),
+      _Category('APKs', d.apks, const Color(0xFF22C55E), Icons.android_outlined,
+          onTap: () => _openCategory(MediaType.apks)),
+      _Category('Other files', d.otherFiles, const Color(0xFF14B8A6), Icons.insert_drive_file_outlined),
+      _Category(
+        _isInternal ? 'System & other' : 'Other',
+        d.systemAndOther,
+        const Color(0xFF64748B),
+        Icons.settings_suggest_outlined,
+        note: _isInternal
+            ? 'Android, hidden and unindexed files${d.apps == null ? ', app data' : ''}'
+            : 'Hidden and unindexed files, file system overhead',
+      ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
+    final provider = context.watch<FileManagerProvider>();
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         elevation: 0,
         backgroundColor: theme.colorScheme.surface,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Storage Analytics',
-          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _startStorageScan,
-            tooltip: 'Rescan Storage',
-          ),
-        ],
-      ),
-      body: _isScanning ? _buildScanningView(theme, isDark) : _buildAnalyticsView(theme, isDark),
-    );
-  }
-
-  Widget _buildScanningView(ThemeData theme, bool isDark) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        leading: IconButton(icon: const Icon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 130,
-                  height: 130,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 4,
-                    backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
-                    valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
-                  ),
-                ),
-                Container(
-                  width: 90,
-                  height: 90,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withOpacity(0.08),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.filter_list,
-                    size: 38,
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
+            Text('Storage Analysis', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
             Text(
-              'Scanning Device Storage',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Analyzing files, categorizing assets, and reading installed apps space...',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
-                fontSize: 14,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceVariant.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.dividerColor.withOpacity(0.05)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      _currentScanningItem,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 12,
-                        color: theme.colorScheme.primary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
+              _volumeName(provider),
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildAnalyticsView(ThemeData theme, bool isDark) {
-    final double usedPercent = _totalStorageSize > 0 ? (_totalUsedSize / _totalStorageSize) * 100 : 0.0;
-    final int freeSize = max(0, _totalStorageSize - _totalUsedSize);
-
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        children: [
-          // Circular progress card
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: theme.dividerColor.withOpacity(0.08)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.02),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                // Custom Radial Chart Painter
-                AnimatedBuilder(
-                  animation: _radialController,
-                  builder: (context, child) {
-                    return SizedBox(
-                      width: 110,
-                      height: 110,
-                      child: CustomPaint(
-                        painter: StorageRadialPainter(
-                          apps: _appsSize,
-                          images: _imagesSize,
-                          videos: _videosSize,
-                          audio: _audioSize,
-                          docs: _docsSize,
-                          system: _systemSize,
-                          total: _totalStorageSize,
-                          animationVal: _radialController.value,
-                          isDark: isDark,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total Storage',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.textTheme.bodyMedium?.color?.withOpacity(0.5),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        FileUtils.formatBytes(_totalStorageSize, 2),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Color(0xFF10B981), // Green free space
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${FileUtils.formatBytes(freeSize, 2)} free',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Color(0xFFEF4444), // Red used space
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${FileUtils.formatBytes(_totalUsedSize, 2)} used (${usedPercent.toStringAsFixed(1)}%)',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Categories Breakdown Title
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
-            child: Row(
-              children: [
-                Text(
-                  'Breakdown',
-                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-
-          // Category items
-          _buildCategoryCard(
-            context: context,
-            title: 'Applications',
-            size: _appsSize,
-            color: const Color(0xFFEC4899), // Pink
-            icon: Icons.android,
-            theme: theme,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AppManagerScreen()),
-              );
-            },
-          ),
-          _buildCategoryCard(
-            context: context,
-            title: 'Images',
-            size: _imagesSize,
-            color: const Color(0xFF8B5CF6), // Violet
-            icon: Icons.image_outlined,
-            theme: theme,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const MediaCategoryScreen(mediaType: MediaType.images),
-                ),
-              );
-            },
-          ),
-          _buildCategoryCard(
-            context: context,
-            title: 'Videos',
-            size: _videosSize,
-            color: const Color(0xFFEF4444), // Red
-            icon: Icons.movie_outlined,
-            theme: theme,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const MediaCategoryScreen(mediaType: MediaType.videos),
-                ),
-              );
-            },
-          ),
-          _buildCategoryCard(
-            context: context,
-            title: 'Audio',
-            size: _audioSize,
-            color: const Color(0xFFF97316), // Orange
-            icon: Icons.music_note,
-            theme: theme,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const MediaCategoryScreen(mediaType: MediaType.audios),
-                ),
-              );
-            },
-          ),
-          _buildCategoryCard(
-            context: context,
-            title: 'Documents',
-            size: _docsSize,
-            color: const Color(0xFF3B82F6), // Blue
-            icon: Icons.description_outlined,
-            theme: theme,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const MediaCategoryScreen(mediaType: MediaType.documents),
-                ),
-              );
-            },
-          ),
-          _buildCategoryCard(
-            context: context,
-            title: 'System / Other',
-            size: _systemSize,
-            color: const Color(0xFF64748B), // Slate
-            icon: Icons.category_outlined,
-            theme: theme,
-            onTap: () {}, // No viewer for system/other
-          ),
-          
-          const SizedBox(height: 32),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: _scanning ? null : _scan, tooltip: 'Rescan'),
         ],
       ),
+      body: _scanning
+          ? const Center(child: CircularProgressIndicator())
+          : _data == null
+              ? _buildUnavailable(theme)
+              : _buildResults(theme, _data!),
     );
   }
 
-  Widget _buildCategoryCard({
-    required BuildContext context,
-    required String title,
-    required int size,
-    required Color color,
-    required IconData icon,
-    required ThemeData theme,
-    required VoidCallback onTap,
-  }) {
-    final double proportion = _totalStorageSize > 0 ? (size / _totalStorageSize) : 0.0;
-    final String percentStr = (proportion * 100).toStringAsFixed(1);
-
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.dividerColor.withOpacity(0.06)),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+  Widget _buildUnavailable(ThemeData theme) => Center(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.storage_rounded, size: 48, color: theme.colorScheme.onSurface.withValues(alpha: 0.4)),
+              const SizedBox(height: 12),
+              const Text("Couldn't read this storage's index.", textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _scan, child: const Text('Try again')),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildResults(ThemeData theme, StorageBreakdown d) {
+    final isDark = theme.brightness == Brightness.dark;
+    final cats = _categories(d);
+    final usedPct = d.total > 0 ? d.used / d.total * 100 : 0.0;
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
+
+    return ListView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        // Overview: chart + total / used / free
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: theme.dividerColor.withValues(alpha: 0.08)),
+          ),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(12),
+              AnimatedBuilder(
+                animation: _radialController,
+                builder: (context, _) => SizedBox(
+                  width: 104,
+                  height: 104,
+                  child: CustomPaint(
+                    painter: StorageRadialPainter(
+                      segments: [for (final c in cats) (c.size, c.color)],
+                      total: d.total,
+                      progress: Curves.easeOutCubic.transform(_radialController.value),
+                      isDark: isDark,
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${usedPct.toStringAsFixed(0)}%',
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
                 ),
-                child: Icon(icon, color: color, size: 22),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text('Total', style: TextStyle(color: muted, fontSize: 12.5)),
+                    Text(
+                      FileUtils.formatBytes(d.total, 1),
+                      style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    _legendDot(const Color(0xFFEF4444), '${FileUtils.formatBytes(d.used, 1)} used'),
+                    const SizedBox(height: 4),
+                    _legendDot(const Color(0xFF10B981), '${FileUtils.formatBytes(d.free, 1)} free'),
+                    const SizedBox(height: 4),
+                    Text('${d.fileCount} indexed files', style: TextStyle(color: muted, fontSize: 11.5)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        // App sizes need Usage access
+        if (_isInternal && d.apps == null)
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Allow Usage access to include app sizes', style: TextStyle(fontSize: 13)),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    _awaitingUsageAccess = true;
+                    await AppManagerService.requestUsageStatsPermission();
+                  },
+                  child: const Text('Allow'),
+                ),
+              ],
+            ),
+          ),
+
+        _sectionTitle(theme, 'Breakdown'),
+        for (final c in cats)
+          if (c.size > 0 || c.note != null) _buildCategoryCard(theme, c, d.total),
+
+        if (d.largest.isNotEmpty) ...[
+          _sectionTitle(theme, 'Largest files'),
+          for (final f in d.largest) _buildLargestTile(theme, f),
+        ],
+      ],
+    );
+  }
+
+  Widget _legendDot(Color color, String text) => Row(
+        children: [
+          Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+
+  Widget _sectionTitle(ThemeData theme, String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+        child: Text(text, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+      );
+
+  Widget _buildCategoryCard(ThemeData theme, _Category c, int total) {
+    final proportion = total > 0 ? c.size / total : 0.0;
+    final muted = theme.textTheme.bodySmall?.color?.withValues(alpha: 0.5);
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor.withValues(alpha: 0.06)),
+      ),
+      child: InkWell(
+        onTap: c.onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: c.color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(c.icon, color: c.color, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          title,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                        Expanded(
+                          child: Text(c.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                         ),
                         Text(
-                          FileUtils.formatBytes(size, 2),
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                          c.size > 0 ? FileUtils.formatBytes(c.size, 1) : '—',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: LinearProgressIndicator(
                         value: proportion,
-                        backgroundColor: color.withOpacity(0.1),
-                        valueColor: AlwaysStoppedAnimation<Color>(color),
+                        backgroundColor: c.color.withValues(alpha: 0.1),
+                        valueColor: AlwaysStoppedAnimation<Color>(c.color),
                         minHeight: 5,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$percentStr% of total storage',
-                      style: TextStyle(
-                        color: theme.textTheme.bodySmall?.color?.withOpacity(0.5),
-                        fontSize: 11,
-                      ),
+                      c.note ?? '${(proportion * 100).toStringAsFixed(1)}% of total',
+                      style: TextStyle(color: muted, fontSize: 11),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              if (title != 'System / Other') ...[
-                const SizedBox(width: 12),
-                Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: theme.textTheme.bodySmall?.color?.withOpacity(0.4),
-                ),
+              if (c.onTap != null) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right, size: 16, color: muted),
               ],
             ],
           ),
@@ -573,74 +375,104 @@ class _StorageAnalyzerScreenState extends State<StorageAnalyzerScreen> with Sing
       ),
     );
   }
+
+  Widget _buildLargestTile(ThemeData theme, ({String path, int size, DateTime modified}) f) {
+    final name = p.basename(f.path);
+    final folder = p.dirname(f.path).replaceFirst(_volumePath, '').replaceFirst(RegExp('^/'), '');
+    final lower = f.path.toLowerCase();
+    final icon = FileUtils.isImage(lower)
+        ? Icons.image_outlined
+        : FileUtils.isVideo(lower)
+            ? Icons.movie_outlined
+            : FileUtils.isAudio(lower)
+                ? Icons.music_note
+                : FileUtils.isArchive(lower)
+                    ? Icons.archive_outlined
+                    : Icons.insert_drive_file_outlined;
+    return InkWell(
+      onTap: () => context.read<FileManagerProvider>().openFile(context, f.path),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 8, 6),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                  Text(
+                    folder.isEmpty ? '/' : folder,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(FileUtils.formatBytes(f.size, 1), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+            if (widget.onShowInFolder != null)
+              IconButton(
+                tooltip: 'Show in folder',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(Icons.folder_open_outlined, size: 20, color: theme.colorScheme.primary),
+                onPressed: () {
+                  Navigator.popUntil(context, (route) => route.isFirst);
+                  widget.onShowInFolder!(f.path);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
+/// Ring chart: one arc per (bytes, color) segment, as a share of [total].
 class StorageRadialPainter extends CustomPainter {
-  final int apps;
-  final int images;
-  final int videos;
-  final int audio;
-  final int docs;
-  final int system;
+  final List<(int, Color)> segments;
   final int total;
-  final double animationVal;
+  final double progress;
   final bool isDark;
 
-  StorageRadialPainter({
-    required this.apps,
-    required this.images,
-    required this.videos,
-    required this.audio,
-    required this.docs,
-    required this.system,
-    required this.total,
-    required this.animationVal,
-    required this.isDark,
-  });
+  StorageRadialPainter({required this.segments, required this.total, required this.progress, required this.isDark});
 
   @override
   void paint(Canvas canvas, Size size) {
-    final double center = size.width / 2;
-    final double radius = min(size.width, size.height) / 2 - 8;
-    final Rect rect = Rect.fromCircle(center: Offset(center, center), radius: radius);
-
-    final Paint trackPaint = Paint()
-      ..color = isDark ? Colors.white.withOpacity(0.08) : Colors.black.withOpacity(0.05)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 14;
-
-    canvas.drawCircle(Offset(center, center), radius, trackPaint);
-
-    if (total == 0) return;
-
-    final double factor = animationVal * 2 * pi;
-    double startAngle = -pi / 2;
-
-    void drawSegment(int segmentSize, Color color) {
-      if (segmentSize <= 0) return;
-      final double sweepAngle = (segmentSize / total) * factor;
-
-      final Paint segmentPaint = Paint()
-        ..color = color
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = min(size.width, size.height) / 2 - 8;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.05)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 14
-        ..strokeCap = StrokeCap.round;
-
-      canvas.drawArc(rect, startAngle, sweepAngle, false, segmentPaint);
-      startAngle += sweepAngle;
+        ..strokeWidth = 12,
+    );
+    if (total <= 0) return;
+    var start = -pi / 2;
+    for (final (bytes, color) in segments) {
+      if (bytes <= 0) continue;
+      final sweep = bytes / total * 2 * pi * progress;
+      canvas.drawArc(
+        rect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 12
+          ..strokeCap = StrokeCap.butt,
+      );
+      start += sweep;
     }
-
-    // Draw in order of categories
-    drawSegment(apps, const Color(0xFFEC4899));
-    drawSegment(images, const Color(0xFF8B5CF6));
-    drawSegment(videos, const Color(0xFFEF4444));
-    drawSegment(audio, const Color(0xFFF97316));
-    drawSegment(docs, const Color(0xFF3B82F6));
-    drawSegment(system, const Color(0xFF64748B));
   }
 
   @override
-  bool shouldRepaint(covariant StorageRadialPainter oldDelegate) {
-    return oldDelegate.animationVal != animationVal;
-  }
+  bool shouldRepaint(covariant StorageRadialPainter old) =>
+      old.progress != progress || old.total != total || old.segments != segments;
 }

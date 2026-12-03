@@ -11,10 +11,20 @@ import '../screens/network_connection_wizard_screen.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 
+enum StorageSection { local, remote }
+
 class SwipableStorageOverview extends StatefulWidget {
   final Function(String) onBrowseVolume;
 
-  const SwipableStorageOverview({super.key, required this.onBrowseVolume});
+  /// Opens the folder view at a file of [volumePath] (Storage Analysis's
+  /// "Show in folder").
+  final void Function(String volumePath, String filePath)? onShowFile;
+
+  /// Which section to draw: the local volumes or the saved network connections
+  /// (Home orders them separately). Both when null.
+  final StorageSection? section;
+
+  const SwipableStorageOverview({super.key, required this.onBrowseVolume, this.onShowFile, this.section});
 
   @override
   State<SwipableStorageOverview> createState() => _SwipableStorageOverviewState();
@@ -413,17 +423,17 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
           borderRadius: BorderRadius.circular(24),
           child: InkWell(
             onTap: () => widget.onBrowseVolume(vol.path),
+            // Long press: Storage Analysis of this volume (internal, SD, USB)
             onLongPress: () {
-              if (vol.isInternal) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => StorageAnalyzerScreen(
-                      initialVolumePath: vol.path,
-                    ),
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => StorageAnalyzerScreen(
+                    initialVolumePath: vol.path,
+                    onShowInFolder: widget.onShowFile == null ? null : (file) => widget.onShowFile!(vol.path, file),
                   ),
-                );
-              }
+                ),
+              );
             },
             borderRadius: BorderRadius.circular(24),
             splashColor: Colors.white.withOpacity(0.15),

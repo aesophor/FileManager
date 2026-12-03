@@ -5,6 +5,7 @@ import 'package:docx_to_text/docx_to_text.dart';
 import 'package:excel/excel.dart' as excel_pkg;
 import 'package:excel2003/excel2003.dart';
 import 'package:flutter/material.dart';
+import '../../core/utils.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -1166,11 +1167,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
             builder: (context, snap) {
               if (snap.hasData) {
                 final size = snap.data!.size;
-                final sizeStr = size < 1024
-                    ? '$size B'
-                    : size < 1024 * 1024
-                        ? '${(size / 1024).toStringAsFixed(1)} KB'
-                        : '${(size / 1024 / 1024).toStringAsFixed(1)} MB';
+                final sizeStr = FileUtils.formatBytes(size, 1);
                 return Text(
                   sizeStr,
                   style: TextStyle(

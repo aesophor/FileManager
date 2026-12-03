@@ -283,12 +283,22 @@ class MainActivity : FlutterFragmentActivity() {
                         try {
                             val path = pathArg ?: Environment.getExternalStorageDirectory().path
                             val stat = StatFs(path)
-                            val blockSize = stat.blockSizeLong
-                            val totalBlocks = stat.blockCountLong
-                            val availableBlocks = stat.availableBlocksLong
-
-                            val totalBytes = totalBlocks * blockSize
-                            val availableBytes = availableBlocks * blockSize
+                            var totalBytes = stat.blockCountLong * stat.blockSizeLong
+                            var availableBytes = stat.availableBlocksLong * stat.blockSizeLong
+                            // Internal storage: Android's own figures for the whole device
+                            // (e.g. exactly 256 GB with the OS), as in Settings > Storage;
+                            // StatFs only sees the data partition
+                            if (path.startsWith("/storage/emulated/") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                runCatching {
+                                    val ssm = getSystemService(Context.STORAGE_STATS_SERVICE) as StorageStatsManager
+                                    val t = ssm.getTotalBytes(StorageManager.UUID_DEFAULT)
+                                    val f = ssm.getFreeBytes(StorageManager.UUID_DEFAULT)
+                                    if (t > 0) {
+                                        totalBytes = t
+                                        availableBytes = f
+                                    }
+                                }
+                            }
                             val usedBytes = totalBytes - availableBytes
 
                             val res = mapOf(

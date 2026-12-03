@@ -354,24 +354,13 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     int totalBytes;
     int usedBytes;
 
+    // Real numbers only (0 until measured), never made-up capacities
     if (vol.isInternal) {
-      // Use marketing-rounded capacity (e.g. 128 GB) and adjusted used bytes
-      totalBytes = provider.totalStorageBytes > 0 
-          ? provider.totalStorageBytes 
-          : 128 * 1024 * 1024 * 1024;
-      
-      usedBytes = provider.usedStorageBytes > 0 
-          ? provider.usedStorageBytes 
-          : 84 * 1024 * 1024 * 1024;
+      totalBytes = provider.totalStorageBytes;
+      usedBytes = provider.usedStorageBytes;
     } else {
-      // Use raw capacity for external storage (SD Card / USB)
-      totalBytes = vol.totalBytes > 0 
-          ? vol.totalBytes 
-          : 32 * 1024 * 1024 * 1024;
-      
-      usedBytes = vol.usedBytes > 0 
-          ? vol.usedBytes 
-          : 0;
+      totalBytes = vol.totalBytes;
+      usedBytes = vol.usedBytes;
     }
 
     final double usedPercentage = totalBytes > 0 ? (usedBytes / totalBytes) : 0.0;

@@ -1434,43 +1434,13 @@ class FileManagerProvider extends ChangeNotifier {
       _rawTotalStorageBytes = rawTotal;
       _rawUsedStorageBytes = rawUsed;
 
+      // Internal storage's total is Android's own figure for the device (e.g.
+      // exactly 256 GB, OS included), so no rounding up is needed
+      _totalStorageBytes = rawTotal > 0 ? rawTotal : 0;
+      _usedStorageBytes = rawTotal > 0 ? rawUsed : 0;
       if (rawTotal > 0) {
-        final double rawTotalGb = rawTotal / (1024 * 1024 * 1024);
-        double marketingGb = rawTotalGb;
-
-        if (rawTotalGb <= 8) {
-          marketingGb = 8.0;
-        } else if (rawTotalGb <= 16) {
-          marketingGb = 16.0;
-        } else if (rawTotalGb <= 32) {
-          marketingGb = 32.0;
-        } else if (rawTotalGb <= 64) {
-          marketingGb = 64.0;
-        } else if (rawTotalGb <= 128) {
-          marketingGb = 128.0;
-        } else if (rawTotalGb <= 256) {
-          marketingGb = 256.0;
-        } else if (rawTotalGb <= 512) {
-          marketingGb = 512.0;
-        } else if (rawTotalGb <= 1024) {
-          marketingGb = 1024.0;
-        } else if (rawTotalGb <= 2048) {
-          marketingGb = 2048.0;
-        } else {
-          marketingGb = rawTotalGb.roundToDouble();
-        }
-
-        final int marketingTotalBytes = (marketingGb * 1024 * 1024 * 1024).toInt();
-        final int systemReservedBytes = marketingTotalBytes - rawTotal;
-        final int adjustedUsedBytes = rawUsed + systemReservedBytes;
-
-        _totalStorageBytes = marketingTotalBytes;
-        _usedStorageBytes = adjustedUsedBytes;
-        PreferencesService.saveCachedTotalStorage(marketingTotalBytes);
-        PreferencesService.saveCachedUsedStorage(adjustedUsedBytes);
-      } else {
-        _totalStorageBytes = 0;
-        _usedStorageBytes = 0;
+        PreferencesService.saveCachedTotalStorage(rawTotal);
+        PreferencesService.saveCachedUsedStorage(rawUsed);
       }
 
       // Query/calculate space for all volumes
@@ -2315,7 +2285,7 @@ class FileManagerProvider extends ChangeNotifier {
           currentFileName: fileName,
           percentage: basePercent,
           speedMBs: stopwatch.elapsedMilliseconds > 0 
-              ? (bytesProcessed / (1024 * 1024)) / (stopwatch.elapsed.inMilliseconds / 1000.0)
+              ? (bytesProcessed / (1000 * 1000)) / (stopwatch.elapsed.inMilliseconds / 1000.0)
               : 0.0,
           eta: Duration.zero,
           totalBytes: totalBytes > 0 ? totalBytes : 1,
@@ -2350,9 +2320,9 @@ class FileManagerProvider extends ChangeNotifier {
                 onChunkCopied: (chunkSize) {
                   bytesProcessed += chunkSize;
                   final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-                  final speed = elapsedSeconds > 0 ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds : 0.0;
+                  final speed = elapsedSeconds > 0 ? (bytesProcessed / (1000 * 1000)) / elapsedSeconds : 0.0;
                   final remainingBytes = totalBytes - bytesProcessed;
-                  final etaSeconds = speed > 0 ? (remainingBytes / (1024 * 1024)) / speed : 0.0;
+                  final etaSeconds = speed > 0 ? (remainingBytes / (1000 * 1000)) / speed : 0.0;
 
                   progressNotifier.value = FileOperationProgress(
                     totalFiles: totalFiles,
@@ -2375,9 +2345,9 @@ class FileManagerProvider extends ChangeNotifier {
               onChunkCopied: (chunkSize) {
                 bytesProcessed += chunkSize;
                 final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
-                final speed = elapsedSeconds > 0 ? (bytesProcessed / (1024 * 1024)) / elapsedSeconds : 0.0;
+                final speed = elapsedSeconds > 0 ? (bytesProcessed / (1000 * 1000)) / elapsedSeconds : 0.0;
                 final remainingBytes = totalBytes - bytesProcessed;
-                final etaSeconds = speed > 0 ? (remainingBytes / (1024 * 1024)) / speed : 0.0;
+                final etaSeconds = speed > 0 ? (remainingBytes / (1000 * 1000)) / speed : 0.0;
 
                 progressNotifier.value = FileOperationProgress(
                   totalFiles: totalFiles,
@@ -3410,14 +3380,14 @@ class FileManagerProvider extends ChangeNotifier {
     void report(double frac) {
       final done = (size * frac).round();
       final secs = sw.elapsedMilliseconds / 1000.0;
-      final speed = secs > 0 ? done / secs / (1024 * 1024) : 0.0;
+      final speed = secs > 0 ? done / secs / (1000 * 1000) : 0.0;
       progressNotifier.value = FileOperationProgress(
         totalFiles: 1,
         currentFileIndex: 1,
         currentFileName: p.basename(path),
         percentage: frac,
         speedMBs: speed,
-        eta: speed > 0 ? Duration(seconds: ((size - done) / (speed * 1024 * 1024)).round()) : Duration.zero,
+        eta: speed > 0 ? Duration(seconds: ((size - done) / (speed * 1000 * 1000)).round()) : Duration.zero,
         totalBytes: size > 0 ? size : 1,
         bytesProcessed: done,
       );
@@ -3567,7 +3537,7 @@ class FileManagerProvider extends ChangeNotifier {
             void report(double frac) {
               final done = base + (item.size * frac.clamp(0.0, 1.0)).round();
               final secs = sw.elapsedMilliseconds / 1000.0;
-              final speed = secs > 0 ? done / secs / (1024 * 1024) : 0.0;
+              final speed = secs > 0 ? done / secs / (1000 * 1000) : 0.0;
               progressNotifier.value = FileOperationProgress(
                 totalFiles: totalFiles,
                 currentFileIndex: fileIndex,
@@ -3575,7 +3545,7 @@ class FileManagerProvider extends ChangeNotifier {
                 percentage: totalBytes > 0 ? done / totalBytes : fileIndex / (totalFiles == 0 ? 1 : totalFiles),
                 speedMBs: speed,
                 eta: speed > 0
-                    ? Duration(seconds: ((totalBytes - done) / (speed * 1024 * 1024)).round())
+                    ? Duration(seconds: ((totalBytes - done) / (speed * 1000 * 1000)).round())
                     : Duration.zero,
                 totalBytes: totalBytes > 0 ? totalBytes : 1,
                 bytesProcessed: done,

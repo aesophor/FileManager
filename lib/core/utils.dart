@@ -20,13 +20,15 @@ class FileUtils {
     return roots;
   }
 
+  /// Sizes in 1000-based units (1 GB = 10^9 bytes), like Android's Settings and
+  /// Files by Google, so a 256 GB phone shows "256 GB".
   static String formatBytes(int bytes, int decimals) {
     if (bytes <= 0) return "0 B";
     const suffixes = ["B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"];
     var i = 0;
     double b = bytes.toDouble();
-    while (b > 1024) {
-      b /= 1024;
+    while (b >= 1000 && i < suffixes.length - 1) {
+      b /= 1000;
       i++;
     }
     return '${b.toStringAsFixed(decimals)} ${suffixes[i]}';

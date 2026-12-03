@@ -23,8 +23,8 @@ class RemoteFileItem {
     const suffixes = ['B', 'KB', 'MB', 'GB', 'TB'];
     var i = 0;
     var doubleSize = size.toDouble();
-    while (doubleSize >= 1024 && i < suffixes.length - 1) {
-      doubleSize /= 1024;
+    while (doubleSize >= 1000 && i < suffixes.length - 1) {
+      doubleSize /= 1000;
       i++;
     }
     return '${doubleSize.toStringAsFixed(1)} ${suffixes[i]}';

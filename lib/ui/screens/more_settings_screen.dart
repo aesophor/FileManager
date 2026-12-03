@@ -114,7 +114,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final showFloatingVis = _shouldShow("Show Floating '+' Button", 'Enable quick creation (+) button at bottom of Browse screen');
     final showHiddenVis = _shouldShow('Show Hidden Files', 'Display system files and folders starting with a dot (.)');
     final scrollbarVis = _shouldShow('Scrollbar', 'Show a scrollbar in folders; hold and drag it to jump through long folders');
-    final showRestrictedVis = _shouldShow('Restricted Directories', 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)');
+    final showRestrictedVis = _shouldShow('Go Above Storage Root', 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)');
     final folderFileCountVis = _shouldShow('Show Folder & File Count Header', 'Display total folders and files count under storage title bar');
     final use24HourVis = _shouldShow('Use 24-Hour Time Format', 'Toggle between 12-hour (AM/PM) and 24-hour time formatting across lists');
     final hideTimeDateVis = _shouldShow('Hide Time & Date from Lists', 'Completely hide modification dates and times under files and folders');
@@ -122,11 +122,12 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final folderSizesVis = _shouldShow('Show Folder Size', 'Calculate and display total size of all files inside directories (can affect listing performance)');
     final bottomActionBarVis = _shouldShow('Show Bottom Navigation Bar', 'Enable bottom action bar on Browse screen');
     final hideActionTextVis = _shouldShow('Hide Action Bar Text Labels', 'Show only icons in selection action bar at bottom of Browse & Media screens');
+    final permissionsVis = _shouldShow('Show Permissions', 'Show Linux permissions (drwxrwx--x) under each file and folder');
     final highlightFolderVis = _shouldShow('Highlight Exited Folder', 'Briefly flash and scroll to the folder you just exited when going back');
     final mediaPreviewsVis = _shouldShow('Show Media Previews', 'Display actual image and video thumbnails instead of generic file icons');
-    final adaptiveNamesVis = _shouldShow('Adaptive Multi-line Filenames', 'Allow filenames to wrap 3 lines instead of truncating');
+    final adaptiveNamesVis = _shouldShow('Wrap Long Filenames', 'Allow filenames to wrap 3 lines instead of truncating');
     final hideActionButtonsVis = _shouldShow('Hide 3-Dot Action Buttons', 'Hide the three-dot option menu button next to folders and files');
-    final trailingInfoVis = fileManager.hideActionMenuButtons && _shouldShow('3-Dot Disabled Trailing Info', 'Choose what to show on the right side of files and folders when 3-dot is hidden');
+    final trailingInfoVis = fileManager.hideActionMenuButtons && _shouldShow('Show Instead of 3-Dot Button', 'Choose what to show on the right side of files and folders when 3-dot is hidden');
     final dragDropVis = _shouldShow('Enable Drag & Drop', 'Long press and drag folders or files to move them into other folders');
     final confirmDragVis = fileManager.enableDragDrop && _shouldShow('Confirm Drag & Drop Actions', 'Show options popup (Copy, Move, Archive) when dropping files');
     final multipleTabsVis = _shouldShow('Enable Multiple Tabs', 'Allow opening multiple folders in separate tabs for quick navigation');
@@ -146,6 +147,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final fileExplorerList = [
       showAddressBarVis,
       showFloatingVis,
+      bottomActionBarVis,
       showHiddenVis,
       scrollbarVis,
       showRestrictedVis,
@@ -160,8 +162,10 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
       folderFileCountVis,
       folderContentsVis,
       folderSizesVis,
+      permissionsVis,
       use24HourVis,
       hideTimeDateVis,
+      mediaPreviewsVis,
       adaptiveNamesVis,
       hideActionButtonsVis,
       trailingInfoVis,
@@ -169,15 +173,10 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
 
     final mediaActionsList = [
       preferFoldersVis,
-      mediaPreviewsVis,
       skipDialogVis,
       resetViewersVis,
     ];
 
-    final selectionActionBarList = [
-      bottomActionBarVis,
-      hideActionTextVis,
-    ];
 
     final recycleBinVis = _shouldShow('Enable Recycle Bin', 'Move deleted files and folders to a hidden Recycle Bin instead of deleting permanently');
     final autoDeleteDurationVis = RecycleBinService.isEnabled() && _shouldShow('Retention Period', _getAutoDeleteDaysLabel(RecycleBinService.getAutoDeleteDays()));
@@ -192,9 +191,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final appearanceList = [themeModeVis, amoledVis, accentColorVis, cardColorsVis, folderIconVis, typographyVis];
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
-    final showRecentVis = _shouldShow('Show Recent Files', 'Display the list of recently accessed files on the Home screen');
     final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder, show or hide Local Storage, Remote Storage, Recents and Categories on Home');
-    final homeScreenList = [sectionOrderVis, customizeShortcutsVis, showRecentVis];
+    final homeScreenList = [sectionOrderVis, customizeShortcutsVis];
 
     final backupSettingsVis = _shouldShow('Backup Settings', 'Save all your current settings to NFile/Backups/Settings/');
     final restoreSettingsVis = _shouldShow('Restore Settings', 'Select and restore settings from a JSON backup file');
@@ -203,7 +201,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
         fileExplorerList.contains(true) ||
         listLayoutList.contains(true) ||
         mediaActionsList.contains(true) ||
-        selectionActionBarList.contains(true) ||
+        hideActionTextVis ||
         recycleBinList.contains(true) ||
         appearanceList.contains(true) ||
         homeScreenList.contains(true) ||
@@ -322,7 +320,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   theme,
                   icon: Icons.folder_open,
                   title: 'File Explorer Options',
-                  subtitle: 'Address bar, hidden files, tabs, and drag & drop',
+                  subtitle: 'Address bar, bottom bar, hidden files, tabs, and drag & drop',
                   targetScreen: const ExplorerSettingsScreen(),
                 ),
                 _buildCategoryCard(
@@ -330,7 +328,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   theme,
                   icon: Icons.text_fields,
                   title: 'List & Layout Styling',
-                  subtitle: 'Folder sizes, counts, and time/date formats',
+                  subtitle: 'Folder sizes, counts, thumbnails, permissions, and dates',
                   targetScreen: const LayoutSettingsScreen(),
                 ),
                 _buildCategoryCard(
@@ -338,7 +336,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   theme,
                   icon: Icons.image_outlined,
                   title: 'Media Preferences',
-                  subtitle: 'Default album view and thumbnail previews',
+                  subtitle: 'Default album view for Images and Videos',
                   targetScreen: const MediaSettingsScreen(),
                 ),
                 _buildCategoryCard(
@@ -403,7 +401,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     ),
                   ),
                 ] else ...[
-                  if (_shouldShowHeader(generalStartupList) || _shouldShowHeader(selectionActionBarList) || _shouldShowHeader(homeScreenList)) ...[
+                  if (_shouldShowHeader(generalStartupList) || hideActionTextVis || _shouldShowHeader(homeScreenList)) ...[
                     _buildSectionHeader(theme, 'General & Behavior'),
                     if (defaultBrowseVis)
                       SettingsTile(
@@ -474,21 +472,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                             : 'Double-press back button to exit',
                         onTap: () => _showExitOptionPickerDialog(context, fileManager, theme),
                       ),
-                    if (bottomActionBarVis)
-                      SettingsTile(
-                        icon: Icons.menu,
-                        title: 'Show Bottom Navigation Bar',
-                        subtitle: 'Enable bottom action bar on Browse screen',
-                        trailing: Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: fileManager.showBottomActionBar,
-                            activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleBottomActionBar(),
-                          ),
-                        ),
-                        onTap: () => fileManager.toggleBottomActionBar(),
-                      ),
                     if (hideActionTextVis)
                       SettingsTile(
                         icon: Icons.label_off_rounded,
@@ -520,21 +503,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         title: 'Customize Shortcuts',
                         subtitle: 'Reorder and toggle visibility of category items',
                         onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
-                      ),
-                    if (showRecentVis)
-                      SettingsTile(
-                        icon: Icons.schedule,
-                        title: 'Show Recent Files',
-                        subtitle: 'Display the list of recently accessed files on the Home screen',
-                        trailing: Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: fileManager.showRecentFiles,
-                            activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleShowRecentFiles(),
-                          ),
-                        ),
-                        onTap: () => fileManager.toggleShowRecentFiles(),
                       ),
                   ],
                   if (_shouldShowHeader(appearanceList)) ...[
@@ -625,6 +593,21 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         ),
                         onTap: () => fileManager.toggleFloatingAddButton(),
                       ),
+                    if (bottomActionBarVis)
+                      SettingsTile(
+                        icon: Icons.menu,
+                        title: 'Show Bottom Navigation Bar',
+                        subtitle: 'Enable bottom action bar on Browse screen',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.showBottomActionBar,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleBottomActionBar(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleBottomActionBar(),
+                      ),
                     if (showHiddenVis)
                       SettingsTile(
                         icon: Icons.folder_open,
@@ -658,7 +641,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     if (showRestrictedVis)
                       SettingsTile(
                         icon: Icons.lock_outline,
-                        title: 'Restricted Directories',
+                        title: 'Go Above Storage Root',
                         subtitle: 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)',
                         trailing: Transform.scale(
                           scale: 0.85,
@@ -797,6 +780,21 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         ),
                         onTap: () => fileManager.toggleShowFolderSizes(),
                       ),
+                    if (permissionsVis)
+                      SettingsTile(
+                        icon: Icons.admin_panel_settings_outlined,
+                        title: 'Show Permissions',
+                        subtitle: 'Show Linux permissions (drwxrwx--x) under each file and folder',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.showPermissions,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleShowPermissions(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleShowPermissions(),
+                      ),
                     if (use24HourVis)
                       SettingsTile(
                         icon: Icons.access_time_rounded,
@@ -827,10 +825,25 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         ),
                         onTap: () => fileManager.toggleHideTimeAndDate(),
                       ),
+                    if (mediaPreviewsVis)
+                      SettingsTile(
+                        icon: Icons.image_outlined,
+                        title: 'Show Media Previews',
+                        subtitle: 'Display actual image and video thumbnails instead of generic file icons',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.showMediaPreviews,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleMediaPreviews(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleMediaPreviews(),
+                      ),
                     if (adaptiveNamesVis)
                       SettingsTile(
                         icon: Icons.text_fields,
-                        title: 'Adaptive Multi-line Filenames',
+                        title: 'Wrap Long Filenames',
                         subtitle: 'Allow filenames to wrap 3 lines instead of truncating',
                         trailing: Transform.scale(
                           scale: 0.85,
@@ -860,7 +873,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                     if (trailingInfoVis)
                       SettingsTile(
                         icon: Icons.info_outline_rounded,
-                        title: '3-Dot Disabled Trailing Info',
+                        title: 'Show Instead of 3-Dot Button',
                         subtitle: _getTrailingInfoTypeLabel(fileManager.trailingInfoType),
                         onTap: () => _showTrailingInfoTypePickerDialog(context, fileManager, theme),
                       ),
@@ -893,21 +906,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                           });
                           PreferencesService.savePreferFoldersInMedia(val);
                         },
-                      ),
-                    if (mediaPreviewsVis)
-                      SettingsTile(
-                        icon: Icons.image_outlined,
-                        title: 'Show Media Previews',
-                        subtitle: 'Display actual image and video thumbnails instead of generic file icons',
-                        trailing: Transform.scale(
-                          scale: 0.85,
-                          child: Switch(
-                            value: fileManager.showMediaPreviews,
-                            activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleMediaPreviews(),
-                          ),
-                        ),
-                        onTap: () => fileManager.toggleMediaPreviews(),
                       ),
                     if (skipDialogVis)
                       SettingsTile(
@@ -1155,20 +1153,6 @@ class GeneralSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideNavigationBar(),
             ),
             SettingsTile(
-              icon: Icons.menu,
-              title: 'Show Bottom Navigation Bar',
-              subtitle: 'Enable bottom action bar on Browse screen',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showBottomActionBar,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleBottomActionBar(),
-                ),
-              ),
-              onTap: () => fileManager.toggleBottomActionBar(),
-            ),
-            SettingsTile(
               icon: Icons.label_off_rounded,
               title: 'Hide Action Bar Text Labels',
               subtitle: 'Show only icons in selection action bar at bottom of Browse & Media screens',
@@ -1196,20 +1180,6 @@ class GeneralSettingsScreen extends StatelessWidget {
               title: 'Customize Shortcuts',
               subtitle: 'Reorder and toggle visibility of category items',
               onTap: () => QuickCategoriesGrid.showCustomizeDialog(context),
-            ),
-            SettingsTile(
-              icon: Icons.schedule,
-              title: 'Show Recent Files',
-              subtitle: 'Display the list of recently accessed files on the Home screen',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showRecentFiles,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleShowRecentFiles(),
-                ),
-              ),
-              onTap: () => fileManager.toggleShowRecentFiles(),
             ),
             SettingsTile(
               icon: Icons.gesture,
@@ -1364,6 +1334,20 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleFloatingAddButton(),
             ),
             SettingsTile(
+              icon: Icons.menu,
+              title: 'Show Bottom Navigation Bar',
+              subtitle: 'Enable bottom action bar on Browse screen',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showBottomActionBar,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleBottomActionBar(),
+                ),
+              ),
+              onTap: () => fileManager.toggleBottomActionBar(),
+            ),
+            SettingsTile(
               icon: Icons.folder_open,
               title: 'Show Hidden Files',
               subtitle: 'Display system files and folders starting with a dot (.)',
@@ -1392,22 +1376,8 @@ class ExplorerSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleShowScrollbar(),
             ),
             SettingsTile(
-              icon: Icons.admin_panel_settings_outlined,
-              title: 'Show Permissions',
-              subtitle: 'Show Linux permissions (drwxrwx--x) under each file and folder',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showPermissions,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleShowPermissions(),
-                ),
-              ),
-              onTap: () => fileManager.toggleShowPermissions(),
-            ),
-            SettingsTile(
               icon: Icons.lock_outline,
-              title: 'Restricted Directories',
+              title: 'Go Above Storage Root',
               subtitle: 'Pressing Back at the top of a storage volume continues up into restricted system folders (/storage, /)',
               trailing: Transform.scale(
                 scale: 0.85,
@@ -1564,6 +1534,20 @@ class LayoutSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleShowFolderSizes(),
             ),
             SettingsTile(
+              icon: Icons.admin_panel_settings_outlined,
+              title: 'Show Permissions',
+              subtitle: 'Show Linux permissions (drwxrwx--x) under each file and folder',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showPermissions,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleShowPermissions(),
+                ),
+              ),
+              onTap: () => fileManager.toggleShowPermissions(),
+            ),
+            SettingsTile(
               icon: Icons.access_time_rounded,
               title: 'Use 24-Hour Time Format',
               subtitle: 'Toggle between 12-hour (AM/PM) and 24-hour time formatting across lists',
@@ -1592,8 +1576,22 @@ class LayoutSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideTimeAndDate(),
             ),
             SettingsTile(
+              icon: Icons.image_outlined,
+              title: 'Show Media Previews',
+              subtitle: 'Display actual image and video thumbnails instead of generic file icons',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.showMediaPreviews,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleMediaPreviews(),
+                ),
+              ),
+              onTap: () => fileManager.toggleMediaPreviews(),
+            ),
+            SettingsTile(
               icon: Icons.text_fields,
-              title: 'Adaptive Multi-line Filenames',
+              title: 'Wrap Long Filenames',
               subtitle: 'Allow filenames to wrap 3 lines instead of truncating',
               trailing: Transform.scale(
                 scale: 0.85,
@@ -1622,7 +1620,7 @@ class LayoutSettingsScreen extends StatelessWidget {
             if (fileManager.hideActionMenuButtons)
               SettingsTile(
                 icon: Icons.info_outline_rounded,
-                title: '3-Dot Disabled Trailing Info',
+                title: 'Show Instead of 3-Dot Button',
                 subtitle: _getTrailingInfoTypeLabel(fileManager.trailingInfoType),
                 onTap: () => _showTrailingInfoTypePickerDialog(context, fileManager, theme),
               ),
@@ -1652,7 +1650,6 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fileManager = context.watch<FileManagerProvider>();
 
     return Scaffold(
       appBar: AppBar(
@@ -1691,20 +1688,6 @@ class _MediaSettingsScreenState extends State<MediaSettingsScreen> {
                 });
                 PreferencesService.savePreferFoldersInMedia(val);
               },
-            ),
-            SettingsTile(
-              icon: Icons.image_outlined,
-              title: 'Show Media Previews',
-              subtitle: 'Display actual image and video thumbnails instead of generic file icons',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: fileManager.showMediaPreviews,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleMediaPreviews(),
-                ),
-              ),
-              onTap: () => fileManager.toggleMediaPreviews(),
             ),
           ],
         ),

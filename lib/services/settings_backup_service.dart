@@ -11,13 +11,13 @@ import 'recycle_bin_service.dart';
 
 class SettingsBackupService {
   /// Not settings, so never backed up and kept as they are on restore:
-  /// - the vault's password hash / salt: a fast hash, crackable from a file in
-  ///   shared storage; restoring an old one locks you out after a password change
+  /// - everything of the Secure Vault ("vault_*"): its passphrase-wrapped key
+  ///   doesn't belong in a file in shared storage, and restoring an old one
+  ///   would lock you out after a passphrase change
   /// - the Recycle Bin's item list: describes the trash folder right now
   /// - cached storage totals: re-measured anyway
+  static bool _isExcluded(String key) => key.startsWith('vault_') || _excluded.contains(key);
   static final Set<String> _excluded = {
-    'vault_password_hash',
-    'vault_salt',
     RecycleBinService.itemsKey,
     'cached_total_storage',
     'cached_used_storage',
@@ -33,7 +33,7 @@ class SettingsBackupService {
       final Map<String, dynamic> backupData = {};
 
       for (final key in keys) {
-        if (_excluded.contains(key)) continue;
+        if (_isExcluded(key)) continue;
         final val = prefs.get(key);
         if (val != null) {
           backupData[key] = val;
@@ -101,7 +101,7 @@ class SettingsBackupService {
       // bad value half-way used to leave them mostly erased
       final restored = <String, Object>{};
       for (final entry in decoded.entries) {
-        if (_excluded.contains(entry.key)) continue;
+        if (_isExcluded(entry.key)) continue;
         final val = entry.value;
         if (val is bool || val is int || val is double || val is String) {
           restored[entry.key] = val as Object;
@@ -137,7 +137,7 @@ class SettingsBackupService {
         await prefs.clear();
         await writeAll(restored);
         // Excluded keys keep their current values
-        await writeAll({for (final k in _excluded) if (snapshot[k] != null) k: snapshot[k]});
+        await writeAll({for (final k in snapshot.keys) if (_isExcluded(k)) k: snapshot[k]});
       } catch (e) {
         // Put everything back as it was
         await prefs.clear();

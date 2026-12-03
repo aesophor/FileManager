@@ -16,14 +16,15 @@ import 'document_viewer_screen.dart';
 import 'database_reader_screen.dart';
 
 class VaultExplorerScreen extends StatefulWidget {
-  final String password;
-  const VaultExplorerScreen({super.key, required this.password});
+  final VaultKey vault;
+  const VaultExplorerScreen({super.key, required this.vault});
 
   @override
   State<VaultExplorerScreen> createState() => _VaultExplorerScreenState();
 }
 
 class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
+  late VaultKey _vault;
   List<VaultFileRecord> _records = [];
   List<VaultFileRecord> _filteredRecords = [];
   bool _isLoading = true;
@@ -36,6 +37,8 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
   @override
   void initState() {
     super.initState();
+    _vault = widget.vault;
+    VaultService.setSecureScreen(true);
     VaultService.cleanupTemporaryFiles();
     _loadVaultData();
     _searchController.addListener(_onSearchChanged);
@@ -48,6 +51,9 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
 
   @override
   void dispose() {
+    // Vault closed: allow screenshots again, remove decrypted copies
+    VaultService.setSecureScreen(false);
+    VaultService.cleanupTemporaryFiles();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
@@ -56,16 +62,15 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
   Future<void> _loadVaultData() async {
     setState(() => _isLoading = true);
     try {
-      final data = await VaultService.loadRecords();
-      // Verify files actually exist, otherwise we clean up records that are missing
+      final data = await VaultService.loadRecords(_vault);
+      await VaultService.cleanupRestoreLeftovers(data);
+      // Only list files that are there now. Missing ones keep their record:
+      // in-place files on an SD card come back when it's mounted again
       final validRecords = <VaultFileRecord>[];
       for (final rec in data) {
         if (await File(rec.scrambledPath).exists()) {
           validRecords.add(rec);
         }
-      }
-      if (validRecords.length != data.length) {
-        await VaultService.saveRecords(validRecords);
       }
       if (mounted) {
         setState(() {
@@ -152,7 +157,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 ],
               ),
               content: const Text(
-                'Choose how you want to protect your selected files. Secured files are XOR scrambled instantly.',
+                'Files are encrypted with AES-256. Sandbox moves them into the app\'s private storage; in place keeps a hidden encrypted file in the same folder.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14.5, height: 1.4),
               ),
@@ -189,13 +194,13 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                         side: BorderSide(color: theme.colorScheme.primary.withOpacity(0.4)),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       ),
-                      onPressed: () => Navigator.pop(context, false), // false = In-place scramble
+                      onPressed: () => Navigator.pop(context, false), // false = In-place
                       child: const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(Icons.flash_on, size: 20),
                           SizedBox(width: 8),
-                          Text('In-Place Scramble (Fast)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          Text('Encrypt In Place', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         ],
                       ),
                     ),
@@ -215,7 +220,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(
+      builder: (context) => const PopScope(canPop: false, child: Center(
         child: Card(
           elevation: 4,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16))),
@@ -226,12 +231,12 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
               children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 20),
-                Text('Scrambling & Protecting...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                Text('Encrypting...', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
               ],
             ),
           ),
         ),
-      ),
+      )),
     );
 
     int successCount = 0;
@@ -244,7 +249,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
           if (await dir.exists()) {
             await VaultService.lockDirectory(
               directory: dir,
-              password: widget.password,
+              vault: _vault,
               inPlace: !isSandbox,
             );
             successCount++;
@@ -254,7 +259,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
           if (await file.exists()) {
             await VaultService.lockFile(
               file: file,
-              password: widget.password,
+              vault: _vault,
               inPlace: !isSandbox,
             );
             successCount++;
@@ -287,11 +292,11 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator()),
+      builder: (context) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
     );
 
     try {
-      await VaultService.unlockFile(record: record, password: widget.password);
+      await VaultService.unlockFile(record: record, vault: _vault);
       Navigator.pop(context); // Dismiss loader
       await _loadVaultData();
       if (mounted) {
@@ -336,13 +341,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     if (confirm != true) return;
 
     try {
-      final file = File(record.scrambledPath);
-      if (await file.exists()) {
-        await file.delete();
-      }
-      final records = await VaultService.loadRecords();
-      records.removeWhere((e) => e.id == record.id);
-      await VaultService.saveRecords(records);
+      await VaultService.deleteRecord(_vault, record);
       await _loadVaultData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -362,7 +361,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const Center(
+      builder: (context) => const PopScope(canPop: false, child: Center(
         child: Card(
           child: Padding(
             padding: EdgeInsets.all(20),
@@ -376,13 +375,13 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
             ),
           ),
         ),
-      ),
+      )),
     );
 
     try {
       final tempFile = await VaultService.decryptTemporary(
         record: record,
-        password: widget.password,
+        vault: _vault,
       );
       Navigator.pop(context); // Dismiss loading dialog
 
@@ -433,6 +432,35 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     }
   }
 
+  Future<void> _changePassphrase() async {
+    final pass = await showDialog<(String, String)>(
+      context: context,
+      builder: (_) => const _ChangePassphraseDialog(),
+    );
+    if (pass == null || !mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    );
+    try {
+      _vault = await VaultService.changePassphrase(_vault, pass.$1, pass.$2);
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Passphrase changed.'), behavior: SnackBarBehavior.floating),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to change passphrase: $e'), behavior: SnackBarBehavior.floating),
+        );
+      }
+    }
+  }
+
   void _showInfoDialog(VaultFileRecord record) {
     showDialog(
       context: context,
@@ -454,12 +482,12 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
               children: [
                 _buildInfoTile('Original Name', record.originalName, theme),
                 _buildInfoTile('Original Path', record.originalPath, theme),
-                _buildInfoTile('Scrambled Path', record.scrambledPath, theme),
+                _buildInfoTile('Encrypted File', record.scrambledPath, theme),
                 _buildInfoTile('Size', FileUtils.formatBytes(record.size, 2), theme),
                 _buildInfoTile('Locked At', record.lockedAt, theme),
                 _buildInfoTile(
                   'Protection Mode',
-                  record.isInPlace ? '⚡ In-Place Scrambling' : '🔒 Isolated Move (Sandbox)',
+                  record.isInPlace ? '⚡ In place (AES-256)' : '🔒 Sandbox (AES-256)',
                   theme,
                   valueColor: record.isInPlace ? Colors.orangeAccent : Colors.greenAccent,
                 ),
@@ -567,6 +595,11 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                         ],
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'Change passphrase',
+                      icon: const Icon(Icons.key_rounded),
+                      onPressed: _changePassphrase,
+                    ),
                   ],
                 ),
               ),
@@ -581,7 +614,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                   controller: _searchController,
                   focusNode: _searchFocusNode,
                   decoration: InputDecoration(
-                    hintText: 'Search scrambled files...',
+                    hintText: 'Search vault...',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
@@ -765,7 +798,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
             Text(
               _searchQuery.isNotEmpty
                   ? 'Try modifying your search text to locate hidden items.'
-                  : 'XOR scrambled signature obfuscation keeps files completely unopenable and hidden from system scanner database. Tap "Hide Files" below to protect them.',
+                  : 'Files are encrypted with AES-256 and your passphrase, and hidden from the media scanner. Tap "Hide Files" below to protect them.',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
@@ -926,6 +959,93 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ChangePassphraseDialog extends StatefulWidget {
+  const _ChangePassphraseDialog();
+
+  @override
+  State<_ChangePassphraseDialog> createState() => _ChangePassphraseDialogState();
+}
+
+class _ChangePassphraseDialogState extends State<_ChangePassphraseDialog> {
+  final _current = TextEditingController();
+  final _first = TextEditingController();
+  final _second = TextEditingController();
+  String? _error;
+
+  /// Fields currently shown in plain text (0 current, 1 new, 2 confirm)
+  final _shown = <int>{};
+
+  Widget _eye(int field) {
+    final shown = _shown.contains(field);
+    return ExcludeFocus(
+      child: IconButton(
+        tooltip: shown ? 'Hide' : 'Show',
+        icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+        onPressed: () => setState(() => shown ? _shown.remove(field) : _shown.add(field)),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _first.dispose();
+    _second.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_first.text.length < VaultService.minPassphraseLength) {
+      setState(() => _error = 'Use at least ${VaultService.minPassphraseLength} characters');
+    } else if (_first.text != _second.text) {
+      setState(() => _error = "Passphrases don't match");
+    } else {
+      Navigator.pop(context, (_current.text, _first.text));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Change Passphrase'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _current,
+            autofocus: true,
+            obscureText: !_shown.contains(0),
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(labelText: 'Current passphrase', suffixIcon: _eye(0)),
+            textInputAction: TextInputAction.next,
+          ),
+          TextField(
+            controller: _first,
+            obscureText: !_shown.contains(1),
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(labelText: 'New passphrase', suffixIcon: _eye(1)),
+            textInputAction: TextInputAction.next,
+          ),
+          TextField(
+            controller: _second,
+            obscureText: !_shown.contains(2),
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(labelText: 'Confirm', errorText: _error, suffixIcon: _eye(2)),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _submit, child: const Text('Change')),
+      ],
     );
   }
 }

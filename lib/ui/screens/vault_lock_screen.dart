@@ -5,6 +5,25 @@ import 'package:flutter/services.dart';
 import '../../services/vault_service.dart';
 import 'vault_explorer_screen.dart';
 
+enum _Step {
+  loading,
+
+  /// First use: choose a passphrase
+  create,
+
+  /// Vault from before passphrases: enter the old PIN once
+  oldPin,
+
+  /// Old PIN accepted: choose a passphrase, then old files are re-encrypted
+  upgrade,
+
+  /// Normal unlock
+  unlock,
+
+  /// Re-encrypting old files
+  migrating,
+}
+
 class VaultLockScreen extends StatefulWidget {
   const VaultLockScreen({super.key});
 
@@ -13,132 +32,200 @@ class VaultLockScreen extends StatefulWidget {
 }
 
 class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProviderStateMixin {
-  bool _isPasswordSet = false;
-  bool _checkingPasswordStatus = true;
-  
-  // Setup Flow State
-  bool _isConfirmMode = false;
-  String _tempPassword = '';
-  
-  // Input State
-  String _inputBuffer = '';
-  String _message = 'Enter Password to Unlock';
-  bool _isError = false;
+  _Step _step = _Step.loading;
+  final _field = TextEditingController();
+  final _confirm = TextEditingController();
+  final _fieldFocus = FocusNode();
+  bool _obscure = true;
+  bool _busy = false;
+  String? _error;
+  String _oldPin = '';
+  int _migrateDone = 0;
+  int _migrateTotal = 0;
+
+  Duration _lockout = Duration.zero;
+  Timer? _lockoutTimer;
 
   late final AnimationController _shakeController;
 
   @override
   void initState() {
     super.initState();
-    _shakeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 350),
-    );
-    _checkPasswordStatus();
+    _shakeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 350));
+    _init();
   }
 
   @override
   void dispose() {
+    _lockoutTimer?.cancel();
     _shakeController.dispose();
+    _field.dispose();
+    _confirm.dispose();
+    _fieldFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _checkPasswordStatus() async {
-    final isSet = await VaultService.isPasswordSet();
-    if (mounted) {
-      setState(() {
-        _isPasswordSet = isSet;
-        _checkingPasswordStatus = false;
-        _message = isSet ? 'Enter PIN to unlock the vault' : 'Set your 4-digit vault PIN';
+  Future<void> _init() async {
+    final state = await VaultService.state();
+    await _refreshLockout();
+    if (!mounted) return;
+    setState(() {
+      _step = switch (state) {
+        VaultState.none => _Step.create,
+        VaultState.legacyPin => _Step.oldPin,
+        VaultState.passphrase => _Step.unlock,
+      };
+    });
+    _fieldFocus.requestFocus();
+  }
+
+  Future<void> _refreshLockout() async {
+    final left = await VaultService.lockoutRemaining();
+    if (!mounted) return;
+    setState(() => _lockout = left);
+    _lockoutTimer?.cancel();
+    if (left > Duration.zero) {
+      _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (t) async {
+        final left = await VaultService.lockoutRemaining();
+        if (!mounted) return;
+        setState(() => _lockout = left);
+        if (left == Duration.zero) {
+          t.cancel();
+          _fieldFocus.requestFocus();
+        }
       });
     }
   }
 
-  void _onKeyPress(String key) {
-    if (_inputBuffer.length >= 8) return;
-    HapticFeedback.lightImpact();
+  void _fail(String message) {
+    if (!mounted) return;
+    HapticFeedback.heavyImpact();
+    _shakeController.forward(from: 0);
     setState(() {
-      _isError = false;
-      _inputBuffer += key;
+      _error = message;
+      _busy = false;
     });
+    _field.clear();
+    _fieldFocus.requestFocus();
+  }
 
-    if (_inputBuffer.length == 4 && !_isPasswordSet && !_isConfirmMode) {
-      // First time set password: proceed to confirm
-      Future.delayed(const Duration(milliseconds: 200), () {
-        setState(() {
-          _tempPassword = _inputBuffer;
-          _inputBuffer = '';
-          _isConfirmMode = true;
-          _message = 'Confirm your 4-digit PIN';
-        });
-      });
-    } else if (_inputBuffer.length == 4 && !_isPasswordSet && _isConfirmMode) {
-      // Confirm password matching check
-      Future.delayed(const Duration(milliseconds: 200), () async {
-        if (_inputBuffer == _tempPassword) {
-          HapticFeedback.mediumImpact();
-          await VaultService.setPassword(_inputBuffer);
-          if (mounted) {
+  Future<void> _wrongTry(String message) async {
+    final wait = await VaultService.recordFailure();
+    if (!mounted) return;
+    _fail(message);
+    if (wait > Duration.zero) await _refreshLockout();
+  }
+
+  /// Checks a new passphrase + confirmation; returns it or null (error shown).
+  String? _newPassphrase() {
+    final a = _field.text;
+    if (a.length < VaultService.minPassphraseLength) {
+      _fail('Use at least ${VaultService.minPassphraseLength} characters');
+      _confirm.clear();
+      return null;
+    }
+    if (a != _confirm.text) {
+      _fail("Passphrases don't match");
+      _confirm.clear();
+      return null;
+    }
+    return a;
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _lockout > Duration.zero) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      switch (_step) {
+        case _Step.create:
+          final pass = _newPassphrase();
+          if (pass == null) return;
+          final vault = await VaultService.create(pass);
+          if (mounted) _open(vault);
+        case _Step.oldPin:
+          final ok = await VaultService.verifyLegacyPin(_field.text);
+          if (!mounted) return;
+          if (ok) {
+            await VaultService.recordSuccess();
+            if (!mounted) return;
+            _oldPin = _field.text;
+            _field.clear();
             setState(() {
-              _isPasswordSet = true;
-              _isConfirmMode = false;
-              _message = 'PIN Set Successfully!';
+              _step = _Step.upgrade;
+              _busy = false;
             });
-            _unlockWallet(_inputBuffer);
+            _fieldFocus.requestFocus();
+          } else {
+            await _wrongTry('Incorrect PIN');
           }
-        } else {
-          HapticFeedback.heavyImpact();
-          _shakeController.forward(from: 0.0);
-          setState(() {
-            _inputBuffer = '';
-            _isError = true;
-            _message = 'PINs do not match. Try again!';
-          });
-        }
-      });
-    } else if (_inputBuffer.length == 4 && _isPasswordSet) {
-      // Unlock verification check
-      Future.delayed(const Duration(milliseconds: 200), () async {
-        final success = await VaultService.verifyPassword(_inputBuffer);
-        if (success) {
-          HapticFeedback.mediumImpact();
-          _unlockWallet(_inputBuffer);
-        } else {
-          HapticFeedback.heavyImpact();
-          _shakeController.forward(from: 0.0);
-          setState(() {
-            _inputBuffer = '';
-            _isError = true;
-            _message = 'Incorrect PIN. Try again!';
-          });
-        }
-      });
+        case _Step.upgrade:
+          final pass = _newPassphrase();
+          if (pass == null) return;
+          final vault = await VaultService.upgradeFromPin(_oldPin, pass);
+          _oldPin = '';
+          if (mounted) await _migrateThenOpen(vault);
+        case _Step.unlock:
+          try {
+            final vault = await VaultService.unlock(_field.text);
+            await VaultService.recordSuccess();
+            if (!mounted) return;
+            if (await VaultService.hasOldFiles()) {
+              await _migrateThenOpen(vault);
+            } else {
+              _open(vault);
+            }
+          } on WrongPassphraseException {
+            await _wrongTry('Wrong passphrase');
+          }
+        case _Step.loading:
+        case _Step.migrating:
+          break;
+      }
+    } on VaultLockedException {
+      // Delay still running (e.g. the screen was reopened): show the countdown
+      _fail('');
+      await _refreshLockout();
+    } catch (e) {
+      _fail('Error: $e');
     }
   }
 
-  void _onDelete() {
-    if (_inputBuffer.isEmpty) return;
-    HapticFeedback.selectionClick();
-    setState(() {
-      _isError = false;
-      _inputBuffer = _inputBuffer.substring(0, _inputBuffer.length - 1);
-    });
+  Future<void> _migrateThenOpen(VaultKey vault) async {
+    setState(() => _step = _Step.migrating);
+    String? problem;
+    try {
+      final failed = await VaultService.migrateOldFiles(vault, onProgress: (done, total) {
+        if (mounted) {
+          setState(() {
+            _migrateDone = done;
+            _migrateTotal = total;
+          });
+        }
+      });
+      if (failed > 0) problem = "$failed old file(s) couldn't be converted to AES yet; they'll be retried next time.";
+    } catch (e) {
+      // The vault itself is fine (old files stay as they were): open it anyway
+      problem = 'Converting old files failed ($e); they will be retried next time.';
+    }
+    if (!mounted) return;
+    if (problem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem), behavior: SnackBarBehavior.floating));
+    }
+    _open(vault);
   }
 
-  void _onClear() {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _inputBuffer = '';
-      _isError = false;
-    });
-  }
-
-  void _unlockWallet(String password) {
+  void _open(VaultKey vault) {
+    if (!mounted) return;
+    _field.clear();
+    _confirm.clear();
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (context, animation, secondaryAnimation) => VaultExplorerScreen(password: password),
+        pageBuilder: (context, animation, secondaryAnimation) => VaultExplorerScreen(vault: vault),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
             opacity: animation,
@@ -152,301 +239,178 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
     );
   }
 
+  String get _message => switch (_step) {
+        _Step.create => 'Choose a passphrase for the vault',
+        _Step.oldPin => 'Enter your old 4-digit PIN',
+        _Step.upgrade => 'PINs are replaced by passphrases: choose one. Your files will be re-encrypted with AES-256.',
+        _Step.unlock => 'Enter your passphrase',
+        _Step.migrating => 'Encrypting your files with AES-256…',
+        _Step.loading => '',
+      };
+
+  String get _buttonLabel => switch (_step) {
+        _Step.create || _Step.upgrade => 'Create Vault Passphrase',
+        _ => 'Unlock',
+      };
+
   @override
   Widget build(BuildContext context) {
-    // Hardware keyboard (Q25): type the PIN digits, Backspace deletes
-    return Focus(
-      autofocus: true,
-      onKeyEvent: _onHardwareKey,
-      child: Builder(builder: _buildLock),
-    );
-  }
-
-  KeyEventResult _onHardwareKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
-    if (_checkingPasswordStatus) return KeyEventResult.ignored;
-    final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.backspace || key == LogicalKeyboardKey.delete) {
-      _onDelete();
-      return KeyEventResult.handled;
-    }
-    // Digits typed directly or via the keyboard's number layer (Alt / Sym)
-    final ch = event.character;
-    if (ch != null && ch.length == 1 && '0123456789'.contains(ch)) {
-      if (event is KeyDownEvent) _onKeyPress(ch);
-      return KeyEventResult.handled;
-    }
-    final digitKeys = {
-      LogicalKeyboardKey.digit0: '0', LogicalKeyboardKey.digit1: '1', LogicalKeyboardKey.digit2: '2',
-      LogicalKeyboardKey.digit3: '3', LogicalKeyboardKey.digit4: '4', LogicalKeyboardKey.digit5: '5',
-      LogicalKeyboardKey.digit6: '6', LogicalKeyboardKey.digit7: '7', LogicalKeyboardKey.digit8: '8',
-      LogicalKeyboardKey.digit9: '9', LogicalKeyboardKey.numpad0: '0', LogicalKeyboardKey.numpad1: '1',
-      LogicalKeyboardKey.numpad2: '2', LogicalKeyboardKey.numpad3: '3', LogicalKeyboardKey.numpad4: '4',
-      LogicalKeyboardKey.numpad5: '5', LogicalKeyboardKey.numpad6: '6', LogicalKeyboardKey.numpad7: '7',
-      LogicalKeyboardKey.numpad8: '8', LogicalKeyboardKey.numpad9: '9',
-    };
-    // Q25 (BlackBerry-style) number layer without Alt: W E R / S D F / Z X C = 1-9
-    final letterDigits = {
-      LogicalKeyboardKey.keyW: '1', LogicalKeyboardKey.keyE: '2', LogicalKeyboardKey.keyR: '3',
-      LogicalKeyboardKey.keyS: '4', LogicalKeyboardKey.keyD: '5', LogicalKeyboardKey.keyF: '6',
-      LogicalKeyboardKey.keyZ: '7', LogicalKeyboardKey.keyX: '8', LogicalKeyboardKey.keyC: '9',
-    };
-    final digit = digitKeys[key] ?? letterDigits[key];
-    if (digit != null) {
-      if (event is KeyDownEvent) _onKeyPress(digit);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  Widget _buildLock(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
 
-    if (_checkingPasswordStatus) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
-    }
-
-    final compact = MediaQuery.of(context).size.height < 640;
-
-    final header = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: EdgeInsets.all(compact ? 14 : 20),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withOpacity(0.12),
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: theme.colorScheme.primary.withOpacity(0.08),
-                  blurRadius: 24,
-                  spreadRadius: 2,
+    Widget body;
+    if (_step == _Step.loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      final newPass = _step == _Step.create || _step == _Step.upgrade;
+      final pin = _step == _Step.oldPin;
+      final locked = _lockout > Duration.zero;
+      body = Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.lock_outline, size: 36, color: theme.colorScheme.primary),
                 ),
+                const SizedBox(height: 12),
+                Text(
+                  'Secure Vault',
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: muted),
+                ),
+                const SizedBox(height: 20),
+                if (_step == _Step.migrating) ...[
+                  LinearProgressIndicator(
+                    value: _migrateTotal == 0 ? null : _migrateDone / _migrateTotal,
+                  ),
+                  const SizedBox(height: 8),
+                  Text('$_migrateDone of $_migrateTotal', style: TextStyle(color: muted)),
+                ] else ...[
+                  ShakeWidget(
+                    controller: _shakeController,
+                    child: TextField(
+                      controller: _field,
+                      focusNode: _fieldFocus,
+                      enabled: !_busy && !locked,
+                      obscureText: _obscure,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      keyboardType: pin ? TextInputType.number : TextInputType.visiblePassword,
+                      inputFormatters: pin ? [_PinFormatter()] : null,
+                      textInputAction: newPass ? TextInputAction.next : TextInputAction.done,
+                      onSubmitted: (_) => newPass ? null : _submit(),
+                      // Old PIN: checked as soon as all 4 digits are in, like before
+                      onChanged: pin ? (v) => v.length == 4 ? _submit() : null : null,
+                      decoration: InputDecoration(
+                        labelText: pin ? 'PIN' : (newPass ? 'New passphrase' : 'Passphrase'),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        // Not in the focus order: Enter / Tab go from field to field
+                        suffixIcon: ExcludeFocus(
+                          child: IconButton(
+                            tooltip: _obscure ? 'Show' : 'Hide',
+                            icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                            onPressed: () => setState(() => _obscure = !_obscure),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (newPass) ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _confirm,
+                      enabled: !_busy,
+                      obscureText: _obscure,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      keyboardType: TextInputType.visiblePassword,
+                      onSubmitted: (_) => _submit(),
+                      decoration: InputDecoration(
+                        labelText: 'Confirm passphrase',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'At least ${VaultService.minPassphraseLength} characters; a few random words is strong. '
+                      "There's no way to recover the vault without it.",
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 20,
+                    child: Text(
+                      locked ? 'Too many tries. Try again in ${_fmt(_lockout)}' : (_error ?? ''),
+                      style: TextStyle(color: theme.colorScheme.error, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      onPressed: _busy || locked ? null : _submit,
+                      style: FilledButton.styleFrom(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: _busy
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(_buttonLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
               ],
             ),
-            child: Icon(
-              Icons.lock_outline,
-              size: compact ? 36 : 48,
-              color: theme.colorScheme.primary,
-            ),
           ),
-          SizedBox(height: compact ? 12 : 20),
-          Text(
-            'Secure Vault',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.5,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _message,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w600,
-              color: _isError 
-                  ? theme.colorScheme.error 
-                  : theme.colorScheme.onSurface.withOpacity(0.6),
-            ),
-          ),
-        ],
-      );
-
-    final pinDots = ShakeWidget(
-        controller: _shakeController,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(4, (index) {
-            final isFilled = index < _inputBuffer.length;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              width: 16,
-              height: 16,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isFilled 
-                    ? theme.colorScheme.primary 
-                    : Colors.transparent,
-                border: Border.all(
-                  color: isFilled 
-                      ? theme.colorScheme.primary 
-                      : theme.colorScheme.onSurface.withOpacity(0.24),
-                  width: 2,
-                ),
-                boxShadow: isFilled
-                    ? [
-                        BoxShadow(
-                          color: theme.colorScheme.primary.withOpacity(0.4),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                        ),
-                      ]
-                    : null,
-              ),
-            );
-          }),
         ),
       );
+    }
 
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: isDark
-                ? [const Color(0xFF0F172A), const Color(0xFF1E293B), const Color(0xFF020617)]
-                : [theme.colorScheme.primaryContainer.withOpacity(0.4), theme.colorScheme.surface, theme.colorScheme.surface],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: SafeArea(
-          child: compact
-              // Short / square screens: info on the left, keypad on the right
-              ? Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 12.0, top: 12.0),
-                        child: IconButton(
-                          icon: const Icon(Icons.arrow_back, size: 26),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                header,
-                                const SizedBox(height: 24),
-                                pinDots,
-                              ],
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 24, bottom: 16),
-                            child: _buildKeypad(theme, compact: true),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                )
-              : Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.topLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(left: 12.0, top: 12.0),
-                        child: IconButton(
-                          icon: const Icon(Icons.arrow_back, size: 26),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    header,
-                    const SizedBox(height: 36),
-                    pinDots,
-                    const Spacer(flex: 2),
-                    _buildKeypad(theme),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildKeypad(ThemeData theme, {bool compact = false}) {
-    // Compact: rows sized to the keys with fixed gaps (no full-width stretch)
-    Widget row(List<Widget> keys) => compact
-        ? Row(mainAxisSize: MainAxisSize.min, children: [keys[0], const SizedBox(width: 20), keys[1], const SizedBox(width: 20), keys[2]])
-        : Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: keys);
-    final gap = SizedBox(height: compact ? 10 : 16);
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 48.0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          row([
-              _buildKeyButton('1'),
-              _buildKeyButton('2'),
-              _buildKeyButton('3'),
-          ]),
-          gap,
-          row([
-              _buildKeyButton('4'),
-              _buildKeyButton('5'),
-              _buildKeyButton('6'),
-          ]),
-          gap,
-          row([
-              _buildKeyButton('7'),
-              _buildKeyButton('8'),
-              _buildKeyButton('9'),
-          ]),
-          gap,
-          row([
-              _buildActionKeyButton(
-                icon: Icons.clear_rounded,
-                onPressed: _onClear,
-                tooltip: 'Clear All',
-              ),
-              _buildKeyButton('0'),
-              _buildActionKeyButton(
-                icon: Icons.backspace_rounded,
-                onPressed: _onDelete,
-                tooltip: 'Backspace',
-              ),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildKeyButton(String label) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _onKeyPress(label),
-        borderRadius: BorderRadius.circular(40),
-        splashColor: theme.colorScheme.primary.withOpacity(0.12),
-        highlightColor: theme.colorScheme.primary.withOpacity(0.06),
-        child: Container(
-          width: 72,
-          height: 72,
+    return PopScope(
+      // Don't leave half-way through re-encrypting
+      canPop: _step != _Step.migrating && !_busy,
+      child: Scaffold(
+        body: Container(
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: theme.colorScheme.outline.withOpacity(0.1),
-              width: 1.5,
+            gradient: LinearGradient(
+              colors: isDark
+                  ? [const Color(0xFF0F172A), const Color(0xFF1E293B), const Color(0xFF020617)]
+                  : [theme.colorScheme.primaryContainer.withValues(alpha: 0.4), theme.colorScheme.surface, theme.colorScheme.surface],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
-            color: isDark 
-                ? Colors.white.withOpacity(0.02) 
-                : Colors.black.withOpacity(0.01),
           ),
-          child: Center(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.5,
-              ),
+          child: SafeArea(
+            child: Stack(
+              children: [
+                body,
+                if (_step != _Step.migrating && !_busy)
+                  Positioned(
+                    left: 12,
+                    top: 12,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_back, size: 26),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -454,36 +418,26 @@ class _VaultLockScreenState extends State<VaultLockScreen> with SingleTickerProv
     );
   }
 
-  Widget _buildActionKeyButton({
-    required IconData icon,
-    required VoidCallback onPressed,
-    required String tooltip,
-  }) {
-    final theme = Theme.of(context);
+  static String _fmt(Duration d) {
+    final s = d.inSeconds + (d.inMilliseconds % 1000 > 0 ? 1 : 0);
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+}
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(40),
-        splashColor: theme.colorScheme.primary.withOpacity(0.12),
-        highlightColor: theme.colorScheme.primary.withOpacity(0.06),
-        child: Container(
-          width: 72,
-          height: 72,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Icon(
-              icon,
-              size: 24,
-              color: theme.colorScheme.onSurface.withOpacity(0.6),
-            ),
-          ),
-        ),
-      ),
-    );
+/// Old PIN on the Q25 keyboard: digits, or the number layer's letters without Alt
+/// (W E R / S D F / Z X C = 1-9); max 4.
+class _PinFormatter extends TextInputFormatter {
+  static const _letters = {'w': '1', 'e': '2', 'r': '3', 's': '4', 'd': '5', 'f': '6', 'z': '7', 'x': '8', 'c': '9'};
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final out = StringBuffer();
+    for (final ch in newValue.text.toLowerCase().split('')) {
+      final d = '0123456789'.contains(ch) ? ch : _letters[ch];
+      if (d != null && out.length < 4) out.write(d);
+    }
+    final text = out.toString();
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }
 

@@ -10,6 +10,10 @@ import '../screens/more_settings_screen.dart';
 import '../screens/recycle_bin_screen.dart';
 import 'nfile_icon.dart';
 
+
+/// Category icon outline on Home: a rounded square (was a circle).
+const _iconShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18)));
+
 class QuickCategoriesGrid extends StatelessWidget {
   final Function(int) onNavigateTab;
 
@@ -232,10 +236,10 @@ class QuickCategoriesGrid extends StatelessWidget {
                     children: [
                       Material(
                         color: color.withOpacity(0.15),
-                        shape: const CircleBorder(),
+                        shape: _iconShape,
                         child: InkWell(
                           onTap: action,
-                          customBorder: const CircleBorder(),
+                          customBorder: _iconShape,
                           splashColor: color.withOpacity(0.25),
                           highlightColor: color.withOpacity(0.15),
                           child: Container(
@@ -464,7 +468,7 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
           leading: Container(
             width: 42,
             height: 42,
-            decoration: BoxDecoration(color: color.withOpacity(0.15), shape: BoxShape.circle),
+            decoration: BoxDecoration(color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
             child: NfileIcon(icon, color: color, size: 22),
           ),
           title: Row(

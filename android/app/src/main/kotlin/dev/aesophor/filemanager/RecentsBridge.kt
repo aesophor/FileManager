@@ -111,6 +111,9 @@ class RecentsBridge(private val context: Context, messenger: BinaryMessenger) {
                 )
                 putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "$sortCol DESC")
                 putInt(ContentResolver.QUERY_ARG_LIMIT, limit * 4)
+                // Files pushed over adb stay pending forever; in-progress downloads
+                // are pending too but named ".pending-…", so hidden() drops them
+                putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
             }
             context.contentResolver.query(
                 filesUri,

@@ -164,11 +164,14 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                     style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
                   ),
                 ),
-                // Same Connect to Server button as the storage switcher's
+                // Same Connect to Server button as the storage switcher's, only
+                // as tall as the title so the gap to the cards matches "Local Storage"
                 IconButton(
                   icon: const Icon(Icons.add_link_rounded, size: 20),
                   tooltip: 'Connect to Server',
-                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 24),
+                  style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(builder: (_) => const NetworkConnectionWizardScreen()),

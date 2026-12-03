@@ -63,7 +63,13 @@ class RemoteSessions {
           rootPath: conn.rootPath,
         );
       case 'LAN/SMB':
-        return LanClient(host: conn.host, port: conn.port, username: conn.username, password: conn.password);
+        return LanClient(
+          host: conn.host,
+          port: conn.port,
+          username: conn.username,
+          password: conn.password,
+          encryption: LanClient.encryptionFromProtocol(conn.protocol),
+        );
       case 'saf':
         return SafRemoteClient(rootUri: conn.rootPath);
       default:

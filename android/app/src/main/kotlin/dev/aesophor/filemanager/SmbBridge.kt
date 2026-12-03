@@ -51,8 +51,20 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         private val auth: AuthenticationContext,
         private val host: String,
         private val port: Int,
+        /** Encryption "require": every new session must be encrypted too. */
+        private val requireEncryption: Boolean,
         val executor: ExecutorService,
     ) {
+        /** New session on [connection], checked against [requireEncryption]. */
+        fun login(): Session {
+            val s = connection.authenticate(auth)
+            if (requireEncryption && !runCatching { s.shouldEncryptData() }.getOrDefault(false)) {
+                runCatching { s.close() }
+                throw IllegalStateException("The server didn't agree to encrypt the connection")
+            }
+            return s
+        }
+
         /** Last time a request went through, for [ensureAlive]. */
         var lastUsed = System.currentTimeMillis()
 
@@ -77,7 +89,7 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
             openedAt.clear()
             runCatching { connection.close(true) }
             connection = client.connect(host, port)
-            session = connection.authenticate(auth)
+            session = login()
             lastUsed = System.currentTimeMillis()
         }
 
@@ -142,7 +154,7 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
             // connection; a new session has an empty table, so the share reopens.
             Log.i("SmbBridge", "Share \"$name\" still closing; starting a new session")
             val old = session
-            session = connection.authenticate(auth)
+            session = login()
             shares.clear()
             openedAt.clear()
             runCatching { old.close() }
@@ -276,6 +288,7 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         val port = call.argument<Int>("port") ?: 445
         val user = call.argument<String>("username") ?: ""
         val pass = call.argument<String>("password") ?: ""
+        val encryption = call.argument<String>("encryption") ?: "prefer"
 
         val builder = SmbConfig.builder()
         // If Wi-Fi has no internet, Android routes app traffic over mobile data
@@ -284,6 +297,10 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
         localNetworkSocketFactory(host)?.let { builder.withSocketFactory(it) }
         val config = builder
             .withSecurityProvider(BCSecurityProvider())
+            // Ask for SMB3 encryption (AES-CCM / GCM): used whenever the server
+            // supports it; SMB 2-only servers still work, unencrypted. "off"
+            // doesn't ask (a server that requires encryption still gets it).
+            .withEncryptData(encryption != "off")
             // Fail within ~15 s on a flaky network instead of hanging for 30+ s
             .withTimeout(15, TimeUnit.SECONDS)
             .withSoTimeout(15, TimeUnit.SECONDS)
@@ -300,8 +317,20 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
             val auth = if (name.isEmpty()) AuthenticationContext.guest()
                 else AuthenticationContext(name, pass.toCharArray(), domain)
             val session = connection.authenticate(auth)
+            val encrypted = runCatching { session.shouldEncryptData() }.getOrDefault(false)
+            Log.i(TAG, "Connected to $host: ${connection.negotiatedProtocol.dialect}, encrypted=$encrypted")
+            if (encryption == "require" && !encrypted) {
+                runCatching { session.close() }
+                throw IllegalStateException(
+                    "This server didn't agree to encrypt the connection " +
+                        "(${connection.negotiatedProtocol.dialect}; SMB3 with encryption is needed). " +
+                        "Set Encryption to Prefer to connect without it.",
+                )
+            }
             val id = nextId.getAndIncrement()
-            sessions[id] = SmbSession(client, connection, session, auth, host, port, Executors.newSingleThreadExecutor())
+            sessions[id] = SmbSession(
+                client, connection, session, auth, host, port, encryption == "require", Executors.newSingleThreadExecutor(),
+            )
             return id
         } catch (e: Throwable) {
             runCatching { client.close() }

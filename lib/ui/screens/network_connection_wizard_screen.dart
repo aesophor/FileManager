@@ -32,8 +32,11 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   String _webdavProtocol = 'http';
-  /// FTP security: 'ftp' (plain), 'ftpes' (explicit TLS), 'ftps' (implicit TLS)
-  String _ftpProtocol = 'ftp';
+  /// FTP security: 'ftp' (plain), 'ftpes' (explicit TLS, the default), 'ftps'
+  /// (implicit TLS)
+  String _ftpProtocol = 'ftpes';
+  /// SMB encryption: 'smb' (prefer), 'smb-require', 'smb-off'
+  String _smbProtocol = 'smb';
   final _pathController = TextEditingController(text: '/');
 
   // Testing steps states
@@ -96,11 +99,12 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
       // Set default ports
       if (protocol == 'FTP') {
-        _ftpProtocol = 'ftp';
+        _ftpProtocol = 'ftpes';
         _portController.text = '21';
       } else if (protocol == 'SFTP') {
         _portController.text = '22';
       } else if (protocol == 'LAN/SMB') {
+        _smbProtocol = 'smb';
         _portController.text = '445';
         _pathController.text = '/';
       } else if (protocol == 'WebDav') {
@@ -286,7 +290,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           rootPath: path,
         );
       } else if (_selectedType == 'LAN/SMB') {
-        client = LanClient(host: host, port: port, username: username, password: password);
+        client = LanClient(
+          host: host,
+          port: port,
+          username: username,
+          password: password,
+          encryption: LanClient.encryptionFromProtocol(_smbProtocol),
+        );
       }
 
       if (client != null) {
@@ -315,6 +325,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         protocol: switch (_selectedType) {
           'WebDav' => _webdavProtocol,
           'FTP' => _ftpProtocol,
+          'LAN/SMB' => _smbProtocol,
           _ => 'http',
         },
       );
@@ -608,8 +619,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             const SizedBox(height: 18),
           ],
           if (_selectedType == 'FTP') ...[
-            _buildInputLabel('Security'),
+            _buildInputLabel('Security', onInfo: _showFtpSecurityHelp),
             _buildFtpSecurityToggle(theme),
+            const SizedBox(height: 18),
+          ],
+          if (_selectedType == 'LAN/SMB') ...[
+            _buildInputLabel('Encryption', onInfo: _showSmbEncryptionHelp),
+            _buildSmbEncryptionToggle(theme),
             const SizedBox(height: 18),
           ],
 
@@ -833,16 +849,112 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   }
 
   // --- Helper Layout widgets ---
-  Widget _buildInputLabel(String label) {
+  /// [onInfo] adds a small (i) button after the label that explains the field.
+  Widget _buildInputLabel(String label, {VoidCallback? onInfo}) {
+    final text = Text(
+      label,
+      style: const TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.2,
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: 6.0, left: 4.0),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.2,
+      child: onInfo == null
+          ? text
+          : Row(
+              children: [
+                text,
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: onInfo,
+                  customBorder: const CircleBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  void _showFtpSecurityHelp() {
+    _showOptionsHelp('FTP Security', [
+      ('FTPES (recommended)',
+          'Connects on port 21, then switches to TLS before logging in: your password, '
+              'folder listings and files are all encrypted. Synology and most servers that '
+              'offer "FTP over TLS" use this.'),
+      ('FTPS',
+          'TLS from the first byte, usually on port 990 ("implicit TLS"). Only for servers '
+              'that ask for it; Synology doesn\'t offer it.'),
+      ('FTP (None)',
+          'Plain FTP: your password and files travel unencrypted and can be read by anyone '
+              'on the network. Use it only on a network you trust, with servers that have no TLS.'),
+    ], footnote: 'A self-signed server certificate is remembered when you add the connection; '
+        'if it changes later, the app refuses to connect.');
+  }
+
+  void _showSmbEncryptionHelp() {
+    _showOptionsHelp('SMB Encryption', [
+      ('Prefer (recommended)',
+          'Encrypts files and folder listings when the server supports SMB3 encryption '
+              '(Synology, Windows, macOS). Older SMB 2 servers still connect, unencrypted.'),
+      ('Require',
+          "Only connects if the session is encrypted; an older server or one with "
+              'encryption turned off is refused instead of falling back.'),
+      ('Off',
+          "Doesn't ask for encryption, which can be a little faster on slow devices. "
+              'A server that requires encryption still gets it.'),
+    ], footnote: 'Your password is never sent over the network in any mode.');
+  }
+
+  /// Help dialog for a row of options: each option's name and what it does.
+  void _showOptionsHelp(String title, List<(String, String)> options, {String? footnote}) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.7);
+    Widget item(String title, String body) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary)),
+              const SizedBox(height: 2),
+              Text(body, style: TextStyle(fontSize: 13, color: muted)),
+            ],
+          ),
+        );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(title),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (name, text) in options) item(name, text),
+              if (footnote != null)
+                Text(
+                  footnote,
+                  style: TextStyle(fontSize: 12, color: muted, fontStyle: FontStyle.italic),
+                ),
+            ],
+          ),
         ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -961,7 +1073,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     );
   }
 
-  /// Plain FTP / FTPES (TLS upgrade on port 21) / FTPS (TLS from the start, 990).
+  /// FTPES (TLS upgrade on port 21) / FTPS (TLS from the start, 990) / plain FTP.
   Widget _buildFtpSecurityToggle(ThemeData theme) {
     Widget option(String value, String label) => Expanded(
           child: _buildProtocolButton(
@@ -981,11 +1093,33 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         );
     return Row(
       children: [
-        option('ftp', 'None'),
-        const SizedBox(width: 8),
+        // Same order as the (i) help: recommended first
         option('ftpes', 'FTPES'),
         const SizedBox(width: 8),
         option('ftps', 'FTPS'),
+        const SizedBox(width: 8),
+        option('ftp', 'FTP (None)'),
+      ],
+    );
+  }
+
+  /// SMB3 encryption: Prefer (default) / Require / Off.
+  Widget _buildSmbEncryptionToggle(ThemeData theme) {
+    Widget option(String value, String label) => Expanded(
+          child: _buildProtocolButton(
+            theme: theme,
+            label: label,
+            isSelected: _smbProtocol == value,
+            onTap: () => setState(() => _smbProtocol = value),
+          ),
+        );
+    return Row(
+      children: [
+        option('smb', 'Prefer'),
+        const SizedBox(width: 8),
+        option('smb-require', 'Require'),
+        const SizedBox(width: 8),
+        option('smb-off', 'Off'),
       ],
     );
   }

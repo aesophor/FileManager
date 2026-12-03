@@ -138,6 +138,49 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
     }
   }
 
+  /// Key on the item [_scrollToItem] is looking for; lists are lazy, so it
+  /// only has a context once that item is built.
+  final _scrollTargetKey = GlobalKey();
+  String? _scrollTargetPath;
+
+  Widget _keyIfTarget(FileManagerProvider provider, int index, Widget Function() build) {
+    final child = build();
+    final path = _scrollTargetPath;
+    if (path == null || index >= provider.currentFiles.length || provider.currentFiles[index].path != path) {
+      return child;
+    }
+    return KeyedSubtree(key: _scrollTargetKey, child: child);
+  }
+
+  /// Brings item [index] ([path]) into view. Rows differ in height (wrapped
+  /// names, grid vs list, padding), so: jump to where it should be from the
+  /// list's own size estimate, repeat until the item is built, then let
+  /// ensureVisible place it exactly.
+  Future<void> _scrollToItem(FileManagerProvider provider, String path, int index) async {
+    setState(() => _scrollTargetPath = path);
+    try {
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || !_scrollController.hasClients || provider.currentPath != p.dirname(path)) return;
+        final ctx = _scrollTargetKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          await Scrollable.ensureVisible(ctx, alignment: 0.3, duration: Duration.zero);
+          return;
+        }
+        final pos = _scrollController.position;
+        final count = provider.currentFiles.length;
+        if (count == 0) return;
+        // Content height ≈ maxScrollExtent + viewport; Flutter refines its
+        // estimate from the items built so far, so this converges
+        final content = pos.maxScrollExtent + pos.viewportDimension;
+        final target = content * index / count - pos.viewportDimension * 0.3;
+        _scrollController.jumpTo(target.clamp(0.0, pos.maxScrollExtent));
+      }
+    } finally {
+      if (mounted && _scrollTargetPath == path) setState(() => _scrollTargetPath = null);
+    }
+  }
+
   void _openFolder(FileManagerProvider provider, String path) {
     if (_scrollController.hasClients) {
       provider.saveScrollOffset(provider.currentPath, _scrollController.offset);
@@ -1377,39 +1420,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
 
         if (provider.shouldScrollToHighlight) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_scrollController.hasClients) {
-              provider.resetScrollToHighlight();
-              final firstHighlightedIndex = provider.currentFiles.indexWhere(
-                (f) => provider.highlightedPaths.contains(f.path),
-              );
-              if (firstHighlightedIndex != -1) {
-                double targetOffset = 0.0;
-                if (provider.isGridView) {
-                  final crossAxisCount =
-                      (MediaQuery.of(context).size.width /
-                              (110 * provider.iconScale))
-                          .floor()
-                          .clamp(2, 6);
-                  final row = firstHighlightedIndex ~/ crossAxisCount;
-                  final itemHeight =
-                      (150 *
-                              provider.iconScale *
-                              provider.itemPaddingMultiplier)
-                          .clamp(100.0, 300.0);
-                  targetOffset = row * itemHeight;
-                } else {
-                  final itemHeight = (72 * provider.itemPaddingMultiplier)
-                      .clamp(40.0, 150.0);
-                  targetOffset = firstHighlightedIndex * itemHeight;
-                }
-                _scrollController.jumpTo(
-                  targetOffset.clamp(
-                    0.0,
-                    _scrollController.position.maxScrollExtent,
-                  ),
-                );
-              }
-            }
+            if (!mounted || !_scrollController.hasClients || !provider.shouldScrollToHighlight) return;
+            provider.resetScrollToHighlight();
+            final index = provider.currentFiles.indexWhere((f) => provider.highlightedPaths.contains(f.path));
+            if (index != -1) _scrollToItem(provider, provider.currentFiles[index].path, index);
           });
         }
 
@@ -2321,7 +2335,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                 childAspectRatio: 0.75,
                                               ),
                                               delegate: SliverChildBuilderDelegate(
-                                                (context, index) {
+                                                (context, index) => _keyIfTarget(provider, index, () {
                                                   final item = provider
                                                       .currentFiles[index];
                                                   final isSelected = provider
@@ -2442,7 +2456,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                       ),
                                                     );
                                                   }
-                                                },
+                                                }),
                                                 childCount: provider
                                                     .currentFiles
                                                     .length,
@@ -2450,7 +2464,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                             )
                                           : SliverList(
                                               delegate: SliverChildBuilderDelegate(
-                                                (context, index) {
+                                                (context, index) => _keyIfTarget(provider, index, () {
                                                   final item = provider
                                                       .currentFiles[index];
                                                   final isSelected = provider
@@ -2571,7 +2585,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                       ),
                                                     );
                                                   }
-                                                },
+                                                }),
                                                 childCount: provider
                                                     .currentFiles
                                                     .length,

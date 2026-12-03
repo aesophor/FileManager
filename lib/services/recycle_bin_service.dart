@@ -42,7 +42,10 @@ class RecycleBinItem {
 
 class RecycleBinService {
   static SharedPreferences? _prefs;
-  static const String _keyRecycleBinItems = 'recycle_bin_items';
+  /// Public for Settings Restore, which keeps the current list (it describes
+  /// what's in the trash folder now, not a setting).
+  static const String itemsKey = 'recycle_bin_items';
+  static const String _keyRecycleBinItems = itemsKey;
   static const String _keyEnableRecycleBin = 'enable_recycle_bin';
   static const String _keyRecycleBinAutoDeleteDays = 'recycle_bin_auto_delete_days';
 

@@ -60,6 +60,15 @@ class NetworkConnectionsService {
 
   static List<NetworkConnectionModel> getConnections() => List.of(_cache ?? const []);
 
+  /// Re-reads the saved connections (after Settings Restore replaced them);
+  /// otherwise the next save would write the old in-memory list back over them.
+  static Future<void> reload() async {
+    _cache = null;
+    _sealed.clear();
+    await init();
+    revision.value++;
+  }
+
   static Future<void> saveConnection(NetworkConnectionModel conn) async {
     await init();
     final current = _cache!;

@@ -216,6 +216,14 @@ class FileManagerProvider extends ChangeNotifier {
     _disableLeftBackGesture = PreferencesService.getDisableLeftBackGesture();
     _rememberLastFolder = PreferencesService.getRememberLastFolder();
     _exitOption = PreferencesService.getExitOption();
+    _showRestrictedDirectories = PreferencesService.getShowRestrictedDirectories();
+    _showScrollbar = PreferencesService.getShowScrollbar();
+    _showPermissions = PreferencesService.getShowPermissions();
+    for (final k in cardKinds) {
+      _cardColors[k] = PreferencesService.getCardColor(k);
+    }
+    _homeSectionOrder = _normalizeSections(PreferencesService.getHomeSectionOrder());
+    _hiddenHomeSections = PreferencesService.getHiddenHomeSections().toSet();
     notifyListeners();
   }
 

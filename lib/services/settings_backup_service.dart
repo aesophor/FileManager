@@ -5,8 +5,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
 import '../providers/media_provider.dart';
+import 'network_connections_service.dart';
+import 'pin_service.dart';
+import 'recycle_bin_service.dart';
 
 class SettingsBackupService {
+  /// Not settings, so never backed up and kept as they are on restore:
+  /// - the vault's password hash / salt: a fast hash, crackable from a file in
+  ///   shared storage; restoring an old one locks you out after a password change
+  /// - the Recycle Bin's item list: describes the trash folder right now
+  /// - cached storage totals: re-measured anyway
+  static final Set<String> _excluded = {
+    'vault_password_hash',
+    'vault_salt',
+    RecycleBinService.itemsKey,
+    'cached_total_storage',
+    'cached_used_storage',
+  };
+
   static const String _backupDir = '/storage/emulated/0/NFile/Backups/Settings';
   static const String _defaultBackupFileName = 'nfile_settings_backup.json';
 
@@ -17,6 +33,7 @@ class SettingsBackupService {
       final Map<String, dynamic> backupData = {};
 
       for (final key in keys) {
+        if (_excluded.contains(key)) continue;
         final val = prefs.get(key);
         if (val != null) {
           backupData[key] = val;
@@ -80,28 +97,60 @@ class SettingsBackupService {
         throw Exception('Invalid backup file format');
       }
 
-      final prefs = await SharedPreferences.getInstance();
-      
-      // Clear existing preferences first
-      await prefs.clear();
-
-      // Write restored keys
+      // Check and convert everything before touching the current settings: a
+      // bad value half-way used to leave them mostly erased
+      final restored = <String, Object>{};
       for (final entry in decoded.entries) {
-        final key = entry.key;
+        if (_excluded.contains(entry.key)) continue;
         final val = entry.value;
-
-        if (val is bool) {
-          await prefs.setBool(key, val);
-        } else if (val is int) {
-          await prefs.setInt(key, val);
-        } else if (val is double) {
-          await prefs.setDouble(key, val);
-        } else if (val is String) {
-          await prefs.setString(key, val);
-        } else if (val is List) {
-          await prefs.setStringList(key, List<String>.from(val));
+        if (val is bool || val is int || val is double || val is String) {
+          restored[entry.key] = val as Object;
+        } else if (val is List && val.every((e) => e is String)) {
+          restored[entry.key] = List<String>.from(val);
+        } else {
+          throw Exception('Unexpected value for "${entry.key}"; is this a settings backup?');
         }
       }
+      if (restored.isEmpty) throw Exception('The backup has no settings');
+
+      final prefs = await SharedPreferences.getInstance();
+      final snapshot = {for (final k in prefs.getKeys()) k: prefs.get(k)};
+
+      Future<void> writeAll(Map<String, Object?> values) async {
+        for (final e in values.entries) {
+          final v = e.value;
+          if (v is bool) {
+            await prefs.setBool(e.key, v);
+          } else if (v is int) {
+            await prefs.setInt(e.key, v);
+          } else if (v is double) {
+            await prefs.setDouble(e.key, v);
+          } else if (v is String) {
+            await prefs.setString(e.key, v);
+          } else if (v is List) {
+            await prefs.setStringList(e.key, List<String>.from(v));
+          }
+        }
+      }
+
+      try {
+        await prefs.clear();
+        await writeAll(restored);
+        // Excluded keys keep their current values
+        await writeAll({for (final k in _excluded) if (snapshot[k] != null) k: snapshot[k]});
+      } catch (e) {
+        // Put everything back as it was
+        await prefs.clear();
+        await writeAll(snapshot);
+        rethrow;
+      }
+
+      // Services that keep settings in memory: re-read them
+      await PinService.init();
+
+      // Saved connections are kept decrypted in memory: re-read the restored ones
+      // (older backups with plain-text passwords get encrypted on the way)
+      await NetworkConnectionsService.reload();
 
       // Reload preferences in providers to update the active UI instantly
       if (context.mounted) {

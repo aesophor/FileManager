@@ -336,7 +336,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
     final confirm = await FileActionDialogs.showConfirmDialog(
       context,
       title: 'Delete Selected',
-      content: 'Are you sure you want to delete ${_selectedPaths.length} selected item(s)? This cannot be undone.',
+      content: FileActionDialogs.deleteMessage(_selectedPaths),
     );
 
     if (confirm) {
@@ -418,9 +418,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         final confirm = await FileActionDialogs.showConfirmDialog(
           context,
           title: isMulti ? 'Delete Selected' : 'Delete File',
-          content: isMulti
-              ? 'Are you sure you want to delete ${_selectedPaths.length} selected item(s)? This cannot be undone.'
-              : 'Are you sure you want to delete this item? This cannot be undone.',
+          content: FileActionDialogs.deleteMessage(isMulti ? _selectedPaths : [path]),
         );
         if (confirm) {
           if (isMulti) {

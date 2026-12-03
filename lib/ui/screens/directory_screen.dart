@@ -236,9 +236,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         final confirm = await FileActionDialogs.showConfirmDialog(
           context,
           title: isMulti ? 'Delete Selected' : 'Delete Item',
-          content: isMulti
-              ? 'Are you sure you want to delete ${provider.selectedPaths.length} items? This cannot be undone.'
-              : 'Are you sure you want to delete this item? This cannot be undone.',
+          content: FileActionDialogs.deleteMessage(isMulti ? provider.selectedPaths : [path]),
         );
         if (confirm) {
           if (isMulti) {
@@ -1576,8 +1574,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     await FileActionDialogs.showConfirmDialog(
                                       context,
                                       title: 'Delete Selected',
-                                      content:
-                                          'Are you sure you want to delete ${provider.selectedPaths.length} items? This cannot be undone.',
+                                      content: FileActionDialogs.deleteMessage(provider.selectedPaths),
                                     );
                                 if (confirm) {
                                   await provider.deleteSelected();

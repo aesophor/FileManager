@@ -249,7 +249,7 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
     final confirm = await FileActionDialogs.showConfirmDialog(
       context,
       title: 'Delete Selected',
-      content: 'Are you sure you want to delete ${_selectedPaths.length} selected item(s)? This cannot be undone.',
+      content: FileActionDialogs.deleteMessage(_selectedPaths),
     );
 
     if (confirm) {
@@ -317,7 +317,7 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
         final confirm = await FileActionDialogs.showConfirmDialog(
           context,
           title: 'Delete File',
-          content: 'Are you sure you want to delete this item? This cannot be undone.',
+          content: FileActionDialogs.deleteMessage([path]),
         );
         if (confirm) {
           await provider.deleteFile(path);

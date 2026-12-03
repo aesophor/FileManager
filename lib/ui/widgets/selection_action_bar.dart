@@ -75,7 +75,7 @@ class SelectionActionBar extends StatelessWidget {
                 final confirm = await FileActionDialogs.showConfirmDialog(
                   context,
                   title: 'Delete Selected',
-                  content: 'Are you sure you want to delete $selectedCount item(s)? This cannot be undone.',
+                  content: FileActionDialogs.deleteMessage(provider.selectedPaths),
                 );
                 if (confirm) {
                   await provider.deleteSelected();

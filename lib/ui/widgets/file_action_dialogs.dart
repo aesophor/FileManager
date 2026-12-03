@@ -1,6 +1,26 @@
 import 'package:flutter/material.dart';
 
+import '../../services/recycle_bin_service.dart';
+import '../../services/remote/remote_paths.dart';
+
 class FileActionDialogs {
+  /// Text for a delete confirmation, matching what will actually happen:
+  /// local items go to the app's Recycle Bin when it's on; network items are
+  /// deleted on the server (only the server's own recycle bin, e.g. Synology's
+  /// #recycle, can bring them back, and the app can't tell if it has one).
+  static String deleteMessage(Iterable<String> paths) {
+    final n = paths.length;
+    final what = n == 1 ? 'this item' : '$n items';
+    if (paths.any(RemotePaths.isRemote)) {
+      return 'Delete $what on the server? The app can\'t restore network files; '
+          'only the server\'s own recycle bin can, if it has one.';
+    }
+    if (RecycleBinService.isEnabled()) {
+      return 'Move $what to the Recycle Bin? You can restore ${n == 1 ? 'it' : 'them'} from there.';
+    }
+    return 'Delete $what permanently? This cannot be undone.';
+  }
+
   static Future<String?> showTextInputDialog(
     BuildContext context, {
     required String title,

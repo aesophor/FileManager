@@ -162,9 +162,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
         final confirm = await FileActionDialogs.showConfirmDialog(
           context,
           title: isMulti ? 'Delete Selected' : 'Delete Item',
-          content: isMulti
-              ? 'Are you sure you want to delete ${provider.selectedPaths.length} items? This cannot be undone.'
-              : 'Are you sure you want to delete this item? This cannot be undone.',
+          content: FileActionDialogs.deleteMessage(isMulti ? provider.selectedPaths : [path]),
         );
         if (confirm) {
           if (isMulti) {

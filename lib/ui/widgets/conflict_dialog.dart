@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../core/utils.dart';
+import '../../services/archive_names.dart';
 
 enum ConflictResult {
   overwrite,
@@ -336,7 +337,8 @@ class _ConflictDialogState extends State<ConflictDialog> {
   }
 
   Future<String?> _showRenameDialog(BuildContext context, String currentName) {
-    final controller = TextEditingController(text: currentName);
+    final controller = TextEditingController(text: currentName)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: nameStemLength(currentName));
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(

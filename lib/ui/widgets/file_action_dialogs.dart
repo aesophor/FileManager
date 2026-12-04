@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../services/archive_names.dart';
 import '../../services/recycle_bin_service.dart';
 import '../../services/remote/remote_paths.dart';
 
@@ -28,7 +29,10 @@ class FileActionDialogs {
     String initialValue = '',
     required String actionText,
   }) async {
-    final controller = TextEditingController(text: initialValue);
+    // Select the name without its extension ("[hi].pdf"), cursor at its end,
+    // so typing replaces the name but keeps the type
+    final controller = TextEditingController(text: initialValue)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: nameStemLength(initialValue));
     
     return showDialog<String>(
       context: context,

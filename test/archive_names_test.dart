@@ -27,4 +27,12 @@ void main() {
     expect(archiveBaseName(p.join(dir.path, 'note1.txt')), 'note1');
     expect(archiveBaseName(p.join(dir.path, 'logs.tar.gz')), 'logs');
   });
+
+  test('nameStemLength puts the cursor before the extension', () {
+    expect(nameStemLength('hi.pdf'), 2);
+    expect(nameStemLength('logs.tar.gz'), 4);
+    expect(nameStemLength('.bashrc'), 7);
+    expect(nameStemLength('README'), 6);
+    expect(nameStemLength(''), 0);
+  });
 }

@@ -29,3 +29,12 @@ String archiveBaseName(String path) {
   final stripped = stripArchiveExtension(base);
   return stripped != base ? stripped : p.basenameWithoutExtension(path);
 }
+
+/// Where a rename cursor should sit: before the extension, so "hi.pdf" -> 2
+/// and "logs.tar.gz" -> 4. End of the name for dotfiles and names without one.
+int nameStemLength(String name) {
+  final stripped = stripArchiveExtension(name);
+  if (stripped != name) return stripped.length;
+  final dot = name.lastIndexOf('.');
+  return dot > 0 ? dot : name.length;
+}

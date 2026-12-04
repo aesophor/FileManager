@@ -36,6 +36,7 @@ import 'network_connection_wizard_screen.dart';
 import 'remote_explorer_screen.dart';
 import '../../services/open_with_service.dart';
 import '../../services/remote/remote_paths.dart';
+import 'package:nfile/services/archive_names.dart';
 
 class DirectoryScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -211,7 +212,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       case 'archive':
         final res = await CreateArchiveDialog.show(
           context,
-          initialName: p.basename(path),
+          initialName: archiveBaseName(path),
           isMultiSelection: false,
         );
         if (res != null) {

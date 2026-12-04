@@ -7,6 +7,7 @@ import '../../services/archive_service.dart';
 import '../../core/utils.dart';
 import 'create_archive_dialog.dart';
 import '../screens/internal_file_picker_screen.dart';
+import 'package:nfile/services/archive_names.dart';
 
 class DragDropActionDialog extends StatefulWidget {
   final List<String> sourcePaths;
@@ -604,7 +605,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
       provider.clearSelection();
     } else if (_selectedAction == 'archive') {
       final isSingle = widget.sourcePaths.length == 1;
-      final initialName = isSingle ? p.basename(widget.sourcePaths.first) : 'Archive';
+      final initialName = isSingle ? archiveBaseName(widget.sourcePaths.first) : 'Archive';
       if (!stableContext.mounted) return;
       final res = await CreateArchiveDialog.show(stableContext, initialName: initialName, isMultiSelection: !isSingle);
 

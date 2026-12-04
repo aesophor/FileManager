@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nfile/services/archive_names.dart';
 
 class ArchiveCreationResult {
   final String archiveName;
@@ -230,7 +231,8 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () {
-                      final name = _nameController.text.trim();
+                      // "backup.zip" -> "backup": the format adds the extension
+                      final name = stripArchiveExtension(_nameController.text.trim());
                       if (!_separateArchives && name.isEmpty) {
                         return;
                       }

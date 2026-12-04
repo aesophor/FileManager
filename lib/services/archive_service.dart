@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:archive/archive_io.dart';
 import 'package:dart_lz4/dart_lz4.dart';
 import 'package:just_zstd/just_zstd.dart';
+import 'package:nfile/services/archive_names.dart';
 
 import 'native_archive_service.dart';
 
@@ -26,7 +27,7 @@ class ArchiveService {
     }
     if (separateArchives) {
       for (final path in sourcePaths) {
-        final name = FileSystemEntity.isDirectorySync(path) ? p.basename(path) : p.basenameWithoutExtension(path);
+        final name = archiveBaseName(path);
         final fullDest = p.join(destinationDir, '$name.$format');
         await _createSingleArchive([path], fullDest, format, compressionLevel, password, splitSizeMB);
         if (deleteSource) {

@@ -26,6 +26,7 @@ import 'file_action_dialogs.dart';
 import 'create_archive_dialog.dart';
 import 'batch_rename_dialog.dart';
 import '../../services/open_with_service.dart';
+import 'package:nfile/services/archive_names.dart';
 
 class PaneBrowser extends StatefulWidget {
   final int tabIndex;
@@ -104,7 +105,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
       case 'archive':
         final res = await CreateArchiveDialog.show(
           context,
-          initialName: p.basename(path),
+          initialName: archiveBaseName(path),
           isMultiSelection: false,
         );
         if (res != null) {

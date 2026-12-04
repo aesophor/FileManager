@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import '../ui/widgets/background_operation_progress_dialog.dart';
 import 'archive_service.dart';
 import 'native_archive_service.dart';
+import 'package:nfile/services/archive_names.dart';
 
 class BackgroundOperation {
   final String id;
@@ -438,8 +439,7 @@ class BackgroundArchiveService {
 
   /// Archive name for one item with "Separate archives": "photos" for a folder,
   /// "report" for report.pdf.
-  static String separateArchiveName(String path) =>
-      FileSystemEntity.isDirectorySync(path) ? p.basename(path) : p.basenameWithoutExtension(path);
+  static String separateArchiveName(String path) => archiveBaseName(path);
 
   /// One archive per source, or all in [destinationPath]. Separate names that
   /// would clash ("a" folder and "a.txt") get " (2)", " (3)", ...

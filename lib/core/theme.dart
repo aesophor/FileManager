@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
+  static final _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
   static const Color seedColor = Color(0xFF369FE7);
   
   static ThemeData getAppTheme({
@@ -111,6 +112,11 @@ class AppTheme {
       ),
       // Swipe toasts away sideways, not down
       snackBarTheme: const SnackBarThemeData(dismissDirection: DismissDirection.horizontal),
+      // Most buttons set 12px corners by hand; make that the default so the
+      // rest don't fall back to Material 3's pill shape
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: _buttonShape)),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(shape: _buttonShape)),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: _buttonShape)),
     );
   }
 

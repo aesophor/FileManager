@@ -43,7 +43,7 @@ class AppBatchActionBar extends StatelessWidget {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Uninstall', style: TextStyle(fontWeight: FontWeight.bold)),

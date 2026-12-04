@@ -167,7 +167,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: borderCol),
                     ),
                     child: Text(
-                      'A fast, keyboard-friendly file manager for the Zinwa Q25. Internal storage, SD cards, USB drives and network shares in one place, with archives and an encrypted vault built in.',
+                      'The ultimate file manager for Android. Internal storage, SD cards, USB drives and network shares in one place, with archives and an encrypted vault built in.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.colorScheme.onSurface.withOpacity(0.85),
@@ -199,7 +199,7 @@ class AboutNFileScreen extends StatelessWidget {
                   // Two columns sized to their content (the old square grid left lots of empty space)
                   for (final pair in [
                     [
-                      _buildFeatureTile(context, icon: Icons.keyboard_alt_outlined, title: 'Made for Q25', subtitle: 'Square screen & keyboard'),
+                      _buildFeatureTile(context, icon: Icons.pie_chart_outline_rounded, title: 'Storage Analyzer', subtitle: 'See what fills your space'),
                       _buildFeatureTile(context, icon: Icons.dns_outlined, title: 'Network Storage', subtitle: 'SMB, FTP(S), SFTP & WebDAV'),
                     ],
                     [
@@ -248,7 +248,7 @@ class AboutNFileScreen extends StatelessWidget {
                     label: 'Share App with Friends',
                     onTap: () {
                       Share.share(
-                        'Check out File Manager, a file manager for the Zinwa Q25: https://github.com/aesophor/FileManager',
+                        'Check out File Manager, the ultimate file manager for Android: https://github.com/aesophor/FileManager',
                         subject: 'File Manager',
                       );
                     },

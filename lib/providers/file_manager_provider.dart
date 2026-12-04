@@ -224,7 +224,7 @@ class FileManagerProvider extends ChangeNotifier {
       _cardColors[k] = PreferencesService.getCardColor(k);
     }
     _homeSectionOrder = _normalizeSections(PreferencesService.getHomeSectionOrder());
-    _hiddenHomeSections = PreferencesService.getHiddenHomeSections().toSet();
+    _hiddenHomeSections = (PreferencesService.getHiddenHomeSections() ?? defaultHiddenHomeSections).toSet();
     notifyListeners();
   }
 
@@ -561,7 +561,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Home storage card colors (Settings > Appearance > Storage Card Colors).
   /// Home sections, in their default order.
-  static const homeSections = ['local', 'remote', 'recents', 'categories'];
+  static const homeSections = ['recents', 'categories', 'local', 'remote'];
+
+  /// Sections hidden until turned on in Customize Home Sections.
+  static const defaultHiddenHomeSections = ['categories'];
   static const homeSectionLabels = {
     'local': 'Local Storage',
     'remote': 'Remote Storage',
@@ -593,7 +596,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Set<String> _hiddenHomeSections = PreferencesService.getHiddenHomeSections().toSet();
+  Set<String> _hiddenHomeSections = (PreferencesService.getHiddenHomeSections() ?? defaultHiddenHomeSections).toSet();
 
   /// Sections unchecked in Customize Home Sections.
   /// Recents follows Settings > Show Recent Files (one switch, not two).
@@ -610,11 +613,11 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Default order, everything shown.
+  /// Default order and visibility.
   void resetHomeSections() {
-    _hiddenHomeSections = {};
+    _hiddenHomeSections = defaultHiddenHomeSections.toSet();
     if (!_showRecentFiles) toggleShowRecentFiles();
-    PreferencesService.saveHiddenHomeSections(const []);
+    PreferencesService.saveHiddenHomeSections(defaultHiddenHomeSections);
     setHomeSectionOrder(homeSections);
   }
 

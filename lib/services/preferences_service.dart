@@ -82,7 +82,8 @@ class PreferencesService {
 
   static List<String>? getHomeSectionOrder() => _prefs?.getStringList('home_section_order');
 
-  static List<String> getHiddenHomeSections() => _prefs?.getStringList('home_hidden_sections') ?? const [];
+  /// Null until the user changes it, so the caller's default applies.
+  static List<String>? getHiddenHomeSections() => _prefs?.getStringList('home_hidden_sections');
 
   static Future<void> saveHiddenHomeSections(List<String> hidden) async {
     await _prefs?.setStringList('home_hidden_sections', hidden);

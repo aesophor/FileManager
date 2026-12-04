@@ -229,21 +229,20 @@ class _PermissionsDialogState extends State<PermissionsDialog> {
                 ],
               ),
               const SizedBox(height: 10),
-              // Always takes its line, blank until Apply fails
+              // Always takes a line, blank until Apply fails; wraps for long messages
               Visibility(
                 visible: _error != null,
                 maintainSize: true,
                 maintainAnimation: true,
                 maintainState: true,
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(Icons.error_outline, size: 18, color: theme.colorScheme.error),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _error ?? ' ',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
                       ),
                     ),

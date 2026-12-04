@@ -109,6 +109,8 @@ class AppTheme {
         ),
         color: light ? Color.alphaBlend(cardColor.withAlpha(180), Colors.white) : Color.alphaBlend(cardColor.withAlpha(180), Colors.black),
       ),
+      // Swipe toasts away sideways, not down
+      snackBarTheme: const SnackBarThemeData(dismissDirection: DismissDirection.horizontal),
     );
   }
 

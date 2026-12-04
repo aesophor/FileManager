@@ -114,9 +114,7 @@ class NFileDrawer extends StatelessWidget {
                         if (connections.isEmpty) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-                          child: Theme(
-                            data: _expansionTheme(theme),
-                            child: ExpansionTile(
+                          child: _expansionRow(theme, ExpansionTile(
                               minTileHeight: _rowHeight,
                               shape: _rowShape,
                               collapsedShape: _rowShape,
@@ -210,9 +208,7 @@ class NFileDrawer extends StatelessWidget {
                     _buildSectionTitle(context, 'Navigation'),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-                      child: Theme(
-                        data: _expansionTheme(theme),
-                        child: ExpansionTile(
+                      child: _expansionRow(theme, ExpansionTile(
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
@@ -367,6 +363,13 @@ class NFileDrawer extends StatelessWidget {
   /// 22 px icon slot, 16 px gap, ~46 px tall, rounded ink.
   static const double _rowHeight = 46;
   static final _rowShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+
+  /// The drawer installs its own ListTileTheme, so the shape must be set here,
+  /// not in ThemeData.listTileTheme, to round the header's press highlight.
+  Widget _expansionRow(ThemeData theme, ExpansionTile tile) => Theme(
+        data: _expansionTheme(theme),
+        child: ListTileTheme.merge(shape: _rowShape, child: tile),
+      );
 
   ThemeData _expansionTheme(ThemeData theme) => theme.copyWith(
         dividerColor: Colors.transparent,

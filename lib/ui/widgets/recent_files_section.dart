@@ -89,7 +89,8 @@ class RecentFilesSection extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          // 6 + the cards' 4px margin: same 10px title gap as the other Home sections
+          const SizedBox(height: 6),
           SizedBox(
             // Square preview (card width) + name / details + margins
             height: _cardWidth + 56,

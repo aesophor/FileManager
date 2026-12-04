@@ -196,7 +196,8 @@ class QuickCategoriesGrid extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          // 8 + the cells' ~2px centering inset: same 10px title gap as the other Home sections
+          const SizedBox(height: 8),
           if (activeList.isEmpty)
             Center(
               child: Padding(

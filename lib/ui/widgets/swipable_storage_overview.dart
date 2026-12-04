@@ -39,7 +39,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     final double cardHeight = isMultiVolume ? 160.0 : 144.0;
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: isMultiVolume ? 8.0 : 4.0),
+      padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
       child: Container(
         height: cardHeight,
         decoration: BoxDecoration(
@@ -124,7 +124,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       for (var i = 0; i < cards.length; i += 2) {
         final pair = cards.sublist(i, i + 2 > cards.length ? cards.length : i + 2);
         rows.add(Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: compact ? 8.0 : 4.0),
+          padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
           child: IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,

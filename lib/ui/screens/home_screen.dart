@@ -111,9 +111,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               _lastPressedAt = now;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: const Text(
+                  content: Text(
                     'Press back again to exit',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: theme.colorScheme.onPrimary, fontWeight: FontWeight.w600),
                   ),
                   backgroundColor: theme.colorScheme.primary,
                   behavior: SnackBarBehavior.floating,

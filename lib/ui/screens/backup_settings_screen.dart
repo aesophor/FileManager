@@ -51,7 +51,7 @@ class BackupSettingsScreen extends StatelessWidget {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: const Text('Please select a valid .json settings backup file'),
+                          content: const Text('Please select a valid .json settings backup file', style: TextStyle(color: Colors.white)),
                           behavior: SnackBarBehavior.floating,
                           backgroundColor: theme.colorScheme.error,
                         ),

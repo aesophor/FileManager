@@ -120,7 +120,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -178,7 +178,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Empty Bin'),
           ),
@@ -475,6 +475,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
                                 backgroundColor: Colors.redAccent,
+                                foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
@@ -581,6 +582,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),

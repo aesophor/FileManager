@@ -193,7 +193,7 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.redAccent),
+        SnackBar(content: Text('Export failed: $e', style: const TextStyle(color: Colors.white)), backgroundColor: Colors.redAccent),
       );
     }
   }

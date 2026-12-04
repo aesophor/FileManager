@@ -478,7 +478,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Path not found: $path'),
+                content: Text('Path not found: $path', style: const TextStyle(color: Colors.white)),
                 behavior: SnackBarBehavior.floating,
                 backgroundColor: Theme.of(context).colorScheme.error,
               ),

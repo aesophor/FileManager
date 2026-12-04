@@ -70,7 +70,7 @@ class SettingsBackupService {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to backup settings: $e'),
+            content: Text('Failed to backup settings: $e', style: const TextStyle(color: Colors.white)),
             behavior: SnackBarBehavior.floating,
             backgroundColor: Theme.of(context).colorScheme.error,
           ),
@@ -167,7 +167,7 @@ class SettingsBackupService {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to restore settings: $e'),
+            content: Text('Failed to restore settings: $e', style: const TextStyle(color: Colors.white)),
             behavior: SnackBarBehavior.floating,
             backgroundColor: Theme.of(context).colorScheme.error,
           ),

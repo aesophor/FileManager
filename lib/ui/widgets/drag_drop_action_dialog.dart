@@ -638,7 +638,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
           if (stableContext.mounted) {
             ScaffoldMessenger.of(stableContext).showSnackBar(
               SnackBar(
-                content: Text('Failed to create archive: $e'),
+                content: Text('Failed to create archive: $e', style: const TextStyle(color: Colors.white)),
                 backgroundColor: Colors.redAccent,
                 behavior: SnackBarBehavior.floating,
               ),

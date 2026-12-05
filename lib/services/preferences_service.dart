@@ -101,6 +101,13 @@ class PreferencesService {
     }
   }
 
+  /// Home sections folded away under their title ('recents', 'categories').
+  static List<String> getCollapsedHomeSections() => _prefs?.getStringList('home_collapsed_sections') ?? const [];
+
+  static Future<void> saveCollapsedHomeSections(List<String> ids) async {
+    await _prefs?.setStringList('home_collapsed_sections', ids);
+  }
+
   static bool getShowScrollbar() => _prefs?.getBool('show_scrollbar') ?? true;
 
   static Future<void> saveShowScrollbar(bool val) async {

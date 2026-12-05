@@ -8,6 +8,7 @@ import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
 import '../screens/all_recent_files_screen.dart';
 import '../../services/open_with_service.dart';
+import 'collapsible_section.dart';
 import 'file_action_dialogs.dart';
 import 'file_item.dart';
 import 'nfile_icon.dart';
@@ -50,9 +51,12 @@ class RecentFilesSection extends StatelessWidget {
 
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final collapsed = provider.isHomeSectionCollapsed('recents');
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16.0),
+      // Collapsed: 4 + Home's 8px spacer, the same 12px gap a folded Categories
+      // leaves before the next title
+      padding: EdgeInsets.only(top: 16.0, bottom: collapsed ? 4.0 : 16.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -62,9 +66,10 @@ class RecentFilesSection extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Recents',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+                CollapsibleSectionTitle(
+                  title: 'Recents',
+                  collapsed: collapsed,
+                  onTap: () => provider.toggleHomeSectionCollapsed('recents'),
                 ),
                 InkWell(
                   onTap: () {
@@ -89,22 +94,29 @@ class RecentFilesSection extends StatelessWidget {
               ],
             ),
           ),
-          // 6 + the cards' 4px margin: same 10px title gap as the other Home sections
-          const SizedBox(height: 6),
-          SizedBox(
-            // Square preview (card width) + name / details + margins
-            height: _cardWidth + 56,
-            child: isLoading
-                ? _buildShimmer(isDark, theme)
-                : ListView.builder(
-                    physics: const BouncingScrollPhysics(),
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: displayFiles.length,
-                    itemBuilder: (context, index) {
-                      return _buildFileCard(context, displayFiles[index], isDark, theme, provider);
-                    },
-                  ),
+          CollapsibleSectionBody(
+            collapsed: collapsed,
+            child: Column(
+              children: [
+                // 6 + the cards' 4px margin: same 10px title gap as the other Home sections
+                const SizedBox(height: 6),
+                SizedBox(
+                  // Square preview (card width) + name / details + margins
+                  height: _cardWidth + 56,
+                  child: isLoading
+                      ? _buildShimmer(isDark, theme)
+                      : ListView.builder(
+                          physics: const BouncingScrollPhysics(),
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          itemCount: displayFiles.length,
+                          itemBuilder: (context, index) {
+                            return _buildFileCard(context, displayFiles[index], isDark, theme, provider);
+                          },
+                        ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

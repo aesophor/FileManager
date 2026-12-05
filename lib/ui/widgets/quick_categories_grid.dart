@@ -8,6 +8,7 @@ import '../screens/internal_file_picker_screen.dart';
 import '../screens/storage_analyzer/app_manager_screen.dart';
 import '../screens/more_settings_screen.dart';
 import '../screens/recycle_bin_screen.dart';
+import 'collapsible_section.dart';
 import 'nfile_icon.dart';
 
 
@@ -156,6 +157,8 @@ class QuickCategoriesGrid extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final mediaProvider = context.watch<MediaProvider>();
+    final fileManager = context.watch<FileManagerProvider>();
+    final collapsed = fileManager.isHomeSectionCollapsed('categories');
 
     final allCategoriesMap = getAllCategoriesMap(context, isDark, onNavigateTab);
 
@@ -172,9 +175,10 @@ class QuickCategoriesGrid extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Categories',
-                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+              CollapsibleSectionTitle(
+                title: 'Categories',
+                collapsed: collapsed,
+                onTap: () => fileManager.toggleHomeSectionCollapsed('categories'),
               ),
               InkWell(
                 onTap: () => showCustomizeDialog(context, onNavigateTab),
@@ -196,90 +200,98 @@ class QuickCategoriesGrid extends StatelessWidget {
               ),
             ],
           ),
-          // 8 + the cells' ~2px centering inset: same 10px title gap as the other Home sections
-          const SizedBox(height: 8),
-          if (activeList.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24.0),
-                child: Text(
-                  'No shortcuts pinned. Tap Customize to add.',
-                  style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.5)),
-                ),
-              ),
-            )
-          else
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: GridView.builder(
-                key: ValueKey(activeList.length),
-                shrinkWrap: true,
-                padding: EdgeInsets.zero,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 5,
-                  crossAxisSpacing: 4,
-                  mainAxisSpacing: 8,
-                  mainAxisExtent: 98, // fixed compact cell height (icon + label + count)
-                ),
-                itemCount: activeList.length,
-                itemBuilder: (context, index) {
-                  final cat = activeList[index];
-                  final label = cat['label'] as String;
-                  final icon = cat['icon'] as IconData;
-                  final color = cat['color'] as Color;
-                  final count = cat['count'] as String;
-                  final action = cat['action'] as VoidCallback;
+          CollapsibleSectionBody(
+            collapsed: collapsed,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 8 + the cells' ~2px centering inset: same 10px title gap as the other Home sections
+                const SizedBox(height: 8),
+                if (activeList.isEmpty)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24.0),
+                      child: Text(
+                        'No shortcuts pinned. Tap Customize to add.',
+                        style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                    ),
+                  )
+                else
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    child: GridView.builder(
+                      key: ValueKey(activeList.length),
+                      shrinkWrap: true,
+                      padding: EdgeInsets.zero,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 5,
+                        crossAxisSpacing: 4,
+                        mainAxisSpacing: 8,
+                        mainAxisExtent: 98, // fixed compact cell height (icon + label + count)
+                      ),
+                      itemCount: activeList.length,
+                      itemBuilder: (context, index) {
+                        final cat = activeList[index];
+                        final label = cat['label'] as String;
+                        final icon = cat['icon'] as IconData;
+                        final color = cat['color'] as Color;
+                        final count = cat['count'] as String;
+                        final action = cat['action'] as VoidCallback;
 
-                  return Column(
-                    key: ValueKey(label),
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Material(
-                        color: color.withOpacity(0.15),
-                        shape: _iconShape,
-                        child: InkWell(
-                          onTap: action,
-                          customBorder: _iconShape,
-                          splashColor: color.withOpacity(0.25),
-                          highlightColor: color.withOpacity(0.15),
-                          child: Container(
-                            width: 60,
-                            height: 60,
-                            alignment: Alignment.center,
-                            child: NfileIcon(icon, color: color, size: 31),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      // Narrow 5-column cells: shrink long labels instead of truncating them
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                          maxLines: 1,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        count,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  );
-                },
-              ),
+                        return Column(
+                          key: ValueKey(label),
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Material(
+                              color: color.withOpacity(0.15),
+                              shape: _iconShape,
+                              child: InkWell(
+                                onTap: action,
+                                customBorder: _iconShape,
+                                splashColor: color.withOpacity(0.25),
+                                highlightColor: color.withOpacity(0.15),
+                                child: Container(
+                                  width: 60,
+                                  height: 60,
+                                  alignment: Alignment.center,
+                                  child: NfileIcon(icon, color: color, size: 31),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            // Narrow 5-column cells: shrink long labels instead of truncating them
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                label,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                                maxLines: 1,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              count,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );

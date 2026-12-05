@@ -888,6 +888,15 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  final Set<String> _collapsedHomeSections = PreferencesService.getCollapsedHomeSections().toSet();
+  bool isHomeSectionCollapsed(String id) => _collapsedHomeSections.contains(id);
+
+  void toggleHomeSectionCollapsed(String id) {
+    if (!_collapsedHomeSections.remove(id)) _collapsedHomeSections.add(id);
+    PreferencesService.saveCollapsedHomeSections(_collapsedHomeSections.toList());
+    notifyListeners();
+  }
+
   bool _enableFolderHighlight = false;
   bool get enableFolderHighlight => _enableFolderHighlight;
 

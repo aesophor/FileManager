@@ -111,7 +111,7 @@ class RecentFilesSection extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           itemCount: displayFiles.length,
                           itemBuilder: (context, index) {
-                            return _buildFileCard(context, displayFiles[index], isDark, theme, provider);
+                            return _buildFileCard(context, displayFiles[index], isDark, theme, provider, displayFiles);
                           },
                         ),
                 ),
@@ -204,6 +204,7 @@ class RecentFilesSection extends StatelessWidget {
     bool isDark,
     ThemeData theme,
     FileManagerProvider provider,
+    List<FileItemModel> shown,
   ) {
     final isFolder = file.isDirectory;
     final iconColor = isFolder ? theme.colorScheme.primary : FileUtils.getColorForFile(file.name, context);
@@ -235,6 +236,10 @@ class RecentFilesSection extends StatelessWidget {
             if (isFolder) {
               provider.loadDirectory(file.path);
             } else {
+              // Viewer swipes newest → oldest, like the cards (left → right)
+              if (FileUtils.isImage(file.path)) {
+                provider.setNextImageSiblings([for (final f in shown) if (FileUtils.isImage(f.path)) f.path]);
+              }
               provider.openFile(context, file.path);
             }
           },

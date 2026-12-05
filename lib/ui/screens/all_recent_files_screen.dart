@@ -449,6 +449,11 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
                           if (_isSelectionMode) {
                             _toggleSelection(item.path);
                           } else {
+                            // Viewer swipes in list order (newest first)
+                            if (FileUtils.isImage(item.path)) {
+                              provider.setNextImageSiblings(
+                                  [for (final f in _recentFiles) if (!f.isDirectory && FileUtils.isImage(f.path)) f.path]);
+                            }
                             provider.openFile(context, item.path);
                           }
                         },

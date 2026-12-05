@@ -3106,6 +3106,12 @@ class FileManagerProvider extends ChangeNotifier {
     Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: local)));
   }
 
+  /// Swipe order for the next image opened from a list that isn't one folder
+  /// (Home's Recents: newest first). Used once by the built-in viewer; kept
+  /// here so it survives the "Open with" chooser in between.
+  List<String>? _nextImageSiblings;
+  void setNextImageSiblings(List<String>? paths) => _nextImageSiblings = paths;
+
   Future<void> openFileNatively(BuildContext context, String path) async {
     if (shouldOpenExternally(path)) {
       await OpenWithService.open(context, path);
@@ -3126,7 +3132,18 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     if (mimeType.startsWith('image/')) {
-      Navigator.push(context, MaterialPageRoute(builder: (_) => ImageViewerScreen(imagePath: path)));
+      // Swipe through the list it was opened from (if any), else its folder
+      final siblings = _nextImageSiblings;
+      _nextImageSiblings = null;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ImageViewerScreen(
+            imagePath: path,
+            siblingPaths: siblings != null && siblings.contains(path) ? siblings : null,
+          ),
+        ),
+      );
     } else if (mimeType.startsWith('video/') || mimeType.startsWith('audio/')) {
       // No built-in audio / video player: pick an app
       await OpenWithService.open(context, path);

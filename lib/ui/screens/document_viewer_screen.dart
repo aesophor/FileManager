@@ -14,6 +14,7 @@ import 'package:xml/xml.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/intent_handler_service.dart';
 import '../../services/save_copy_service.dart';
+import '../widgets/file_action_dialogs.dart';
 import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 
 class DocumentViewerScreen extends StatefulWidget {
@@ -631,18 +632,13 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   void _sharePdf() => Share.shareXFiles([XFile(widget.filePath)]);
 
   Future<void> _deletePdf() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete this file?'),
-        content: Text(_fileName),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-        ],
-      ),
+    // Same dialog (red Delete, Recycle Bin wording) as deleting from a folder
+    final ok = await FileActionDialogs.showConfirmDialog(
+      context,
+      title: 'Delete File',
+      content: FileActionDialogs.deleteMessage([widget.filePath]),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     // Honours the recycle bin setting
     await context.read<FileManagerProvider>().deleteFile(widget.filePath);
     if (!mounted) return;

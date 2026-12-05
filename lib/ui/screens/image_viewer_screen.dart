@@ -13,6 +13,7 @@ import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 import '../../services/save_copy_service.dart';
+import '../widgets/file_action_dialogs.dart';
 import '../../services/preferences_service.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
@@ -207,18 +208,13 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   Future<void> _delete() async {
     final path = _currentPath();
     if (path == null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete this image?'),
-        content: Text(p.basename(path)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-        ],
-      ),
+    // Same dialog (red Delete, Recycle Bin wording) as deleting from a folder
+    final ok = await FileActionDialogs.showConfirmDialog(
+      context,
+      title: 'Delete Image',
+      content: FileActionDialogs.deleteMessage([path]),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     // Honours the recycle bin setting
     await context.read<FileManagerProvider>().deleteFile(path);
     if (!mounted) return;

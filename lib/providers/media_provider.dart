@@ -169,10 +169,15 @@ class MediaProvider extends ChangeNotifier {
       if (orderUpdated) {
         PreferencesService.saveCategoryOrder(_categoryOrder);
       }
+    } else {
+      // Restored backup without it: defaults, as on a fresh install
+      _categoryOrder = List.of(_defaultCategoryOrder);
     }
     final savedActive = PreferencesService.getActiveCategories();
     if (savedActive != null && savedActive.isNotEmpty) {
       _activeCategories = savedActive;
+    } else {
+      _activeCategories = List.of(_defaultActiveCategories);
     }
     final savedCustom = PreferencesService.getCustomShortcuts();
     if (savedCustom != null) {
@@ -253,7 +258,7 @@ class MediaProvider extends ChangeNotifier {
   List<AssetPathEntity> get imageAlbums => _imageAlbums;
   List<AssetPathEntity> get videoAlbums => _videoAlbums;
 
-  List<String> _categoryOrder = [
+  static const _defaultCategoryOrder = [
     'Images',
     'Videos',
     'Audio',
@@ -267,7 +272,7 @@ class MediaProvider extends ChangeNotifier {
     'Settings',
   ];
 
-  List<String> _activeCategories = [
+  static const _defaultActiveCategories = [
     'Images',
     'Videos',
     'Audio',
@@ -278,6 +283,9 @@ class MediaProvider extends ChangeNotifier {
     'Screenshots',
     'Recycle Bin',
   ];
+
+  List<String> _categoryOrder = List.of(_defaultCategoryOrder);
+  List<String> _activeCategories = List.of(_defaultActiveCategories);
 
 
   bool _isLoading = false;

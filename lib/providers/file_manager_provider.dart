@@ -225,6 +225,10 @@ class FileManagerProvider extends ChangeNotifier {
     }
     _homeSectionOrder = _normalizeSections(PreferencesService.getHomeSectionOrder());
     _hiddenHomeSections = (PreferencesService.getHiddenHomeSections() ?? defaultHiddenHomeSections).toSet();
+    _collapsedHomeSections = PreferencesService.getCollapsedHomeSections().toSet();
+    // Settings Restore: apply what only takes effect when toggled or at launch
+    _applyNavigationBar();
+    if (_customFontPath != null) _loadCustomFont(_customFontPath!);
     notifyListeners();
   }
 
@@ -279,22 +283,29 @@ class FileManagerProvider extends ChangeNotifier {
       if (!file.existsSync()) return false;
       _customFontPath = path;
       await PreferencesService.saveCustomFontPath(path);
-      // Dynamically load the font for the running app
-      try {
-        final loader = FontLoader('CustomFont');
-        final bytes = await file.readAsBytes();
-        loader.addFont(Future.value(ByteData.sublistView(bytes)));
-        await loader.load();
-      } catch (e) {
-        debugPrint('Error loading custom font: $e');
-        return false;
-      }
+      if (!await _loadCustomFont(path)) return false;
     } else {
       _customFontPath = null;
       await PreferencesService.saveCustomFontPath(null);
     }
     notifyListeners();
     return true;
+  }
+
+  /// Loads the font file into the running app as 'CustomFont'.
+  Future<bool> _loadCustomFont(String path) async {
+    try {
+      final file = File(path);
+      if (!file.existsSync()) return false;
+      final loader = FontLoader('CustomFont');
+      final bytes = await file.readAsBytes();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+      await loader.load();
+      return true;
+    } catch (e) {
+      debugPrint('Error loading custom font: $e');
+      return false;
+    }
   }
 
   bool _disableLeftBackGesture = false;
@@ -819,12 +830,16 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleHideNavigationBar() {
     _hideNavigationBar = !_hideNavigationBar;
     PreferencesService.saveHideNavigationBar(_hideNavigationBar);
+    _applyNavigationBar();
+    notifyListeners();
+  }
+
+  void _applyNavigationBar() {
     if (_hideNavigationBar) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: [SystemUiOverlay.top]);
     } else {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: SystemUiOverlay.values);
     }
-    notifyListeners();
   }
 
   bool _isImmersiveFullscreen = false;
@@ -888,7 +903,7 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  final Set<String> _collapsedHomeSections = PreferencesService.getCollapsedHomeSections().toSet();
+  Set<String> _collapsedHomeSections = PreferencesService.getCollapsedHomeSections().toSet();
   bool isHomeSectionCollapsed(String id) => _collapsedHomeSections.contains(id);
 
   void toggleHomeSectionCollapsed(String id) {

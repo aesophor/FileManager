@@ -28,11 +28,16 @@ class NetworkConnectionsService {
   /// All Storage, the drawer) can rebuild.
   static final ValueNotifier<int> revision = ValueNotifier(0);
 
+  /// Connections whose saved password couldn't be decrypted (restored from
+  /// another phone or a reinstall): it has to be entered again.
+  static int lockedPasswords = 0;
+
   static Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
     if (_cache != null) return;
     final list = <NetworkConnectionModel>[];
     var migrate = false;
+    lockedPasswords = 0;
     final str = _prefs!.getString(_keyConnections);
     if (str != null && str.isNotEmpty) {
       try {
@@ -43,7 +48,9 @@ class NetworkConnectionsService {
             _sealed[m['id'] as String] = sealed;
             // Undecryptable (data restored on another phone): the password has
             // to be entered again
-            m['password'] = await _open(sealed) ?? '';
+            final password = await _open(sealed);
+            if (password == null) lockedPasswords++;
+            m['password'] = password ?? '';
           } else if (((m['password'] as String?) ?? '').isNotEmpty) {
             migrate = true; // saved before passwords were encrypted
           }

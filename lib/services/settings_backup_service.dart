@@ -156,9 +156,13 @@ class SettingsBackupService {
       if (context.mounted) {
         Provider.of<FileManagerProvider>(context, listen: false).reloadPreferences();
         Provider.of<MediaProvider>(context, listen: false).reloadPreferences();
+        final locked = NetworkConnectionsService.lockedPasswords;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings restored successfully!'),
+          SnackBar(
+            // Passwords are encrypted with a key that never leaves this phone
+            content: Text(locked == 0
+                ? 'Settings restored successfully!'
+                : 'Settings restored. Re-enter the password for $locked network connection${locked == 1 ? '' : 's'}.'),
             behavior: SnackBarBehavior.floating,
           ),
         );

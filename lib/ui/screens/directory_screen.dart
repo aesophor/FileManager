@@ -1154,10 +1154,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     final isSelected =
                         provider.rootPath == item.path ||
                         provider.currentPath == item.path;
+                    // Same row layout as the volumes above, so icons and text line up
                     return ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
                       leading: Container(
-                        width: 42,
-                        height: 42,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
                           color: isSelected
                               ? theme.colorScheme.primary.withOpacity(0.2)
@@ -1169,7 +1172,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           color: isSelected
                               ? theme.colorScheme.primary
                               : theme.colorScheme.onSurface,
-                          size: 24,
+                          size: 22,
                         ),
                       ),
                       title: Text(
@@ -1178,7 +1181,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.w600,
-                          fontSize: 16,
+                          fontSize: 15,
                         ),
                       ),
                       subtitle: Text(
@@ -1196,15 +1199,17 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               Icons.check_circle,
                               color: theme.colorScheme.primary,
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                           ],
-                          IconButton(
-                            icon: const Icon(
-                              Icons.delete_outline,
-                              size: 20,
-                              color: Colors.redAccent,
+                          // Bare 24 px icon like ⏏ below; an IconButton's 40 px
+                          // box pushed it left of the ✓ / ⏏ column
+                          InkResponse(
+                            radius: 20,
+                            child: const Tooltip(
+                              message: 'Remove shortcut',
+                              child: Icon(Icons.delete_outline, size: 24, color: Colors.red),
                             ),
-                            onPressed: () {
+                            onTap: () {
                               provider.removePinnedFolderShortcut(item.id);
                               Navigator.pop(ctx);
                               _showStorageVolumeModal(context, provider);
@@ -1222,7 +1227,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
 
                   // Network Connections Section
                   if (connections.isNotEmpty) ...[
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12.0,

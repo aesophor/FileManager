@@ -50,7 +50,9 @@ class CollapsibleSectionBody extends StatelessWidget {
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
       alignment: Alignment.topCenter,
-      child: collapsed ? const SizedBox(width: double.infinity) : child,
+      // A little space stays when folded, so a run of folded titles is spaced
+      // like a title below a row of cards
+      child: collapsed ? const SizedBox(width: double.infinity, height: 4) : child,
     );
   }
 }

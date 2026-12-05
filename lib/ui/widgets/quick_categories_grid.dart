@@ -289,6 +289,8 @@ class QuickCategoriesGrid extends StatelessWidget {
                       },
                     ),
                   ),
+                // Below the grid: the same space Recents leaves under its cards
+                const SizedBox(height: 12),
               ],
             ),
           ),

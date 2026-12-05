@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../core/utils.dart';
+import 'collapsible_section.dart';
 import '../screens/storage_analyzer/storage_analyzer_screen.dart';
 import '../../services/remote/remote_paths.dart';
 import 'storage_card_colors.dart';
@@ -145,7 +146,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       return rows;
     }
 
-    final theme = Theme.of(context);
+    final remoteCollapsed = provider.isHomeSectionCollapsed('remote');
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,12 +159,12 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
             padding: EdgeInsets.fromLTRB(16.0, showLocal ? 12.0 : 4.0, 4.0, 2.0),
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    'Remote Storage',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
-                  ),
+                CollapsibleSectionTitle(
+                  title: 'Remote Storage',
+                  collapsed: remoteCollapsed,
+                  onTap: () => provider.toggleHomeSectionCollapsed('remote'),
                 ),
+                const Spacer(),
                 // Same Connect to Server button as the storage switcher's, only
                 // as tall as the title so the gap to the cards matches "Local Storage"
                 IconButton(
@@ -180,7 +181,12 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
               ],
             ),
           ),
-          ...rowsOf([for (final conn in connections) (c) => _buildNetworkCard(context, conn, c)]),
+          CollapsibleSectionBody(
+            collapsed: remoteCollapsed,
+            child: Column(
+              children: rowsOf([for (final conn in connections) (c) => _buildNetworkCard(context, conn, c)]),
+            ),
+          ),
         ],
       ],
     );

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
+import '../widgets/collapsible_section.dart';
 import '../widgets/swipable_storage_overview.dart';
 import '../widgets/quick_categories_grid.dart';
 import '../widgets/recent_files_section.dart';
@@ -215,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// One Home section ([FileManagerProvider.homeSections]) with its spacing.
   List<Widget> _homeSection(BuildContext context, String section) {
-    final theme = Theme.of(context);
+    final fileManager = context.read<FileManagerProvider>();
     void browse(String path) {
       final provider = context.read<FileManagerProvider>();
       // Make the volume the browsing root (like the drawer does), so Back at
@@ -238,12 +239,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // Section title, same style as "Recents" / "Categories"
           Padding(
             padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
-            child: Text(
-              'Local Storage',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontSize: 18),
+            child: CollapsibleSectionTitle(
+              title: 'Local Storage',
+              collapsed: fileManager.isHomeSectionCollapsed('local'),
+              onTap: () => fileManager.toggleHomeSectionCollapsed('local'),
             ),
           ),
-          SwipableStorageOverview(section: StorageSection.local, onBrowseVolume: browse, onShowFile: showFile),
+          CollapsibleSectionBody(
+            collapsed: fileManager.isHomeSectionCollapsed('local'),
+            child: SwipableStorageOverview(section: StorageSection.local, onBrowseVolume: browse, onShowFile: showFile),
+          ),
           const SizedBox(height: 8),
         ];
       case 'remote':

@@ -1,3 +1,4 @@
+import 'folder_share_service.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -179,7 +180,7 @@ class AppManagerService {
       }
 
       if (filesToShare.isNotEmpty) {
-        await Share.shareXFiles(filesToShare, text: 'Sharing APK for ${app.name}');
+        await FolderShareService.shareFiles(filesToShare, text: 'Sharing APK for ${app.name}');
       }
     } catch (e) {
       debugPrint('Error sharing app: $e');
@@ -204,7 +205,7 @@ class AppManagerService {
       }
 
       if (filesToShare.isNotEmpty) {
-        await Share.shareXFiles(filesToShare, text: 'Sharing APKs of selected apps');
+        await FolderShareService.shareFiles(filesToShare, text: 'Sharing APKs of selected apps');
       }
     } catch (e) {
       debugPrint('Error batch sharing apps: $e');

@@ -1,3 +1,4 @@
+import '../../services/folder_share_service.dart';
 import 'dart:io';
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
@@ -313,7 +314,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
 
     if (filesToShare.isNotEmpty) {
       try {
-        await Share.shareXFiles(filesToShare);
+        await FolderShareService.shareFiles(filesToShare);
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -644,7 +645,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                   }
                   if (target != null && FileSystemEntity.isFileSync(target)) {
                     try {
-                      await Share.shareXFiles([XFile(target)]);
+                      await FolderShareService.shareFiles([XFile(target)]);
                     } catch (e) {
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(

@@ -1,3 +1,4 @@
+import 'services/folder_share_service.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -26,6 +27,8 @@ void main() async {
   await PinService.init();
   await NetworkConnectionsService.init();
   await RecycleBinService.init();
+  // Copies a share left behind when the app was closed before returning
+  FolderShareService.clearPluginCopies();
 
   // Load custom font dynamically if configured
   try {

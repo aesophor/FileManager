@@ -1,3 +1,4 @@
+import '../../services/folder_share_service.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -202,7 +203,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   Future<void> _share() async {
     final path = _currentPath();
     if (path == null) return;
-    await Share.shareXFiles([XFile(path)]);
+    await FolderShareService.shareFiles([XFile(path)]);
   }
 
   Future<void> _delete() async {

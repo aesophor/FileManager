@@ -123,6 +123,37 @@ class FolderShareService {
     );
   }
 
+  /// The share plugin copies every shared file into cache/share_plus and
+  /// only empties it on the next share, so a shared video or APK stayed
+  /// there. Removes those copies.
+  static Future<void> clearPluginCopies() async {
+    try {
+      final dir = Directory(p.join((await getTemporaryDirectory()).path, 'share_plus'));
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+
+  /// Share.shareXFiles, then drops the plugin's copies (and [temps]) once
+  /// they're no longer needed: at once if the sheet was closed without
+  /// picking an app, else when File Manager is back in front (the app
+  /// shared to may still be reading them while it's open).
+  static Future<ShareResult> shareFiles(List<XFile> files, {String? text, List<FileSystemEntity> temps = const []}) async {
+    final pluginCopies = Directory(p.join((await getTemporaryDirectory()).path, 'share_plus'));
+    final ShareResult result;
+    try {
+      result = await Share.shareXFiles(files, text: text);
+    } catch (_) {
+      _deleteAll([...temps, pluginCopies]);
+      rethrow;
+    }
+    if (result.status == ShareResultStatus.dismissed) {
+      _deleteAll([...temps, pluginCopies]);
+    } else {
+      _deleteWhenBack([...temps, pluginCopies]);
+    }
+    return result;
+  }
+
   /// Shares files as they are and folders as ZIPs (after asking).
   static Future<void> sharePaths(BuildContext context, List<String> paths) async {
     if (paths.isEmpty) return;
@@ -192,14 +223,7 @@ class FolderShareService {
       return;
     }
     try {
-      final result = await Share.shareXFiles(toShare);
-      if (temps.isEmpty) return;
-      // Sheet closed without picking an app: the temporary files aren't needed
-      if (result.status == ShareResultStatus.dismissed) {
-        _deleteAll(temps);
-      } else {
-        _deleteWhenBack(temps);
-      }
+      await shareFiles(toShare, temps: temps);
     } catch (e) {
       _deleteAll(temps);
       if (context.mounted) {

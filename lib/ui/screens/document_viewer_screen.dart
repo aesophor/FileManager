@@ -1,3 +1,4 @@
+import '../../services/folder_share_service.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
@@ -629,7 +630,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
     if (dest != null && mounted) Navigator.pop(context);
   }
 
-  void _sharePdf() => Share.shareXFiles([XFile(widget.filePath)]);
+  void _sharePdf() => FolderShareService.shareFiles([XFile(widget.filePath)]);
 
   Future<void> _deletePdf() async {
     // Same dialog (red Delete, Recycle Bin wording) as deleting from a folder

@@ -233,7 +233,7 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
     }
     if (shareFiles.isNotEmpty) {
       try {
-        await Share.shareXFiles(shareFiles);
+        await FolderShareService.shareFiles(shareFiles);
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error sharing: $e')));

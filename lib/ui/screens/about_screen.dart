@@ -171,7 +171,7 @@ class AboutNFileScreen extends StatelessWidget {
                       border: Border.all(color: borderCol),
                     ),
                     child: Text(
-                      'The ultimate file manager for Android. Internal storage, SD cards, USB drives and network shares in one place, with archives and an encrypted vault built in.',
+                      'The ultimate file manager for Android. Internal storage, SD cards, USB drives, network shares and Google Drive in one place, with archiving utilities and an encrypted vault built in.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.colorScheme.onSurface.withOpacity(0.85),
@@ -203,12 +203,16 @@ class AboutNFileScreen extends StatelessWidget {
                   // Two columns sized to their content (the old square grid left lots of empty space)
                   for (final pair in [
                     [
-                      _buildFeatureTile(context, icon: Icons.pie_chart_outline_rounded, title: 'Storage Analyzer', subtitle: 'See what fills your space'),
-                      _buildFeatureTile(context, icon: Icons.dns_outlined, title: 'Network Storage', subtitle: 'SMB, FTP(S), SFTP & WebDAV'),
+                      _buildFeatureTile(context, icon: Icons.storage_outlined, title: 'Local Storage', subtitle: 'Internal, SD card & USB'),
+                      _buildFeatureTile(context, icon: Icons.lan_outlined, title: 'Remote Storage', subtitle: 'SMB, FTP(S), SFTP, WebDAV & Google Drive'),
                     ],
                     [
-                      _buildFeatureTile(context, icon: Icons.folder_zip_outlined, title: 'Archives', subtitle: 'ZIP, RAR & 7z'),
+                      _buildFeatureTile(context, icon: Icons.cloud_done_outlined, title: 'Hybrid Cloud Storage', subtitle: 'Cache frequently used remote files for low-latency access'),
+                      _buildFeatureTile(context, icon: Icons.pie_chart_outline_rounded, title: 'Storage Analyzer', subtitle: 'See what fills your space'),
+                    ],
+                    [
                       _buildFeatureTile(context, icon: Icons.lock_outline, title: 'Secure Vault', subtitle: 'AES-256-GCM encrypted'),
+                      _buildFeatureTile(context, icon: Icons.folder_zip_outlined, title: 'Archives', subtitle: 'ZIP, RAR & 7z'),
                     ],
                     [
                       _buildFeatureTile(context, icon: Icons.visibility_outlined, title: 'Built-in Viewers', subtitle: 'Images, PDF & text editor'),
@@ -312,25 +316,35 @@ class AboutNFileScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: theme.colorScheme.primary, size: 24),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.bold,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          // Icon and title on one row (a long title wraps beside the icon)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: theme.colorScheme.primary, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    height: 1.3,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 6),
           Text(
             subtitle,
             style: TextStyle(
-              fontSize: 10.5,
-              color: theme.colorScheme.onSurface.withOpacity(0.5),
+              fontSize: 12.5,
+              height: 1.35,
+              color: theme.colorScheme.onSurface.withOpacity(0.55),
             ),
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
         ],

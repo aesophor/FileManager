@@ -56,6 +56,7 @@ class RemotePaths {
         'FTP' => conn.protocol == 'ftpes' || conn.protocol == 'ftps' ? 'ftps' : 'ftp',
         'SFTP' => 'sftp',
         'WebDav' => conn.protocol == 'https' ? 'davs' : 'dav',
+        'GDrive' => 'gdrive',
         _ => conn.type.toLowerCase(),
       };
 

@@ -202,6 +202,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       'FTP' => Icons.swap_horizontal_circle_rounded,
       'SFTP' => Icons.vpn_lock_rounded,
       'WebDav' => Icons.web_rounded,
+      'GDrive' => Icons.add_to_drive_rounded,
       _ => Icons.wifi,
     };
     final scheme = switch (conn.type) {
@@ -209,11 +210,12 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
         'FTP' => conn.protocol == 'ftpes' || conn.protocol == 'ftps' ? 'ftps' : 'ftp',
       'SFTP' => 'sftp',
       'WebDav' => conn.protocol == 'https' ? 'https' : 'http',
+      'GDrive' => 'gdrive',
       _ => conn.type.toLowerCase(),
     };
     final root = conn.rootPath == '/' ? '' : conn.rootPath;
     final address = '$scheme://${conn.host}$root';
-    final typeLabel = conn.type == 'LAN/SMB' ? 'SMB' : (conn.type == 'WebDav' ? 'WebDAV' : conn.type);
+    final typeLabel = conn.type == 'LAN/SMB' ? 'SMB' : (conn.type == 'WebDav' ? 'WebDAV' : conn.type == 'GDrive' ? 'Google Drive' : conn.type);
 
     // Settings > Appearance > Storage Card Colors (built-in purple by default)
     final cardStyle = StorageCardStyle.forKind('remote', context.read<FileManagerProvider>(), Theme.of(context));

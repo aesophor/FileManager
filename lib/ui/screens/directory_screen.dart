@@ -1296,6 +1296,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         case 'WebDav':
                           iconData = Icons.web_rounded;
                           break;
+                        case 'GDrive':
+                          iconData = Icons.add_to_drive_rounded;
+                          break;
                         default:
                           iconData = Icons.wifi;
                       }

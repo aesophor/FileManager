@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
+import '../../services/preferences_service.dart';
 import '../../services/remote/remote_client.dart';
 import '../../services/remote/ftp_client.dart';
 import '../../services/remote/sftp_client.dart';
 import '../../services/remote/webdav_client.dart';
 import '../../services/remote/lan_client.dart';
+import '../../services/remote/google_drive_client.dart';
+import '../../services/remote/remote_sessions.dart';
 
 class NetworkConnectionWizardScreen extends StatefulWidget {
   const NetworkConnectionWizardScreen({super.key});
@@ -26,7 +30,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   /// Display name for a connection type. 'LAN/SMB' stays the stored type key
   /// (saved connections depend on it) but is shown as "SMB".
-  static String _typeLabel(String type) => type == 'LAN/SMB' ? 'SMB' : type;
+  static String _typeLabel(String type) => switch (type) { 'LAN/SMB' => 'SMB', 'GDrive' => 'Google Drive', _ => type };
   final _nameController = TextEditingController();
   final _hostController = TextEditingController();
   final _portController = TextEditingController();
@@ -95,6 +99,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       _requestSafAndSave();
       return;
     }
+    if (protocol == 'GDrive') {
+      _signInGoogleDriveAndSave();
+      return;
+    }
     setState(() {
       _selectedType = protocol;
 
@@ -115,6 +123,51 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       }
     });
     _nextStep();
+  }
+
+  /// Google Drive: Google's own account picker and consent screen, no form.
+  Future<void> _signInGoogleDriveAndSave() async {
+    try {
+      final account = await GoogleDriveAuth.signIn();
+      final email = account.email;
+      // One Google Drive at a time: another account replaces the current one
+      final existing = NetworkConnectionsService.getConnections().where((c) => c.type == 'GDrive').firstOrNull;
+      final same = existing != null && existing.host.toLowerCase() == email.toLowerCase();
+      if (!same) {
+        if (existing != null) await RemoteSessions.close(existing.id);
+        await NetworkConnectionsService.saveConnection(NetworkConnectionModel(
+          id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
+          name: '',
+          type: 'GDrive',
+          host: email,
+          port: 443,
+          username: email,
+          password: '',
+          rootPath: '/',
+          protocol: 'https',
+        ));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(same ? 'Google Drive ($email) is already added' : 'Google Drive ($email) added'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      Navigator.pop(context, true);
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Google sign-in failed: ${e.description ?? e.code.name}'),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Google sign-in failed: $e'),
+        backgroundColor: Colors.redAccent,
+        behavior: SnackBarBehavior.floating,
+      ));
+    }
   }
 
   Future<void> _requestSafAndSave() async {
@@ -461,6 +514,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       {'name': 'FTP', 'desc': 'Standard File Transfer Protocol', 'color': const Color(0xFFF97316)},
       {'name': 'SFTP', 'desc': 'SSH Secure File Transfer Server', 'color': const Color(0xFF0D9488)},
       {'name': 'WebDav', 'desc': 'HTTP Web Distributed Authoring', 'color': const Color(0xFFE11D48)},
+      if (PreferencesService.getGoogleDriveEnabled())
+        {'name': 'GDrive', 'desc': 'Your Google Drive (sign in with Google)', 'color': const Color(0xFF1A73E8)},
       {'name': 'SAF Folder', 'desc': 'Android Storage Access Framework (SD Card / External)', 'color': const Color(0xFF0284C7)},
     ];
 
@@ -1030,6 +1085,10 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       case 'WebDav':
         iconData = Icons.web_rounded;
         color = const Color(0xFFE11D48);
+        break;
+      case 'GDrive':
+        iconData = Icons.add_to_drive_rounded;
+        color = const Color(0xFF1A73E8);
         break;
       case 'SAF Folder':
       case 'saf':

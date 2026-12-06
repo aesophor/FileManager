@@ -24,6 +24,7 @@ class NetworkConnectionModel {
   /// Name shown in the UI: the user's name, or e.g. "SMB (192.168.1.10)" when left empty.
   String get displayName {
     if (name.trim().isNotEmpty) return name;
+    if (type == 'GDrive') return 'Google Drive'; // only one Google Drive at a time
     final label = switch (type) {
       'LAN/SMB' => 'SMB',
       'saf' => 'Folder',

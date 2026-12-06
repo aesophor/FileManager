@@ -355,6 +355,15 @@ class PreferencesService {
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
+  static const String _keyGoogleDriveEnabled = 'experimental_google_drive';
+
+  /// Settings > Advanced > Google Drive (Experimental): offer Google Drive in Connect to Server.
+  static bool getGoogleDriveEnabled() => _prefs?.getBool(_keyGoogleDriveEnabled) ?? false;
+
+  static Future<void> saveGoogleDriveEnabled(bool val) async {
+    await _prefs?.setBool(_keyGoogleDriveEnabled, val);
+  }
+
   static bool getPreferFoldersInMedia() {
     return _prefs?.getBool(_keyPreferFoldersInMedia) ?? false;
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../models/network_connection_model.dart';
 import '../network_connections_service.dart';
 import 'ftp_client.dart';
+import 'google_drive_client.dart';
 import 'lan_client.dart';
 import 'remote_client.dart';
 import 'saf_client.dart';
@@ -70,6 +71,8 @@ class RemoteSessions {
           password: conn.password,
           encryption: LanClient.encryptionFromProtocol(conn.protocol),
         );
+      case 'GDrive':
+        return GoogleDriveClient(email: conn.host);
       case 'saf':
         return SafRemoteClient(rootUri: conn.rootPath);
       default:

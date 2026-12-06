@@ -364,6 +364,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   subtitle: 'Backup your settings to a JSON file or restore them',
                   targetScreen: const BackupSettingsScreen(),
                 ),
+                _buildCategoryCard(
+                  context,
+                  theme,
+                  icon: Icons.science_outlined,
+                  title: 'Advanced',
+                  subtitle: 'Experimental features',
+                  targetScreen: const AdvancedSettingsScreen(),
+                ),
               ] else ...[
                 if (!hasAnyMatch) ...[
                   const SizedBox(height: 60),
@@ -1827,6 +1835,58 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
                   setState(() {});
                 }),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AdvancedSettingsScreen extends StatefulWidget {
+  const AdvancedSettingsScreen({super.key});
+
+  @override
+  State<AdvancedSettingsScreen> createState() => _AdvancedSettingsScreenState();
+}
+
+class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
+  void _setGoogleDrive(bool val) async {
+    await PreferencesService.saveGoogleDriveEnabled(val);
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final googleDrive = PreferencesService.getGoogleDriveEnabled();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Advanced'),
+        leading: IconButton(
+          icon: const NfileIcon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SafeArea(
+        child: ListView(
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+          children: [
+            SettingsTile(
+              icon: Icons.add_to_drive_rounded,
+              title: 'Google Drive (Experimental)',
+              subtitle: 'Show Google Drive in Connect to Server',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: googleDrive,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: _setGoogleDrive,
+                ),
+              ),
+              onTap: () => _setGoogleDrive(!googleDrive),
+            ),
           ],
         ),
       ),

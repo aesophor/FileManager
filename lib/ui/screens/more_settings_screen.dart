@@ -2352,7 +2352,7 @@ void _showThemePickerDialog(BuildContext context, FileManagerProvider fileManage
                             shape: BoxShape.circle,
                           ),
                           child: key == 'dynamic'
-                              ? const Icon(Icons.palette_outlined, color: Colors.white, size: 20)
+                              ? Icon(Icons.palette_outlined, color: theme.colorScheme.onPrimary, size: 20)
                               : isSelected
                                   ? Icon(Icons.check, color: isDark ? Catppuccin.mochaBase : Colors.white, size: 20)
                                   : null,

@@ -43,12 +43,13 @@ Future<bool> addSafFolder(BuildContext context) async {
         SnackBar(
           content: Row(
             children: [
-              const Icon(Icons.check_circle, color: Colors.white),
+              Icon(Icons.check_circle, color: Theme.of(context).colorScheme.onPrimary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   '"$name" added successfully!',
                   overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
                 ),
               ),
             ],

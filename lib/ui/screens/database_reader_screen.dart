@@ -187,7 +187,8 @@ class _DatabaseReaderScreenState extends State<DatabaseReaderScreen> with Single
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Successfully exported to ${p.basename(exportFile.path)}'),
+          content: Text('Successfully exported to ${p.basename(exportFile.path)}',
+              style: TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
           backgroundColor: Theme.of(context).colorScheme.primary,
         ),
       );

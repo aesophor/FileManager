@@ -82,7 +82,7 @@ class RestrictedFolderBanner extends StatelessWidget {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: Colors.white,
+                    foregroundColor: theme.colorScheme.onPrimary,
                     minimumSize: const Size.fromHeight(54),
                     elevation: 6,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),

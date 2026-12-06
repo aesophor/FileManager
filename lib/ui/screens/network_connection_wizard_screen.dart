@@ -267,12 +267,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.check_circle, color: Colors.white),
+                Icon(Icons.check_circle, color: Theme.of(context).colorScheme.onPrimary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     '"${connection.displayName}" connected successfully!',
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
                   ),
                 ),
               ],
@@ -648,7 +649,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: Colors.white,
+                    // onPrimary: white text on the light primary of dark mode is unreadable
+                    foregroundColor: theme.colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     elevation: 4,
@@ -659,7 +661,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                     children: [
                       const Text('Connect'),
                       const SizedBox(width: 6),
-                      Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white.withOpacity(0.9)),
+                      Icon(Icons.arrow_forward_rounded, size: 16, color: theme.colorScheme.onPrimary.withOpacity(0.9)),
                     ],
                   ),
                 ),

@@ -171,7 +171,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: theme.colorScheme.primary,
-                        foregroundColor: Colors.white,
+                        foregroundColor: theme.colorScheme.onPrimary,
                         minimumSize: const Size(double.maxFinite, 52),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         elevation: 0,
@@ -280,6 +280,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
         SnackBar(
           content: Text(
             'Protected $successCount items successfully.${failCount > 0 ? " Failed to lock $failCount items." : ""}',
+            style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
           ),
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

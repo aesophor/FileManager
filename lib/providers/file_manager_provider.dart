@@ -1796,6 +1796,8 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     await _detectStorageVolumes();
+    // Expired cached files go even when nothing new is downloaded
+    unawaited(trimRemoteCacheNow());
     final path0 = _tabs.isNotEmpty ? _tabs[0].currentPath : initialPath;
     await loadDirectory(path0, showLoading: false);
     if (_enableSplitScreen) {
@@ -3752,7 +3754,7 @@ class FileManagerProvider extends ChangeNotifier {
     return total;
   }
 
-  /// Settings > Remote Storage > Clear Cached Files: deletes every cached
+  /// Settings > Hybrid Cloud Storage > Clear Local Cache Now: deletes every cached
   /// network file (not copy / move staging). Returns the bytes freed.
   Future<int> clearRemoteCache() async {
     var freed = 0;
@@ -3793,10 +3795,13 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> trimRemoteCacheNow() async => _trimRemoteCache(await _remoteCacheRoot());
 
   /// LRU cache of downloaded network files: past the size limit (Settings >
-  /// Remote Storage > Network File Cache) the least recently opened go first; [keep]
+  /// Hybrid Cloud Storage > Cache Size) the least recently opened go first,
+  /// and files not opened within the retention period go regardless; [keep]
   /// (the file being opened) stays. Copy / move staging folders go after a day.
   void _trimRemoteCache(Directory cacheRoot, {String? keep}) {
     final limit = PreferencesService.getRemoteCacheLimitMB() * 1024 * 1024;
+    final retentionDays = PreferencesService.getRemoteCacheRetentionDays();
+    final expiry = retentionDays > 0 ? DateTime.now().subtract(Duration(days: retentionDays)) : null;
     Future(() async {
       try {
         if (!await cacheRoot.exists()) return;
@@ -3825,8 +3830,10 @@ class FileManagerProvider extends ChangeNotifier {
         }
         files.sort((a, b) => a.used.compareTo(b.used));
         var unmarked = false;
+        // Oldest first: past the limit, or not opened within the retention period
         for (final f in files) {
-          if (total <= limit) break;
+          final expired = expiry != null && f.used.isBefore(expiry);
+          if (total <= limit && !expired) break;
           _deleteQuietly(f.file.path);
           total -= f.size;
           final origin = _remoteCacheOrigins.remove(f.file.path);

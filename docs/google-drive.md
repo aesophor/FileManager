@@ -53,8 +53,8 @@ The in-app guide walks through the setup once. It takes about 10 minutes:
 - **One Google Drive at a time:** signing in again replaces the connection. The
   cached files stay for the same account and are deleted when you switch to
   another account.
-- **Opened files** stay in the network file cache, which is LRU with a 500 MB
+- **Opened files** stay in the remote file cache, which is LRU with a 5 GB
   default. To change the limit or clear the cache, go to
-  **Settings → Remote Storage**.
+  **Settings → Hybrid Cloud Storage**.
 - **Cost:** the Drive API is free. Only the user's own Drive storage counts
   against their quota.

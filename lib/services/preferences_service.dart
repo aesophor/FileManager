@@ -359,9 +359,19 @@ class PreferencesService {
 
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
-  /// Settings > Remote Storage > Network File Cache: MB of downloaded network files
+  /// Settings > Hybrid Cloud Storage > Cache Size: MB of downloaded remote files
   /// kept for reopening (least recently used go first). 0 keeps only the last one.
-  static int getRemoteCacheLimitMB() => _prefs?.getInt(_keyRemoteCacheLimitMB) ?? 500;
+  static int getRemoteCacheLimitMB() => _prefs?.getInt(_keyRemoteCacheLimitMB) ?? 5120; // 5 GB
+
+  static const String _keyRemoteCacheRetentionDays = 'remote_cache_retention_days';
+
+  /// Settings > Hybrid Cloud Storage > Retention Period: cached files not opened
+  /// for this many days are deleted. 0: kept until the size limit needs room.
+  static int getRemoteCacheRetentionDays() => _prefs?.getInt(_keyRemoteCacheRetentionDays) ?? 0;
+
+  static Future<void> saveRemoteCacheRetentionDays(int days) async {
+    await _prefs?.setInt(_keyRemoteCacheRetentionDays, days);
+  }
 
   static Future<void> saveRemoteCacheLimitMB(int mb) async {
     await _prefs?.setInt(_keyRemoteCacheLimitMB, mb);

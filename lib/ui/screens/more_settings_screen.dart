@@ -63,16 +63,16 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
   }) {
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 6),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       color: theme.colorScheme.surface.withOpacity(0.5),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: theme.colorScheme.outline.withOpacity(0.1)),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         leading: Container(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: theme.colorScheme.primary.withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
@@ -84,7 +84,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4.0),
+          padding: const EdgeInsets.only(top: 2.0),
           child: Text(
             subtitle,
             style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.6)),
@@ -353,8 +353,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   context,
                   theme,
                   icon: Icons.cloud_outlined,
-                  title: 'Remote Storage',
-                  subtitle: 'Network file cache',
+                  title: 'Hybrid Cloud Storage',
+                  subtitle: 'Cache frequently used remote files for low-latency access',
                   targetScreen: const RemoteStorageSettingsScreen(),
                 ),
                 _buildCategoryCard(
@@ -1069,16 +1069,17 @@ class SettingsTile extends StatelessWidget {
     final theme = Theme.of(context);
     return Card(
       elevation: 0,
-      margin: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(vertical: 3),
       color: theme.colorScheme.surface.withOpacity(0.5),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
         side: BorderSide(color: theme.colorScheme.outline.withOpacity(0.1)),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
+        visualDensity: const VisualDensity(vertical: -1),
         leading: Container(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: theme.colorScheme.primary.withOpacity(0.1),
             borderRadius: BorderRadius.circular(12),
@@ -1892,8 +1893,8 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const DialogHeader(
-            title: 'Network File Cache',
-            subtitle: 'Opened network files are kept so they reopen without downloading. Past this size the least recently opened are deleted (0 keeps only the last one).',
+            title: 'Cache Size',
+            subtitle: 'Opened remote files are kept so they reopen without downloading. Past this size the least recently opened are deleted (0 keeps only the last one).',
             subtitleMaxLines: null,
           ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -1935,8 +1936,81 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
     );
   }
 
+  static const _retentionChoices = [0, 1, 7, 30, 90];
+
+  String _retentionLabel(int days) => switch (days) {
+        0 => 'No limit',
+        1 => '1 day',
+        _ => '$days days',
+      };
+
+  void _editRetention() {
+    final current = PreferencesService.getRemoteCacheRetentionDays();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const DialogHeader(
+          title: 'Retention Period',
+          subtitle: 'Cached files not opened for this long are deleted, even when the cache has room.',
+          subtitleMaxLines: null,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final days in _retentionChoices)
+              ListTile(
+                dense: true,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                title: Text(_retentionLabel(days), style: const TextStyle(fontSize: 15)),
+                trailing: days == current ? Icon(Icons.check_rounded, color: Theme.of(ctx).colorScheme.primary) : null,
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await PreferencesService.saveRemoteCacheRetentionDays(days);
+                  if (!mounted) return;
+                  await context.read<FileManagerProvider>().trimRemoteCacheNow();
+                  // The trim runs in the background; show the new size once done
+                  await Future.delayed(const Duration(milliseconds: 500));
+                  if (mounted) setState(() {});
+                },
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _clearCache() async {
-    final freed = await context.read<FileManagerProvider>().clearRemoteCache();
+    final provider = context.read<FileManagerProvider>();
+    final size = await provider.remoteCacheBytes();
+    if (!mounted) return;
+    // Same look as Unmount / Delete
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: DialogHeader(
+          title: 'Clear local cache?',
+          subtitle: '${size > 0 ? 'All downloaded remote files (${FileUtils.formatBytes(size, 1)}) will be deleted from this phone. ' : 'All downloaded remote files will be deleted from this phone. '}'
+              'The files on the servers stay; they download again when opened.',
+          subtitleMaxLines: null,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final freed = await provider.clearRemoteCache();
     if (!mounted) return;
     setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1949,7 +2023,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Remote Storage'),
+        title: const Text('Hybrid Cloud Storage'),
         leading: IconButton(
           icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -1966,16 +2040,22 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                 children: [
                   SettingsTile(
                     icon: Icons.cached_rounded,
-                    title: 'Network File Cache',
+                    title: 'Cache Size',
                     subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
-                        '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}'
-                        ' · opened network files kept for reopening',
+                        '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}',
                     onTap: _editCacheLimit,
                   ),
                   SettingsTile(
+                    icon: Icons.history_rounded,
+                    title: 'Retention Period',
+                    subtitle: '${_retentionLabel(PreferencesService.getRemoteCacheRetentionDays())}'
+                        ' · files unused for longer are evicted automatically',
+                    onTap: _editRetention,
+                  ),
+                  SettingsTile(
                     icon: Icons.delete_sweep_outlined,
-                    title: 'Clear Cached Files',
-                    subtitle: 'Delete every downloaded network file now'
+                    title: 'Clear Local Cache Now',
+                    subtitle: 'Delete all downloaded remote files now'
                         '${snap.hasData && snap.data! > 0 ? ' (${FileUtils.formatBytes(snap.data!, 1)})' : ''}',
                     onTap: _clearCache,
                   ),

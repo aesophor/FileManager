@@ -90,7 +90,10 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     _remoteListings.clear(); // fresh network listings each time
     setState(() {
       _isEditing = true;
-      _controller.text = _shownPath(provider);
+      // Trailing '/': suggestions list this folder's contents and a name can be
+      // typed right after it
+      final shown = _shownPath(provider);
+      _controller.text = shown.isEmpty || shown.endsWith('/') ? shown : '$shown/';
       _controller.selection = TextSelection.fromPosition(
         TextPosition(offset: _controller.text.length),
       );
@@ -179,6 +182,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
       await _fetchRemoteSuggestions(input);
       return;
     }
+    _suggestionsError = null;
     if (input.isEmpty) {
       setState(() {
         _suggestions = provider.storageVolumes.map((v) => Directory(v.path)).toList();
@@ -267,41 +271,56 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   /// the folder being typed, as addresses. Listings are cached while editing.
   final Map<String, List<FileItemModel>> _remoteListings = {};
 
+  /// Shown instead of "No matching..." when the server couldn't be listed.
+  String? _suggestionsError;
+
+  Future<List<FileItemModel>?> _remoteListing(FileManagerProvider provider, String folder) async {
+    final cached = _remoteListings[folder];
+    if (cached != null) return cached;
+    setState(() => _isLoadingSuggestions = true);
+    _overlayEntry?.markNeedsBuild();
+    try {
+      return _remoteListings[folder] = await provider.listRemoteFolder(folder).timeout(const Duration(seconds: 15));
+    } catch (e) {
+      debugPrint('Remote suggestions error: $e');
+      return null;
+    }
+  }
+
   Future<void> _fetchRemoteSuggestions(String input) async {
     final provider = context.read<FileManagerProvider>();
     final typed = input;
     if (RemotePaths.isRemote(input)) input = RemotePaths.display(input);
     final m = RegExp(r'^([a-zA-Z]+://[^/]+)(/.*)?$').firstMatch(input);
-    String? parent;
+    String? folder;
     var query = '';
     if (m != null) {
       final base = m.group(1)!;
       final rest = m.group(2) ?? '';
-      String parentRest;
+      final whole = RemotePaths.parseDisplay(input);
       if (rest.isEmpty || rest == '/') {
-        parentRest = '/';
-      } else if (rest.endsWith('/')) {
-        parentRest = rest.substring(0, rest.length - 1);
+        folder = RemotePaths.parseDisplay('$base/');
+      } else if (rest.endsWith('/') || whole == provider.currentPath) {
+        // "dir/" or the folder being shown: its contents
+        folder = whole;
       } else {
-        parentRest = p.posix.dirname(rest);
+        // "dir/na": items of dir starting with "na"; an exact folder name lists
+        // that folder instead, like local paths
+        folder = RemotePaths.parseDisplay('$base${p.posix.dirname(rest)}');
         query = p.posix.basename(rest).toLowerCase();
+        final siblings = folder == null ? null : await _remoteListing(provider, folder);
+        if (siblings != null && siblings.any((e) => e.isDirectory && e.name == p.posix.basename(rest))) {
+          folder = whole;
+          query = '';
+        }
       }
-      parent = RemotePaths.parseDisplay('$base$parentRest');
     }
 
     final results = <FileSystemEntity>[];
-    if (parent != null) {
-      var items = _remoteListings[parent];
-      if (items == null) {
-        setState(() => _isLoadingSuggestions = true);
-        _overlayEntry?.markNeedsBuild();
-        try {
-          items = await provider.listRemoteFolder(parent).timeout(const Duration(seconds: 15));
-          _remoteListings[parent] = items;
-        } catch (e) {
-          debugPrint('Remote suggestions error: $e');
-        }
-      }
+    String? error;
+    if (folder != null) {
+      final items = await _remoteListing(provider, folder);
+      if (items == null) error = "Can't reach the server";
       for (final item in items ?? const <FileItemModel>[]) {
         if (!provider.showHiddenFiles && item.name.startsWith('.')) continue;
         if (query.isNotEmpty && !item.name.toLowerCase().startsWith(query)) continue;
@@ -317,6 +336,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
     if (!mounted || _controller.text.trim() != typed) return;
     setState(() {
       _suggestions = results;
+      _suggestionsError = error;
       _isLoadingSuggestions = false;
     });
     _overlayEntry?.markNeedsBuild();
@@ -378,7 +398,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                           ? Padding(
                               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                               child: Text(
-                                'No matching directories or files found',
+                                _suggestionsError ?? 'No matching directories or files found',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurface.withOpacity(0.6),
                                   fontStyle: FontStyle.italic,

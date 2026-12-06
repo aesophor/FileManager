@@ -11,6 +11,7 @@ import '../../core/utils.dart';
 import '../widgets/file_item.dart';
 import '../widgets/folder_item.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../../services/folder_share_service.dart';
 import '../../services/open_with_service.dart';
 
 class AllRecentFilesScreen extends StatefulWidget {
@@ -275,15 +276,8 @@ class _AllRecentFilesScreenState extends State<AllRecentFilesScreen> {
         widget.onNavigateTab?.call(1);
         break;
       case 'share':
-        if (FileSystemEntity.isFileSync(path)) {
-          try {
-            await Share.shareXFiles([XFile(path)]);
-          } catch (e) {
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error sharing: $e')));
-            }
-          }
-        }
+        // Folders too (zipped after asking), like everywhere else
+        await FolderShareService.sharePaths(context, [path]);
         break;
       case 'open_with':
         OpenWithService.open(context, path, ask: true);

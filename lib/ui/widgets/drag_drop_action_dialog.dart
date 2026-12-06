@@ -607,7 +607,8 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
       final isSingle = widget.sourcePaths.length == 1;
       final initialName = isSingle ? archiveBaseName(widget.sourcePaths.first) : 'Archive';
       if (!stableContext.mounted) return;
-      final res = await CreateArchiveDialog.show(stableContext, initialName: initialName, isMultiSelection: !isSingle);
+      final res = await CreateArchiveDialog.show(stableContext,
+          initialName: initialName, isMultiSelection: !isSingle, itemCount: widget.sourcePaths.length);
 
       if (res != null) {
         provider.activeTab.isLoading = true;

@@ -17,12 +17,20 @@ class OpenWithService {
     final provider = context.read<FileManagerProvider>();
     final ext = p.extension(path).toLowerCase().replaceAll('.', '');
     final builtInAvailable = provider.hasNativeViewer(path) && !provider.shouldOpenExternally(path);
+    // Text files' built-in viewer is the editor; other files get it as an extra
+    // choice ("open as text"), when the editor is turned on
+    final isText = provider.viewerKindFor(path) == 'text';
+    final editorAvailable = provider.isBuiltInViewerEnabled('text') && !(builtInAvailable && isText);
 
     if (!ask && ext.isNotEmpty) {
       final saved = PreferencesService.getDefaultApp(ext);
       if (saved != null) {
         if (saved == 'builtin' && builtInAvailable) {
           await provider.openFileNatively(context, path);
+          return;
+        }
+        if (saved == 'editor' && editorAvailable) {
+          await provider.openInTextEditor(context, path);
           return;
         }
         final parts = saved.split('|');
@@ -42,7 +50,7 @@ class OpenWithService {
     } catch (_) {}
 
     if (!context.mounted) return;
-    if (apps.isEmpty && !builtInAvailable) {
+    if (apps.isEmpty && !builtInAvailable && !editorAvailable) {
       _snack(context, 'No app available to open this file');
       return;
     }
@@ -53,19 +61,28 @@ class OpenWithService {
       apps: apps,
       includeBuiltIn: builtInAvailable,
       canRemember: ext.isNotEmpty,
+      builtInLabel: isText ? 'Built-in Editor' : 'Built-in Viewer',
+      includeEditor: editorAvailable,
     );
     if (choice == null || !context.mounted) return;
 
     final app = choice.app;
+    final isEditor = identical(app, OpenWithChooserSheet.editor);
     if (choice.always) {
       await PreferencesService.saveDefaultApp(
         ext,
-        app == null ? 'builtin' : '${app.packageName}|${app.activityName}|${app.label}',
+        app == null
+            ? 'builtin'
+            : isEditor
+                ? 'editor'
+                : '${app.packageName}|${app.activityName}|${app.label}',
       );
     }
     if (!context.mounted) return;
     if (app == null) {
       await provider.openFileNatively(context, path);
+    } else if (isEditor) {
+      await provider.openInTextEditor(context, path);
     } else if (!await _launch(path, app.packageName, app.activityName) && context.mounted) {
       _snack(context, 'Could not open with ${app.label}');
     }

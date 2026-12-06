@@ -12,7 +12,7 @@ import 'collapsible_section.dart';
 import 'file_action_dialogs.dart';
 import 'file_item.dart';
 import 'nfile_icon.dart';
-import 'selection_action_bar.dart';
+import 'info_dialog.dart';
 
 class RecentFilesSection extends StatelessWidget {
   /// Card width; the preview is a square of this size.
@@ -161,10 +161,7 @@ class RecentFilesSection extends StatelessWidget {
       case 'open_with':
         await OpenWithService.open(cardContext, file.path, ask: true);
       case 'info':
-        await showDialog(
-          context: cardContext,
-          builder: (_) => PropertiesModalDialog(selectedPaths: [file.path], provider: provider),
-        );
+        await InfoDialog.show(cardContext, [file.path]);
       case 'delete':
         final media = cardContext.read<MediaProvider>();
         final messenger = ScaffoldMessenger.of(cardContext);

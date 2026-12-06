@@ -15,7 +15,7 @@ import '../../providers/file_manager_provider.dart';
 import '../../services/intent_handler_service.dart';
 import '../../services/save_copy_service.dart';
 import '../widgets/file_action_dialogs.dart';
-import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
+import '../widgets/info_dialog.dart';
 
 class DocumentViewerScreen extends StatefulWidget {
   final String filePath;
@@ -649,13 +649,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   }
 
   void _showFileInfo() {
-    showDialog(
-      context: context,
-      builder: (_) => PropertiesModalDialog(
-        selectedPaths: [widget.filePath],
-        provider: context.read<FileManagerProvider>(),
-      ),
-    );
+    InfoDialog.show(context, [widget.filePath]);
   }
 
   void _startSearch() => setState(() => _isSearching = true);
@@ -807,7 +801,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                 PopupMenuItem(value: 'move', child: Row(children: [Icon(Icons.drive_file_move_outline, size: 20), SizedBox(width: 12), Text('Move to')])),
                 PopupMenuItem(value: 'copy', child: Row(children: [Icon(Icons.file_copy_outlined, size: 20), SizedBox(width: 12), Text('Copy to')])),
                 PopupMenuItem(value: 'display', child: Row(children: [Icon(Icons.tune, size: 20), SizedBox(width: 12), Text('Display settings')])),
-                PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('File info')])),
+                PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info')])),
               ],
             ),
           ] else

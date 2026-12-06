@@ -28,6 +28,7 @@ class _DefaultAppsSheetState extends State<DefaultAppsSheet> {
 
   String _label(String value) {
     if (value == 'builtin') return 'Built-in Viewer';
+    if (value == 'editor') return 'Built-in Editor';
     final parts = value.split('|');
     return parts.length > 2 ? parts[2] : value;
   }

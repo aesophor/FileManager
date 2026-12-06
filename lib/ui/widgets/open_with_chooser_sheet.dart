@@ -9,7 +9,8 @@ class OpenWithApp {
   const OpenWithApp(this.packageName, this.activityName, this.label);
 }
 
-/// [app] null means File Manager's built-in viewer.
+/// [app] null means File Manager's built-in viewer;
+/// [OpenWithChooserSheet.editor] its built-in text editor.
 class OpenWithChoice {
   final OpenWithApp? app;
   final bool always;
@@ -24,12 +25,23 @@ class OpenWithChooserSheet extends StatefulWidget {
   final bool includeBuiltIn;
   final bool canRemember;
 
+  /// Name of the built-in entry ("Built-in Editor" for text files)
+  final String builtInLabel;
+
+  /// Adds "Built-in Editor" (open the file as text in the editor)
+  final bool includeEditor;
+
+  /// The built-in editor's entry in [OpenWithChoice.app]
+  static const editor = OpenWithApp('', 'editor', 'Built-in Editor');
+
   const OpenWithChooserSheet({
     super.key,
     required this.fileName,
     required this.apps,
     required this.includeBuiltIn,
     required this.canRemember,
+    this.builtInLabel = 'Built-in Viewer',
+    this.includeEditor = false,
   });
 
   static Future<OpenWithChoice?> show(
@@ -38,6 +50,8 @@ class OpenWithChooserSheet extends StatefulWidget {
     required List<OpenWithApp> apps,
     required bool includeBuiltIn,
     required bool canRemember,
+    String builtInLabel = 'Built-in Viewer',
+    bool includeEditor = false,
   }) {
     return showModalBottomSheet<OpenWithChoice>(
       context: context,
@@ -49,6 +63,8 @@ class OpenWithChooserSheet extends StatefulWidget {
         apps: apps,
         includeBuiltIn: includeBuiltIn,
         canRemember: canRemember,
+        builtInLabel: builtInLabel,
+        includeEditor: includeEditor,
       ),
     );
   }
@@ -62,7 +78,11 @@ class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
   int _selected = -1;
   static final Map<String, Future<Uint8List?>> _iconCache = {};
 
-  List<OpenWithApp?> get _entries => [if (widget.includeBuiltIn) null, ...widget.apps];
+  List<OpenWithApp?> get _entries => [
+        if (widget.includeBuiltIn) null,
+        if (widget.includeEditor) OpenWithChooserSheet.editor,
+        ...widget.apps,
+      ];
 
   void _finish(bool always) {
     if (_selected < 0) return;
@@ -121,8 +141,8 @@ class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
                     selected: selected,
                     selectedTileColor: theme.colorScheme.primary.withOpacity(0.12),
                     leading: SizedBox(width: 36, height: 36, child: _icon(theme, app)),
-                    title: Text(app == null ? 'Built-in Viewer' : app.label, style: const TextStyle(fontSize: 15)),
-                    subtitle: app == null ? const Text('File Manager') : null,
+                    title: Text(app == null ? widget.builtInLabel : app.label, style: const TextStyle(fontSize: 15)),
+                    subtitle: app == null || identical(app, OpenWithChooserSheet.editor) ? const Text('File Manager') : null,
                     onTap: () {
                       if (selected) {
                         _finish(false);
@@ -161,10 +181,11 @@ class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
   }
 
   Widget _icon(ThemeData theme, OpenWithApp? app) {
-    if (app == null) {
+    final isEditor = identical(app, OpenWithChooserSheet.editor) || (app == null && widget.builtInLabel == 'Built-in Editor');
+    if (app == null || isEditor) {
       return CircleAvatar(
         backgroundColor: theme.colorScheme.primary.withOpacity(0.12),
-        child: Icon(Icons.visibility_outlined, color: theme.colorScheme.primary, size: 20),
+        child: Icon(isEditor ? Icons.edit_note : Icons.visibility_outlined, color: theme.colorScheme.primary, size: 20),
       );
     }
     final future = _iconCache.putIfAbsent(app.packageName, () => AppManagerService.getAppIcon(app.packageName));

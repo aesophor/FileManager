@@ -1,9 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as path_helper;
 import 'package:flutter/material.dart';
-import '../../models/file_item_model.dart';
 import '../widgets/info_row.dart';
-import '../widgets/permissions_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:photo_manager/photo_manager.dart';
@@ -19,6 +17,8 @@ import 'document_viewer_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/batch_rename_dialog.dart';
+import '../widgets/info_dialog.dart';
+import '../widgets/dialog_header.dart';
 import '../../services/open_with_service.dart';
 
 enum MediaType { images, videos, audios, documents, archives, downloads, apks, screenshots }
@@ -218,8 +218,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirm Deletion'),
-        content: Text('Are you sure you want to permanently delete $count selected items?'),
+        title: DialogHeader(title: 'Confirm Deletion', subtitle: 'Are you sure you want to permanently delete $count selected items?', subtitleMaxLines: null),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
@@ -412,144 +411,35 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
     }
   }
 
-  Widget _buildCopyableRow(String label, String value, BuildContext ctx,
-          {bool copyable = false, Widget? trailing, VoidCallback? onTap}) =>
-      InfoRow(label: label, value: value, copyable: copyable, trailing: trailing, onTap: onTap);
-
-
+  /// Info, in the same window as everywhere else; photos and videos add their
+  /// dimensions / duration.
   Future<void> _showPropertiesDialog({String? singleFilePath, String? singleAssetId, String? explicitName}) async {
-    final filePaths = singleFilePath != null ? [singleFilePath] : _selectedFilePaths.toList();
+    final paths = singleFilePath != null ? [singleFilePath] : _selectedFilePaths.toList();
     final assetIds = singleAssetId != null ? [singleAssetId] : _selectedAssetIds.toList();
-
-    int totalBytes = 0;
-    int count = filePaths.length + assetIds.length;
-    DateTime? lastMod;
-    String nameDisplay = explicitName ?? '';
-    String fullPath = '';
-    String mimeType = '';
-    String dimensionsOrDuration = '';
-    String permissionsStr = '';
+    String mediaInfo = '';
 
     if (assetIds.isNotEmpty) {
       final provider = context.read<MediaProvider>();
       final allAssets = [...provider.images, ...provider.videos, ...provider.screenshots];
       for (final id in assetIds) {
         final match = allAssets.where((a) => a.id == id).firstOrNull;
-        if (match != null) {
-          final f = await match.file;
-          if (f != null) {
-            if (count == 1) fullPath = f.path;
-            if (count == 1 && nameDisplay.isEmpty) nameDisplay = f.path.split('/').last;
-            try {
-              final FileStat st = f.statSync();
-              totalBytes += st.size;
-              if (count == 1) {
-                lastMod = st.modified;
-                permissionsStr = FileItemModel.modeWithOctal(st.mode, isDirectory: st.type == FileSystemEntityType.directory);
-              }
-            } catch (_) {}
-            if (count == 1) {
-              if (match.type == AssetType.image) {
-                dimensionsOrDuration = '${match.width} x ${match.height}';
-                mimeType = match.mimeType ?? 'image/${f.path.split('.').last}';
-              } else if (match.type == AssetType.video) {
-                final d = Duration(seconds: match.duration);
-                dimensionsOrDuration = '${match.width} x ${match.height} • ${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, "0")}';
-                mimeType = match.mimeType ?? 'video/${f.path.split('.').last}';
-              }
-            }
-          }
+        final f = await match?.file;
+        if (match == null || f == null) continue;
+        paths.add(f.path);
+        if (match.type == AssetType.image) {
+          mediaInfo = '${match.width} x ${match.height}';
+        } else if (match.type == AssetType.video) {
+          final d = Duration(seconds: match.duration);
+          mediaInfo = '${match.width} x ${match.height} • ${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, "0")}';
         }
       }
     }
 
-    for (final p in filePaths) {
-      if (count == 1 && nameDisplay.isEmpty) nameDisplay = p.split('/').last;
-      if (count == 1) fullPath = p;
-      try {
-        final f = File(p);
-        if (f.existsSync()) {
-          final FileStat st = f.statSync();
-          totalBytes += st.size;
-          if (count == 1) {
-            lastMod = st.modified;
-            permissionsStr = FileItemModel.modeWithOctal(st.mode, isDirectory: st.type == FileSystemEntityType.directory);
-            final ext = path_helper.extension(p).toLowerCase();
-            if (widget.mediaType == MediaType.audios) {
-              mimeType = 'audio/$ext';
-            } else if (widget.mediaType == MediaType.apks) {
-              mimeType = 'application/vnd.android.package-archive';
-            } else if (widget.mediaType == MediaType.archives) {
-              mimeType = 'archive/$ext';
-            } else {
-              mimeType = 'file/$ext';
-            }
-          }
-        }
-      } catch (_) {}
-    }
-
-    if (!mounted) return;
-    final theme = Theme.of(context);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.info_outline, color: theme.colorScheme.primary),
-            const SizedBox(width: 10),
-            const Text('Info', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-          ],
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (count == 1) ...[
-                _buildCopyableRow('Name', nameDisplay, ctx, copyable: true),
-                _buildCopyableRow('Path', fullPath, ctx, copyable: true),
-                _buildCopyableRow('Size', '${FileUtils.formatBytes(totalBytes, 2)} ($totalBytes bytes)', ctx),
-                if (lastMod != null) _buildCopyableRow('Modified', FileUtils.formatDate(lastMod), ctx),
-                if (mimeType.isNotEmpty && mimeType != 'file/') _buildCopyableRow('Type', mimeType, ctx),
-                if (dimensionsOrDuration.isNotEmpty) _buildCopyableRow('Media Info', dimensionsOrDuration, ctx),
-                if (permissionsStr.isNotEmpty)
-                  StatefulBuilder(
-                    builder: (rowCtx, setRow) => _buildCopyableRow(
-                      'Permissions',
-                      permissionsStr,
-                      rowCtx,
-                      trailing: fullPath.isEmpty ? null : const InfoEditIcon(),
-                      onTap: fullPath.isEmpty
-                          ? null
-                          : () async {
-                                final st = FileStat.statSync(fullPath);
-                                final isDir = st.type == FileSystemEntityType.directory;
-                                final mode = await PermissionsDialog.editAndApply(
-                                  rowCtx,
-                                  path: fullPath,
-                                  mode: st.mode,
-                                  isDirectory: isDir,
-                                  useRoot: context.read<FileManagerProvider>().useRootMode,
-                                );
-                                if (mode != null) {
-                                  setRow(() => permissionsStr = FileItemModel.modeWithOctal(mode, isDirectory: isDir));
-                                }
-                              },
-                    ),
-                  ),
-              ] else ...[
-                _buildCopyableRow('Items Selected', '$count items', ctx),
-                _buildCopyableRow('Total Size', '${FileUtils.formatBytes(totalBytes, 2)} ($totalBytes bytes)', ctx),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
-        ],
-      ),
+    if (!mounted || paths.isEmpty) return;
+    await InfoDialog.show(
+      context,
+      paths,
+      extraRows: [if (paths.length == 1 && mediaInfo.isNotEmpty) InfoRow(label: 'Media Info', value: mediaInfo)],
     );
   }
 
@@ -650,8 +540,7 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                   final confirm = await showDialog<bool>(
                     context: context,
                     builder: (c) => AlertDialog(
-                      title: const Text('Confirm Deletion'),
-                      content: Text('Permanently delete "$name"?'),
+                      title: DialogHeader(title: 'Confirm Deletion', subtitle: 'Permanently delete "$name"?', subtitleMaxLines: null),
                       actions: [
                         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
                         FilledButton(

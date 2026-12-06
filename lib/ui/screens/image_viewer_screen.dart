@@ -11,9 +11,9 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
-import '../widgets/selection_action_bar.dart' show PropertiesModalDialog;
 import '../../services/save_copy_service.dart';
 import '../widgets/file_action_dialogs.dart';
+import '../widgets/info_dialog.dart';
 import '../../services/preferences_service.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
@@ -243,10 +243,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   void _showInfo() {
     final path = _currentPath();
     if (path == null) return;
-    showDialog(
-      context: context,
-      builder: (_) => PropertiesModalDialog(selectedPaths: [path], provider: context.read<FileManagerProvider>()),
-    );
+    InfoDialog.show(context, [path]);
   }
 
   void _onMenu(String value) {
@@ -373,7 +370,7 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                       PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with')])),
                       PopupMenuItem(value: 'move', child: Row(children: [Icon(Icons.drive_file_move_outline, size: 20), SizedBox(width: 12), Text('Move to')])),
                       PopupMenuItem(value: 'copy', child: Row(children: [Icon(Icons.file_copy_outlined, size: 20), SizedBox(width: 12), Text('Copy to')])),
-                      PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('File info')])),
+                      PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info')])),
                     ],
                   ),
                 ],

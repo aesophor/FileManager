@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
-import 'package:share_plus/share_plus.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../models/file_item_model.dart';
@@ -14,7 +13,7 @@ import '../widgets/batch_rename_dialog.dart';
 import '../../services/folder_share_service.dart';
 import '../widgets/directory_tab_bar.dart';
 import '../../core/utils.dart';
-import '../widgets/selection_action_bar.dart';
+import '../widgets/info_dialog.dart';
 import '../../services/open_with_service.dart';
 
 class GlobalSearchScreen extends StatefulWidget {
@@ -525,13 +524,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     } else if (action == 'share') {
                       _handleShareSelected();
                     } else if (action == 'properties') {
-                      showDialog(
-                        context: context,
-                        builder: (context) => PropertiesModalDialog(
-                          selectedPaths: _selectedPaths.toList(),
-                          provider: fileProvider,
-                        ),
-                      );
+                      InfoDialog.show(context, _selectedPaths.toList());
                     }
                   },
                   itemBuilder: (context) => [

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'unmount_dialog.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
-import '../screens/global_search_screen.dart';
 import '../screens/more_settings_screen.dart';
 import '../screens/vault_lock_screen.dart';
 import '../../services/network_connections_service.dart';

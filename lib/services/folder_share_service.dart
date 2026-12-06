@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../providers/file_manager_provider.dart';
+import '../ui/widgets/progress_dialog.dart';
+import '../ui/widgets/dialog_header.dart';
 import 'remote/remote_paths.dart';
 
 /// Zips one folder (args: source, destination, reply port) in its own
@@ -69,17 +71,17 @@ class FolderShareService {
     }
   }
 
-  static void _deleteAll(Iterable<File> files) {
-    for (final f in files) {
+  static void _deleteAll(Iterable<FileSystemEntity> items) {
+    for (final f in items) {
       try {
-        if (f.existsSync()) f.deleteSync();
+        if (f.existsSync()) f.deleteSync(recursive: true);
       } catch (_) {}
     }
   }
 
   /// Deletes [files] once File Manager is back in front: the app shared to
   /// may still be reading them while it's open.
-  static void _deleteWhenBack(List<File> files) {
+  static void _deleteWhenBack(List<FileSystemEntity> files) {
     late final AppLifecycleListener listener;
     listener = AppLifecycleListener(onResume: () {
       listener.dispose();
@@ -91,10 +93,19 @@ class FolderShareService {
   static Future<void> sharePaths(BuildContext context, List<String> paths) async {
     if (paths.isEmpty) return;
 
-    // Network items: download copies first, then share those
+    // Network items: download copies first, then share those. The copies are
+    // temporary like the ZIPs and go with them.
+    final downloads = <FileSystemEntity>[];
     if (paths.any(RemotePaths.isRemote)) {
       final local = await context.read<FileManagerProvider>().localCopiesFor(context, paths);
-      if (local == null || !context.mounted) return;
+      if (local == null) return;
+      for (var i = 0; i < paths.length; i++) {
+        if (RemotePaths.isRemote(paths[i])) downloads.add(Directory(p.dirname(local[i])));
+      }
+      if (!context.mounted) {
+        _deleteAll(downloads);
+        return;
+      }
       paths = local;
     }
 
@@ -105,16 +116,18 @@ class FolderShareService {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Compress before sharing?'),
-          content: Text('Folders can only be shared as ZIP files. '
-              'Compress $what${folders.length < paths.length ? ' (files are shared as they are)' : ''}?'),
+          title: DialogHeader(title: 'Compress before sharing?', subtitle: 'Folders can only be shared as ZIP files. '
+              'Compress $what${folders.length < paths.length ? ' (files are shared as they are)' : ''}?', subtitleMaxLines: null),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Compress & Share')),
           ],
         ),
       );
-      if (ok != true || !context.mounted) return;
+      if (ok != true || !context.mounted) {
+        _deleteAll(downloads);
+        return;
+      }
     }
 
     final zips = <File>[];
@@ -122,7 +135,7 @@ class FolderShareService {
     if (folders.isNotEmpty) {
       final zipped = await _zipFolders(context, folders, zips);
       if (!zipped) {
-        _deleteAll(zips); // stopped or failed: nothing is kept
+        _deleteAll([...zips, ...downloads]); // stopped or failed: nothing is kept
         return;
       }
     }
@@ -131,7 +144,9 @@ class FolderShareService {
     }
     toShare.addAll(zips.map((f) => XFile(f.path)));
 
+    final temps = <FileSystemEntity>[...zips, ...downloads.toSet()];
     if (toShare.isEmpty) {
+      _deleteAll(temps);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No shareable items found.')));
       }
@@ -139,15 +154,15 @@ class FolderShareService {
     }
     try {
       final result = await Share.shareXFiles(toShare);
-      if (zips.isEmpty) return;
-      // Sheet closed without picking an app: the ZIPs aren't needed any more
+      if (temps.isEmpty) return;
+      // Sheet closed without picking an app: the temporary files aren't needed
       if (result.status == ShareResultStatus.dismissed) {
-        _deleteAll(zips);
+        _deleteAll(temps);
       } else {
-        _deleteWhenBack(zips);
+        _deleteWhenBack(temps);
       }
     } catch (e) {
-      _deleteAll(zips);
+      _deleteAll(temps);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not share: $e')));
       }
@@ -181,14 +196,8 @@ class FolderShareService {
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) cancel(); // Back stops it
           },
-          child: AlertDialog(
-            content: const Row(
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(width: 20),
-                Expanded(child: Text('Compressing folders for sharing...')),
-              ],
-            ),
+          child: ProgressDialog(
+            message: 'Compressing folders for sharing...',
             actions: [TextButton(onPressed: cancel, child: const Text('Cancel'))],
           ),
         );

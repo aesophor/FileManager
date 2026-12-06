@@ -15,8 +15,6 @@ import 'drag_drop_action_dialog.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import '../../services/app_manager_service.dart';
 import '../../core/utils.dart';
-import 'file_item.dart';
-import 'folder_item.dart';
 import 'file_grid_item.dart';
 import 'folder_grid_item.dart';
 import 'drag_drop_handler.dart';
@@ -25,6 +23,7 @@ import 'file_action_dialogs.dart';
 import 'create_archive_dialog.dart';
 import 'batch_rename_dialog.dart';
 import '../../services/open_with_service.dart';
+import '../../services/folder_share_service.dart';
 import 'package:nfile/services/archive_names.dart';
 
 class PaneBrowser extends StatefulWidget {
@@ -101,6 +100,10 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final provider = context.read<FileManagerProvider>();
     _activatePane(provider);
     switch (action) {
+      case 'share':
+        final paths = provider.selectedPaths.contains(path) ? provider.selectedPaths.toList() : [path];
+        await FolderShareService.sharePaths(context, paths);
+        break;
       case 'archive':
         final res = await CreateArchiveDialog.show(
           context,
@@ -125,7 +128,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
         await provider.extractArchiveDirectly(context, path);
         break;
       case 'open_with':
-        OpenWithService.open(context, path, ask: true);
+        // Network file: download a copy first (as in the main folder view)
+        final local = await provider.localPathFor(context, path);
+        if (local != null && context.mounted) {
+          OpenWithService.open(context, local, ask: true);
+        }
         break;
       case 'edit_text':
         provider.openInTextEditor(context, path);

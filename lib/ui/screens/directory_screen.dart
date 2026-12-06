@@ -22,7 +22,6 @@ import '../widgets/batch_rename_dialog.dart';
 import '../widgets/selection_action_bar.dart';
 import '../widgets/file_operation_progress_dialog.dart';
 import '../widgets/nfile_drawer.dart';
-import 'global_search_screen.dart';
 import 'internal_file_picker_screen.dart';
 import '../widgets/restricted_folder_banner.dart';
 import '../widgets/directory_tab_bar.dart';
@@ -35,6 +34,7 @@ import 'network_connection_wizard_screen.dart';
 import 'remote_explorer_screen.dart';
 import '../../services/open_with_service.dart';
 import '../../services/remote/remote_paths.dart';
+import '../widgets/info_dialog.dart';
 import 'package:nfile/services/archive_names.dart';
 
 class DirectoryScreen extends StatefulWidget {
@@ -1654,6 +1654,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                         ? archiveBaseName(targets.first)
                                         : (p.basename(provider.currentPath).isEmpty ? 'archive' : p.basename(provider.currentPath)),
                                     isMultiSelection: targets.length > 1,
+                                    itemCount: targets.length,
                                   );
                                   if (res != null && context.mounted) {
                                     await provider.createArchive(
@@ -1673,14 +1674,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   final selectedPaths = provider.selectedPaths
                                       .toList();
                                   if (selectedPaths.isNotEmpty) {
-                                    showDialog(
-                                      context: context,
-                                      builder: (context) =>
-                                          PropertiesModalDialog(
-                                            selectedPaths: selectedPaths,
-                                            provider: provider,
-                                          ),
-                                    );
+                                    InfoDialog.show(context, selectedPaths);
                                   }
                                 }
                               },

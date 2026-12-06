@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dialog_header.dart';
 import 'package:nfile/services/archive_names.dart';
 
 class ArchiveCreationResult {
@@ -25,16 +26,21 @@ class CreateArchiveDialog extends StatefulWidget {
   final String initialName;
   final bool isMultiSelection;
 
+  /// Items being archived, for the subtitle.
+  final int itemCount;
+
   const CreateArchiveDialog({
     super.key,
     required this.initialName,
     this.isMultiSelection = false,
+    this.itemCount = 1,
   });
 
-  static Future<ArchiveCreationResult?> show(BuildContext context, {required String initialName, bool isMultiSelection = false}) {
+  static Future<ArchiveCreationResult?> show(BuildContext context,
+      {required String initialName, bool isMultiSelection = false, int itemCount = 1}) {
     return showDialog<ArchiveCreationResult>(
       context: context,
-      builder: (_) => CreateArchiveDialog(initialName: initialName, isMultiSelection: isMultiSelection),
+      builder: (_) => CreateArchiveDialog(initialName: initialName, isMultiSelection: isMultiSelection, itemCount: itemCount),
     );
   }
 
@@ -87,28 +93,21 @@ class _CreateArchiveDialogState extends State<CreateArchiveDialog> {
         _deleteSource ||
         _separateArchives;
 
+    // Theme shape and color, 24 px padding, Batch Rename's header
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: theme.colorScheme.surface,
       child: SingleChildScrollView(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.folder_zip_outlined, color: theme.colorScheme.primary, size: 22),
-                  const SizedBox(width: 10),
-                  Text(
-                    'Create Archive',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ],
+              DialogHeader(
+                title: 'Create Archive',
+                subtitle: 'Compressing ${widget.itemCount} item${widget.itemCount == 1 ? '' : 's'}',
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
 
               // Archive Name
               if (!_separateArchives) ...[

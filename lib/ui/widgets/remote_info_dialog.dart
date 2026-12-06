@@ -6,11 +6,12 @@ import '../../core/utils.dart';
 import '../../models/file_item_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/remote/remote_paths.dart';
+import 'info_dialog.dart';
 import 'info_row.dart';
 import 'permissions_dialog.dart';
 
-/// Info for network files / folders (the local Properties dialog reads the
-/// file system): name, location, type, size, item count, modified, connection.
+/// Info for network files / folders, from the folder listing (the phone's file
+/// system can't be read for them). Open it with [InfoDialog.show].
 class RemoteInfoDialog extends StatelessWidget {
   final List<String> paths;
   final FileManagerProvider provider;
@@ -91,27 +92,6 @@ class RemoteInfoDialog extends StatelessWidget {
       rows.add(InfoRow(label: 'Connection', value: conn.displayName));
     }
 
-    // Same look as the local Info window (selection_action_bar.dart)
-    final theme = Theme.of(context);
-    return AlertDialog(
-      title: Row(
-        children: [
-          Icon(Icons.info_outline, color: theme.colorScheme.primary, size: 28),
-          const SizedBox(width: 12),
-          const Text('Info', style: TextStyle(fontWeight: FontWeight.bold)),
-        ],
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      content: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: rows),
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-          child: const Text('Done'),
-        ),
-      ],
-    );
+    return InfoFrame(children: rows);
   }
 }

@@ -26,6 +26,11 @@ class BackgroundOperation {
   String currentFile;
   bool isRunningInBackground;
 
+  /// Last progress notification: percent and time (Android drops updates past
+  /// a few per second, which could be the final result).
+  int notifiedPct = -1;
+  DateTime notifiedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// Compression, RAR / 7z / TAR.ZST extraction: the native operation to cancel
   /// (see NativeArchiveService)
   String? nativeId;
@@ -468,14 +473,23 @@ class BackgroundArchiveService {
     final status = await Permission.notification.request();
     // (Over meanwhile: a progress notification now would never be cleared)
     if (status.isGranted && identical(activeOperation.value, operation) && _running.contains(operation)) {
-      _updateNotification(operation);
+      _updateNotification(operation, force: true);
     }
   }
 
-  Future<void> _updateNotification(BackgroundOperation operation) async {
+  Future<void> _updateNotification(BackgroundOperation operation, {bool force = false}) async {
     if (!Platform.isAndroid) return;
+    if (!_running.contains(operation)) return; // over: the result is shown instead
+    final progressInt = (operation.progress * 100).toInt();
+    final now = DateTime.now();
+    if (!force &&
+        (progressInt == operation.notifiedPct ||
+            now.difference(operation.notifiedAt) < const Duration(milliseconds: 500))) {
+      return;
+    }
+    operation.notifiedPct = progressInt;
+    operation.notifiedAt = now;
     try {
-      final progressInt = (operation.progress * 100).toInt();
       await _channel.invokeMethod('showProgressNotification', {
         'id': operation.id.hashCode,
         'title': operation.title,
@@ -518,6 +532,9 @@ class BackgroundArchiveService {
       if (operation.isRunningInBackground) {
         if (Platform.isAndroid) {
           final id = operation.id.hashCode;
+          // Right after a progress update Android may drop this one: wait a bit
+          final since = DateTime.now().difference(operation.notifiedAt);
+          if (since < const Duration(seconds: 1)) await Future.delayed(const Duration(seconds: 1) - since);
           // (A failure here mustn't skip the rest: the dialog, the upload)
           try {
             await _channel.invokeMethod('showProgressNotification', {

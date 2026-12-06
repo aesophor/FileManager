@@ -2676,9 +2676,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   ),
                   child: FloatingActionButton(
                     onPressed: () => _showAddBottomSheet(context, provider),
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 4,
+                    // Theme colors, like Paste Here / Cancel (white on the
+                    // light dark-mode accent was hard to see)
                     shape: provider.showBottomActionBar
                         ? RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(18),

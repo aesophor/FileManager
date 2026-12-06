@@ -636,9 +636,8 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _pickAndLockFiles,
-        backgroundColor: theme.colorScheme.primary,
-        foregroundColor: Colors.white,
-        elevation: 4,
+        // Theme colors, like the folder view's buttons (white on the light
+        // dark-mode accent was hard to see)
         icon: const Icon(Icons.add),
         label: const Text(
           'Hide Files',

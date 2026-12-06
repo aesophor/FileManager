@@ -23,6 +23,8 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
 
   // Connection parameters
   String _selectedType = '';
+  /// Google Drive sign-in in progress (shown as step 3).
+  bool _driveBusy = false;
   bool _showPassword = false;
 
   /// Display name for a connection type. 'LAN/SMB' stays the stored type key
@@ -80,6 +82,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     if (_currentStep > 0) {
       setState(() {
         _currentStep--;
+        _driveBusy = false; // leaving the Drive page cancels its sign-in
       });
       _pageController.animateToPage(
         _currentStep,
@@ -92,10 +95,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   }
 
   void _selectProtocol(String protocol) {
-    if (protocol == 'SAF Folder') {
-      _requestSafAndSave();
-      return;
-    }
     if (protocol == 'GDrive') {
       _setUpGoogleDrive();
       return;
@@ -123,101 +122,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
   }
 
   /// Google Drive: the guided setup with the user's own Google Cloud client.
-  Future<void> _setUpGoogleDrive() async {
-    final added = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const GoogleDriveSetupScreen()),
-    );
-    if (added == true && mounted) Navigator.pop(context, true);
-  }
-
-  Future<void> _requestSafAndSave() async {
-    try {
-      const safChannel = MethodChannel('dev.aesophor.filemanager/saf');
-      final result = await safChannel.invokeMethod('requestSafDirectory');
-      if (result == null) {
-        // User cancelled picker
-        return;
-      }
-      final map = Map<String, dynamic>.from(result);
-      final String uri = map['uri'] as String;
-      final String name = map['name'] as String;
-
-      final connection = NetworkConnectionModel(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        name: name,
-        type: 'saf',
-        host: '',
-        port: 0,
-        username: '',
-        password: '',
-        rootPath: uri,
-        protocol: 'saf',
-      );
-
-      await NetworkConnectionsService.saveConnection(connection);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle, color: Colors.white),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '"$name" added successfully!',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: Theme.of(context).colorScheme.primary,
-          ),
-        );
-        Navigator.pop(context, true); // Return success
-      }
-    } catch (e) {
-      if (mounted) {
-        if (e is PlatformException && e.code == 'ACTIVITY_NOT_FOUND') {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: const Row(
-                children: [
-                  Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                  SizedBox(width: 8),
-                  Text('System App Disabled', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              content: const Text(
-                'Your device does not have a default System Files/Documents app (DocumentsUI) enabled, '
-                'which is required by Android to select and mount directories.\n\n'
-                'Please check if the "Files" or "Documents" system app is disabled in your device Settings, '
-                'or enable it to use SAF directory features.',
-                style: TextStyle(fontSize: 14),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to request SAF folder: $e', style: const TextStyle(color: Colors.white)),
-              backgroundColor: Colors.redAccent,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      }
-    }
+  /// Google Drive's settings page, slid in like the other types'.
+  void _setUpGoogleDrive() {
+    setState(() {
+      _selectedType = 'GDrive';
+      _driveBusy = false;
+    });
+    _nextStep();
   }
 
   // Trigger Diagnostics & Save
@@ -394,7 +305,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Scaffold(
+    // The system Back key goes back a step like the ← button (out only from step 1)
+    return PopScope(
+      canPop: _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _prevStep();
+      },
+      child: Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
@@ -409,7 +326,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Center(
               child: Text(
-                'Step ${_currentStep + 1} of 3',
+                'Step ${_driveBusy ? 3 : _currentStep + 1} of 3',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -444,7 +361,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 Expanded(
                   child: Container(
                     height: double.infinity,
-                    color: _currentStep >= 2 ? theme.colorScheme.primary : Colors.transparent,
+                    color: _currentStep >= 2 || _driveBusy ? theme.colorScheme.primary : Colors.transparent,
                   ),
                 ),
               ],
@@ -458,13 +375,20 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
               physics: const NeverScrollableScrollPhysics(),
               children: [
                 _buildProtocolSelectionStep(theme),
-                _buildCredentialsStep(theme, isDark),
+                _selectedType == 'GDrive'
+                    ? GoogleDriveSetupScreen(
+                        onBack: _prevStep,
+                        onAdded: () => Navigator.pop(context, true),
+                        onBusyChanged: (busy) => setState(() => _driveBusy = busy),
+                      )
+                    : _buildCredentialsStep(theme, isDark),
                 _buildTestingStep(theme, isDark),
               ],
             ),
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -476,7 +400,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       {'name': 'SFTP', 'desc': 'SSH Secure File Transfer Server', 'color': const Color(0xFF0D9488)},
       {'name': 'WebDav', 'desc': 'HTTP Web Distributed Authoring', 'color': const Color(0xFFE11D48)},
       {'name': 'GDrive', 'desc': 'Your Google Drive (sign in with Google)', 'color': const Color(0xFF1A73E8)},
-      {'name': 'SAF Folder', 'desc': 'Android Storage Access Framework (SD Card / External)', 'color': const Color(0xFF0284C7)},
     ];
 
     return ScrollConfiguration(
@@ -1049,11 +972,6 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       case 'GDrive':
         iconData = Icons.add_to_drive_rounded;
         color = const Color(0xFF1A73E8);
-        break;
-      case 'SAF Folder':
-      case 'saf':
-        iconData = Icons.sd_card_rounded;
-        color = const Color(0xFF0284C7);
         break;
       default:
         iconData = Icons.wifi;

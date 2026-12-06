@@ -9,7 +9,6 @@ import '../../services/network_connections_service.dart';
 import '../../services/remote/google_byo_auth.dart';
 import '../../services/remote/remote_sessions.dart';
 import '../../providers/file_manager_provider.dart';
-import '../widgets/nfile_icon.dart';
 
 /// Saves the Google Drive connection. One Google Drive at a time: signing in
 /// again replaces the current one (same id; its cache stays for the same
@@ -50,8 +49,17 @@ Future<void> saveGoogleDriveConnection(
 
 /// Google Drive with the user's own Google Cloud OAuth client: the client ID /
 /// secret and a browser sign-in, with the setup guide below. Pops true once saved.
+/// Step 2 of Connect to Server for Google Drive (shown inside the wizard, so
+/// it slides in like the SMB / FTP settings).
 class GoogleDriveSetupScreen extends StatefulWidget {
-  const GoogleDriveSetupScreen({super.key});
+  /// Back button (not while signing in: that's Cancel).
+  final VoidCallback onBack;
+  /// Signed in and saved.
+  final VoidCallback onAdded;
+  /// Signing in started / ended (the wizard shows step 3 meanwhile).
+  final ValueChanged<bool> onBusyChanged;
+
+  const GoogleDriveSetupScreen({super.key, required this.onBack, required this.onAdded, required this.onBusyChanged});
 
   @override
   State<GoogleDriveSetupScreen> createState() => _GoogleDriveSetupScreenState();
@@ -117,6 +125,11 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
     super.dispose();
   }
 
+  void _setBusy(bool busy) {
+    setState(() => _busy = busy);
+    widget.onBusyChanged(busy);
+  }
+
   Future<void> _signIn() async {
     final id = _idController.text.trim();
     final secret = _secretController.text.trim();
@@ -126,7 +139,7 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
     }
     final provider = context.read<FileManagerProvider>();
     final my = ++_attempt;
-    setState(() => _busy = true);
+    _setBusy(true);
     try {
       final tokens = await GoogleByoAuth.signIn(id, secret);
       if (my != _attempt || !mounted) {
@@ -139,13 +152,13 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
           clientId: id, byo: ByoCredentials(secret, tokens.refreshToken));
       if (!mounted) return;
       _snack('Google Drive (${tokens.email}) added');
-      Navigator.pop(context, true);
+      widget.onAdded();
     } on ByoAuthCancelled {
       // Cancel tapped: nothing to report
     } catch (e) {
       if (mounted && my == _attempt) _snack('$e', error: true);
     } finally {
-      if (mounted && my == _attempt) setState(() => _busy = false);
+      if (mounted && my == _attempt) _setBusy(false);
     }
   }
 
@@ -189,13 +202,7 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withOpacity(0.65);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Connect to Google Drive'),
-        leading: IconButton(icon: const NfileIcon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
-      ),
-      body: SafeArea(
+    return SafeArea(
         child: ListView(
           // Same layout as the SMB / FTP / SFTP settings step
           padding: const EdgeInsets.all(24.0),
@@ -264,9 +271,9 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
                         ? () {
                             _attempt++;
                             GoogleByoAuth.cancel();
-                            setState(() => _busy = false);
+                            _setBusy(false);
                           }
-                        : () => Navigator.pop(context),
+                        : widget.onBack,
                     child: Text(_busy ? 'Cancel' : 'Back'),
                   ),
                 ),
@@ -349,7 +356,6 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
               ),
           ],
         ),
-      ),
-    );
+      );
   }
 }

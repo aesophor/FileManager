@@ -54,7 +54,7 @@ class FileOperationProgressDialog extends StatelessWidget {
             final totalSize = FileUtils.formatBytes(progress.totalBytes, 2);
 
             final n = progress.totalFiles;
-            final verb = provider.isCut ? 'Moving' : 'Copying';
+            final verb = provider.isMoveOperation ? 'Moving' : 'Copying';
             final detail = [
               '$processedSize of $totalSize',
               if (progress.speedMBs > 0) speedText,
@@ -68,6 +68,9 @@ class FileOperationProgressDialog extends StatelessWidget {
               percent: percent,
               detail: detail,
               onCancel: provider.cancelOperation,
+              // Upload to a network folder: keeps going, shown in the upload queue
+              actionLabel: provider.canHideOperation ? 'Hide' : null,
+              onAction: provider.canHideOperation ? provider.hideOperation : null,
             );
           },
         ),

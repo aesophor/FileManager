@@ -101,7 +101,7 @@ class SftpRemoteClient implements RemoteClient {
       final modifyTimeSeconds = item.attr.modifyTime;
       final modifiedDate = modifyTimeSeconds != null
           ? DateTime.fromMillisecondsSinceEpoch(modifyTimeSeconds * 1000)
-          : DateTime.now();
+          : DateTime.fromMillisecondsSinceEpoch(0); // unknown (not "now": that changes at every listing)
 
       list.add(RemoteFileItem(
         name: item.filename,

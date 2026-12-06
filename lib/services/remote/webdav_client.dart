@@ -81,7 +81,9 @@ class WebDavRemoteClient implements RemoteClient {
 
   @override
   Future<void> disconnect() async {
-    _httpClient.close();
+    // force: a transfer still running on it stops (Cancel), instead of going
+    // on to its end in the background
+    _httpClient.close(force: true);
   }
 
   @override
@@ -148,7 +150,7 @@ class WebDavRemoteClient implements RemoteClient {
       
       var isCollection = false;
       var size = 0;
-      var modified = DateTime.now();
+      var modified = DateTime.fromMillisecondsSinceEpoch(0); // unknown (not "now": that changes at every listing)
 
       for (final propstat in propstats) {
         final resourcetype = propstat.descendants

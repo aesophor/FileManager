@@ -13,12 +13,17 @@ import 'webdav_client.dart';
 
 /// Keeps one connected client per saved connection and runs operations on it one at
 /// a time (the FTP client keeps a working directory, so calls must not overlap).
+/// Uploads and downloads run on their own clients ([RemoteLane]), so a long
+/// transfer doesn't hold up browsing the same server.
+enum RemoteLane { main, upload, download }
+
 class RemoteSessions {
   static final Map<String, RemoteClient> _clients = {};
   static final Map<String, Future<void>> _locks = {};
 
-  /// Completed by [cancelAll]: every running / waiting call stops at once.
-  static Completer<void> _cancel = Completer<void>();
+  /// Times each client key was dropped: a client that was still connecting
+  /// then is closed rather than kept (see [_clientFor]).
+  static final Map<String, int> _drops = {};
 
   static RemoteClient createClient(NetworkConnectionModel conn) {
     switch (conn.type) {
@@ -86,6 +91,7 @@ class RemoteSessions {
           Future<String>? refreshing; // one token request for concurrent callers
           return GoogleDriveClient(
             email: conn.host,
+            cacheKey: conn.id,
             tokenSource: (fresh) {
               if (!fresh && token != null && expires.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
                 return Future.value(token!);
@@ -110,78 +116,122 @@ class RemoteSessions {
   /// Runs [op] with a connected client for [conn]. Calls for the same connection are
   /// serialized. On failure the session is dropped so the next call reconnects;
   /// [retry] repeats an idempotent [op] once on a fresh connection.
+  /// [abort]: when it completes (Cancel of the one transfer this call belongs
+  /// to), the call stops at once and only its own session is closed; other
+  /// transfers keep going.
   static Future<T> run<T>(
     NetworkConnectionModel conn,
     Future<T> Function(RemoteClient client) op, {
     bool retry = false,
+    RemoteLane lane = RemoteLane.main,
+    Future<void>? abort,
   }) async {
-    final cancel = _cancel.future;
-    final prev = _locks[conn.id] ?? Future<void>.value();
+    // One client (and lock) per connection and lane
+    final key = lane == RemoteLane.main ? conn.id : '${conn.id}#${lane.name}';
+    // A picked folder (SAF): one client for every lane, only the lock is per
+    // lane. Its path → document cache also remembers what doesn't exist; a
+    // lane with its own would miss what another one just made ("Not found"
+    // for a file uploaded into a folder created on the main lane).
+    final clientKey = conn.type == 'saf' ? conn.id : key;
+    // (Registered before anything else: an [abort] completed before this call
+    // is seen by the time the wait for [prev] is over)
+    var aborted = false;
+    abort?.then((_) => aborted = true);
+    final prev = _locks[key] ?? Future<void>.value();
     final done = Completer<void>();
-    _locks[conn.id] = done.future;
+    _locks[key] = done.future;
 
     // Waits for [f] unless Cancel is pressed first (the abandoned call keeps
     // running natively and fails once its session is closed).
     Future<R> orCancel<R>(Future<R> f) {
+      if (abort == null) return f;
       f.ignore();
-      return Future.any([f, cancel.then<R>((_) => throw RemoteCancelledException())]);
+      return Future.any([f, abort.then<R>((_) => throw RemoteCancelledException())]);
     }
 
+    // (Aborted while connecting: [op] doesn't start on the new session)
+    Future<T> start() => _clientFor(conn, clientKey).then((c) {
+          if (aborted) throw RemoteCancelledException();
+          return op(c);
+        });
+
+    var waiting = true; // for the call before this one
     try {
+      await orCancel(prev);
+      waiting = false;
+      // Cancelled already: nothing to connect or close for it
+      if (aborted) throw RemoteCancelledException();
       try {
-        await orCancel(prev);
+        return await orCancel(start());
       } on RemoteCancelledException {
-        rethrow;
-      } catch (_) {}
-      try {
-        return await orCancel(_clientFor(conn).then(op));
-      } on RemoteCancelledException {
+        // The abandoned call still runs on this lane's session: close it, so it
+        // fails and the lane's next call gets a fresh one. Not awaited: a dead
+        // server would hold Cancel up
+        if (aborted) unawaited(_drop(clientKey));
         rethrow;
       } catch (e) {
-        await _drop(conn.id);
+        await orCancel(_drop(clientKey));
         if (!retry) rethrow;
-        return await orCancel(_clientFor(conn).then(op));
+        try {
+          return await orCancel(start());
+        } on RemoteCancelledException {
+          if (aborted) unawaited(_drop(clientKey));
+          rethrow;
+        }
       }
     } finally {
-      done.complete();
-      if (identical(_locks[conn.id], done.future)) _locks.remove(conn.id);
+      void release() {
+        done.complete();
+        if (identical(_locks[key], done.future)) _locks.remove(key);
+      }
+
+      // Cancelled while the call before it still runs on the lane's client: the
+      // next one waits for that call, not just for this one
+      if (waiting) {
+        prev.whenComplete(release);
+      } else {
+        release();
+      }
     }
   }
 
-  static Future<RemoteClient> _clientFor(NetworkConnectionModel conn) async {
-    final existing = _clients[conn.id];
+  static Future<RemoteClient> _clientFor(NetworkConnectionModel conn, String key) async {
+    final existing = _clients[key];
     if (existing != null) return existing;
     final client = createClient(conn);
+    final drops = _drops[key];
     await client.connect();
-    _clients[conn.id] = client;
+    // Dropped while it connected (Cancel, unmount): kept, it would replace the
+    // client of a call started since, which nobody would ever close
+    if (_drops[key] != drops) {
+      unawaited(client.disconnect().catchError((_) {}));
+      throw Exception('Connection closed');
+    }
+    _clients[key] = client;
     return client;
   }
 
-  static Future<void> _drop(String id) async {
-    final client = _clients.remove(id);
+  static Future<void> _drop(String key) async {
+    _drops[key] = (_drops[key] ?? 0) + 1;
+    final client = _clients.remove(key);
     if (client == null) return;
     try {
       await client.disconnect();
     } catch (_) {}
   }
 
-  /// Closes the session for a connection (e.g. when it is unmounted / deleted).
-  static Future<void> close(String id) => _drop(id);
-
-  /// Cancel: stops every running / waiting call right away and closes all
-  /// sessions (a transfer can be stuck reconnecting on a flaky network).
-  static void cancelAll() {
-    final c = _cancel;
-    _cancel = Completer<void>();
-    if (!c.isCompleted) c.complete();
-    closeAll();
+  /// Every lane's client of connection [id].
+  static Future<void> _dropAll(String id) async {
+    // (Also a lane that is still connecting: see [_drops])
+    for (final lane in RemoteLane.values) {
+      await _drop(lane == RemoteLane.main ? id : '$id#${lane.name}');
+    }
   }
 
-  /// Closes every session. The next call reconnects.
-  static Future<void> closeAll() async {
-    for (final id in _clients.keys.toList()) {
-      await _drop(id);
-    }
+  /// Closes the session for a connection (e.g. when it is unmounted / deleted).
+  static Future<void> close(String id) {
+    GoogleDriveClient.forgetNodes(id); // (even with no client open: the account may change)
+    return _dropAll(id);
   }
 }
 

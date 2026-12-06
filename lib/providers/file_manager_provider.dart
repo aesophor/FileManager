@@ -38,6 +38,8 @@ import '../services/network_connections_service.dart';
 import '../services/remote/remote_sessions.dart';
 import '../ui/widgets/file_operation_progress_dialog.dart';
 import 'media_provider.dart';
+import '../services/operations_tracker.dart';
+import '../services/progress_notifications.dart';
 import '../services/open_with_service.dart';
 
 enum FileSortType {
@@ -97,9 +99,25 @@ int _calculateDirectorySizeSync(String path) {
 }
 
 class FileManagerProvider extends ChangeNotifier {
+  late final AppLifecycleListener _lifecycle;
+  Timer? _editSweep;
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _editSweep?.cancel();
+    super.dispose();
+  }
+
   static const MethodChannel _storageChannel = MethodChannel('dev.aesophor.filemanager/storage');
 
   FileManagerProvider() {
+    // Back from another app: upload what it changed in cached network files
+    _lifecycle = AppLifecycleListener(onResume: () {
+      unawaited(syncEditedRemoteCopies());
+      // Many editors save only once they are off screen, i.e. after we are shown
+      _sweepEditsLater();
+    });
     // SD card / USB drive mounted or removed while the app runs: refresh the volumes
     _storageChannel.setMethodCallHandler((call) async {
       if (call.method == 'storageVolumesChanged') await _onStorageVolumesChanged();
@@ -178,13 +196,172 @@ class FileManagerProvider extends ChangeNotifier {
 
   void cancelOperation() {
     _isOperationCancelled = true;
-    // Network transfers can be stuck waiting on the server: drop the sessions so
-    // the pending call fails right away (the next action reconnects).
-    if (_remoteTransferActive) RemoteSessions.cancelAll();
+    // Network transfers can be stuck waiting on the server: the pending call
+    // fails right away and its session is dropped (the next action reconnects).
+    // Only this operation's: ones hidden earlier, and edits being uploaded,
+    // keep going
+    _visibleTransfer?.cancel();
+    final open = _openAbort;
+    if (open != null && !open.isCompleted) open.complete();
   }
 
-  /// True while a network download / upload runs (Cancel then closes sessions).
-  bool _remoteTransferActive = false;
+  /// Cancel of the download in [localPathFor] (it has no [_TransferRun]).
+  Completer<void>? _openAbort;
+
+  /// The copy / move whose progress dialog is showing.
+  _TransferRun? _visibleTransfer;
+
+  /// Whether the progress dialog can be hidden: the copy / move keeps going
+  /// in the background, its progress in an Android notification (uploads also
+  /// in the folder view's upload queue).
+  bool get canHideOperation => _visibleTransfer?.hideable ?? false;
+
+  /// Whether the operation in the progress dialog is a move (not the clipboard's
+  /// state: that may have been cleared, or filled again while another one runs).
+  bool get isMoveOperation => _visibleTransfer?.isCut ?? _isCut;
+
+  /// Progress dialog > Hide.
+  Future<void> hideOperation() async {
+    final run = _visibleTransfer;
+    if (run == null || !run.hideable) return;
+    run.hidden = true;
+    run.wasHidden = true;
+    _visibleTransfer = null;
+    run.last = progressNotifier.value;
+    progressNotifier.value = null; // the dialog closes itself
+    run.holdWork();
+    run.onHide?.call();
+    try {
+      if (!await Permission.notification.isGranted) await Permission.notification.request();
+    } catch (_) {}
+    // Where it is by now (what was reported during the prompt wasn't shown)
+    run.lastPct = -1;
+    _reportRun(run, run.last);
+  }
+
+  /// No progress dialog is up (copy / move or compress / extract): a hidden
+  /// operation's can be brought back.
+  bool get noProgressDialog {
+    final archive = BackgroundArchiveService.instance.activeOperation.value;
+    return _visibleTransfer == null &&
+        progressNotifier.value == null &&
+        (archive == null || archive.isRunningInBackground);
+  }
+
+  /// Whether tapping [run]'s entry in the operations list can bring back its
+  /// progress dialog (hidden, still running, no other dialog up).
+  bool _canShowRun(_TransferRun run) => run.hidden && run.hideable && !run.finished && noProgressDialog;
+
+  /// Operations list > tap: the hidden copy / move goes back to its full-screen
+  /// progress dialog (and its notification away).
+  void _showRun(BuildContext context, _TransferRun run, String name) {
+    if (!_canShowRun(run)) return;
+    run.hidden = false;
+    run.lastPct = -1;
+    _visibleTransfer = run;
+    ProgressNotifications.cancel(run.notificationId);
+    progressNotifier.value = run.last ??
+        FileOperationProgress(
+          totalFiles: 1,
+          currentFileIndex: 1,
+          currentFileName: name,
+          percentage: 0,
+          speedMBs: 0,
+          eta: Duration.zero,
+          totalBytes: 1,
+          bytesProcessed: 0,
+        );
+    FileOperationProgressDialog.show(context, this);
+  }
+
+  /// Which storage [path] is on, for the operations list of each folder view:
+  /// a network connection, or the local volume / picked folder holding it.
+  String storageKeyFor(String path) {
+    if (RemotePaths.isRemote(path)) return 'remote:${RemotePaths.connId(path)}';
+    String? best;
+    for (final v in [..._storageVolumes, ..._folderVolumes]) {
+      if (RemotePaths.isRemote(v.path)) continue;
+      if ((path == v.path || path.startsWith('${v.path}/')) && (best == null || v.path.length > best.length)) {
+        best = v.path;
+      }
+    }
+    return best ?? '/';
+  }
+
+  /// [path] as shown in the operations list ("Internal Storage/Download").
+  String displayLocation(String path) {
+    if (RemotePaths.isRemote(path)) return RemotePaths.display(path);
+    StorageVolume? best;
+    for (final v in [..._storageVolumes, ..._folderVolumes]) {
+      if (RemotePaths.isRemote(v.path)) continue;
+      if ((path == v.path || path.startsWith('${v.path}/')) && (best == null || v.path.length > best.path.length)) {
+        best = v;
+      }
+    }
+    if (best == null) return path;
+    return path == best.path ? best.name : '${best.name}${path.substring(best.path.length)}';
+  }
+
+  /// Adds a copy / move entry for top-level item [src] going into [destDir].
+  OngoingOperation _trackItem(_TransferRun run, String src, String destDir, {bool canOpen = true}) {
+    final name = p.basename(src);
+    return OperationsTracker.instance.add(
+      kind: run.isCut ? OperationKind.move : OperationKind.copy,
+      name: name,
+      destination: displayLocation(destDir),
+      // (A cache copy on its way to a server, after Compress / Extract there:
+      // listed under the server only)
+      storages: () => {if (!src.contains('/remote_cache/')) storageKeyFor(src), storageKeyFor(destDir)},
+      canOpen: canOpen ? () => _canShowRun(run) : null,
+      open: canOpen ? (context) => _showRun(context, run, name) : null,
+    );
+  }
+
+  /// Progress of [run]: the dialog, or its notification once hidden.
+  void _reportRun(_TransferRun run, FileOperationProgress? v) {
+    if (!run.hidden) {
+      // (Not one without a dialog, e.g. a drag and drop to a server, while a
+      // paste started since has the dialog)
+      if (identical(_visibleTransfer, run)) progressNotifier.value = v;
+      return;
+    }
+    if (v == null || run.finished) return;
+    run.last = v;
+    final pct = (v.percentage.clamp(0.0, 1.0) * 100).floor();
+    if (pct == run.lastPct) return; // a notification update per percent
+    run.lastPct = pct;
+    final n = v.totalFiles;
+    ProgressNotifications.show(
+      run.notificationId,
+      title: '${run.isCut ? 'Moving' : 'Copying'} $n item${n == 1 ? '' : 's'}',
+      message: '${v.currentFileName} · $pct%',
+      progress: v.percentage,
+      onCancel: run.cancel, // (also frees a transfer stuck on the server)
+    );
+  }
+
+  /// [run] is over: the dialog closes, or its notification shows [message].
+  void _finishRun(_TransferRun run, {required String message, bool failed = false}) {
+    run.finished = true;
+    run.releaseWork();
+    final visible = identical(_visibleTransfer, run);
+    if (visible) _visibleTransfer = null;
+    if (!run.hidden) {
+      // (Only its own dialog: not the one of an operation started since)
+      if (visible) progressNotifier.value = null;
+      return;
+    }
+    if (run.cancelled) {
+      ProgressNotifications.cancel(run.notificationId);
+    } else {
+      ProgressNotifications.finish(
+        run.notificationId,
+        title: failed ? '${run.isCut ? 'Move' : 'Copy'} failed' : (run.isCut ? 'Moved' : 'Copied'),
+        message: message,
+        failed: failed,
+      );
+    }
+  }
 
   void reloadPreferences() {
     _sortType = PreferencesService.getSortType();
@@ -1824,6 +2001,8 @@ class FileManagerProvider extends ChangeNotifier {
     await _detectStorageVolumes();
     // Expired cached files go even when nothing new is downloaded
     unawaited(trimRemoteCacheNow());
+    // Edits made in other apps while File Manager wasn't running
+    unawaited(syncEditedRemoteCopies());
     final path0 = _tabs.isNotEmpty ? _tabs[0].currentPath : initialPath;
     await loadDirectory(path0, showLoading: false);
     if (_enableSplitScreen) {
@@ -2191,16 +2370,21 @@ class FileManagerProvider extends ChangeNotifier {
     await loadDirectory(currentPath, showLoading: false, clearCache: true);
   }
 
-  Future<void> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
-    if (_clipboardPaths.isEmpty) return;
+  /// False if the paste was hidden: it ended in the background (its result is
+  /// in the notification), long after the caller's screen moved on.
+  Future<bool> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
+    if (_clipboardPaths.isEmpty) return true;
 
     if (RemotePaths.isRemote(currentPath) || _clipboardPaths.any(RemotePaths.isRemote)) {
       final sources = List<String>.from(_clipboardPaths);
       final cut = _isCut;
       if (clearAfterPaste || cut) clearClipboard();
-      await _transferRemote(sources, currentPath, isCut: cut);
+      final run = _TransferRun(hideable: true, isCut: cut);
+      await _transferRemote(sources, currentPath, isCut: cut, use: run);
       await loadDirectory(currentPath, showLoading: false);
-      return;
+      // (Also if brought back from the upload queue since: the caller's
+      // follow-ups belong to a screen from long ago)
+      return !run.wasHidden;
     }
 
     _isOperationCancelled = false;
@@ -2246,19 +2430,40 @@ class FileManagerProvider extends ChangeNotifier {
       activeTab.isLoading = false;
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
       notifyListeners();
-      return;
+      return true;
     }
 
+    // What this paste works on, fixed now: after Hide the user may copy other
+    // things or open another folder while it runs
+    final clip = List<String>.from(_clipboardPaths);
+    final cut = _isCut;
+    final dest = currentPath;
+    final tab = activeTab;
+    final archiveForCut = _sourceArchiveForCut;
+    final archiveItemsForCut = _internalSourcePathsForCut == null ? null : List<String>.from(_internalSourcePathsForCut!);
+    final run = _TransferRun(hideable: true, isCut: cut)
+      ..onHide = () {
+        tab.isLoading = false; // the folder stays usable meanwhile
+        // A move under way: its items mustn't be pasted a second time meanwhile
+        // (as for network folders, which clear a cut clipboard at the start)
+        if (cut && listEquals(_clipboardPaths, clip)) {
+          clearClipboard(); // (notifies)
+        } else {
+          notifyListeners();
+        }
+      };
+    _visibleTransfer = run;
+    final entries = <String, OngoingOperation>{}; // pasted item → its entry
     try {
       // 1. Calculate total size and gather all files
       int totalBytes = 0;
       final List<Map<String, dynamic>> itemsToProcess = [];
 
-      for (final srcPath in _clipboardPaths) {
+      for (final srcPath in clip) {
         final type = FileSystemEntity.typeSync(srcPath);
-        final isSameFolder = p.dirname(srcPath) == currentPath;
+        final isSameFolder = p.dirname(srcPath) == dest;
 
-        if (isSameFolder && _isCut) {
+        if (isSameFolder && cut) {
           if (context.mounted) {
             await FileActionDialogs.showWarningDialog(
               context,
@@ -2267,9 +2472,9 @@ class FileManagerProvider extends ChangeNotifier {
             );
           }
           clearClipboard();
-          activeTab.isLoading = false;
+          tab.isLoading = false;
           notifyListeners();
-          return;
+          return true;
         }
 
         if (type == FileSystemEntityType.file) {
@@ -2277,12 +2482,13 @@ class FileManagerProvider extends ChangeNotifier {
           final size = file.lengthSync();
           totalBytes += size;
           
-          String destPath = p.join(currentPath, p.basename(srcPath));
-          if (isSameFolder && !_isCut) {
+          String destPath = p.join(dest, p.basename(srcPath));
+          if (isSameFolder && !cut) {
             destPath = _getCopyUniquePath(destPath, false);
           }
 
           itemsToProcess.add({
+            'top': srcPath,
             'source': file,
             'destPath': destPath,
             'size': size,
@@ -2291,12 +2497,13 @@ class FileManagerProvider extends ChangeNotifier {
         } else if (type == FileSystemEntityType.directory) {
           final dir = Directory(srcPath);
           
-          String topDestPath = p.join(currentPath, p.basename(srcPath));
-          if (isSameFolder && !_isCut) {
+          String topDestPath = p.join(dest, p.basename(srcPath));
+          if (isSameFolder && !cut) {
             topDestPath = _getCopyUniquePath(topDestPath, true);
           }
 
           itemsToProcess.add({
+            'top': srcPath,
             'source': dir,
             'destPath': topDestPath,
             'size': 0,
@@ -2311,6 +2518,7 @@ class FileManagerProvider extends ChangeNotifier {
               
               if (entity is Directory) {
                 itemsToProcess.add({
+            'top': srcPath,
                   'source': entity,
                   'destPath': destPath,
                   'size': 0,
@@ -2320,6 +2528,7 @@ class FileManagerProvider extends ChangeNotifier {
                 final size = entity.lengthSync();
                 totalBytes += size;
                 itemsToProcess.add({
+            'top': srcPath,
                   'source': entity,
                   'destPath': destPath,
                   'size': size,
@@ -2331,12 +2540,33 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
+      // Operations list: one entry per pasted item, "Waiting" until its turn
+      final topBytes = <String, int>{};
+      final topLast = <String, int>{}; // its last index in itemsToProcess
+      for (var k = 0; k < itemsToProcess.length; k++) {
+        final it = itemsToProcess[k];
+        final top = it['top'] as String;
+        topBytes[top] = (topBytes[top] ?? 0) + (it['size'] as int);
+        topLast[top] = k;
+      }
+      for (final top in topLast.keys) {
+        entries[top] = _trackItem(run, top, dest);
+      }
+      final topDone = <String, int>{};
+      void bump(String top, int n) {
+        final e = entries[top];
+        if (e == null) return;
+        topDone[top] = (topDone[top] ?? 0) + n;
+        final total = topBytes[top] ?? 0;
+        e.progress.value = total > 0 ? (topDone[top]! / total).clamp(0.0, 1.0) : null;
+      }
+
       // 2. Initialize progress tracking variables
       int bytesProcessed = 0;
       final stopwatch = Stopwatch()..start();
       final totalFiles = itemsToProcess.length;
 
-      progressNotifier.value = FileOperationProgress(
+      _reportRun(run, FileOperationProgress(
         totalFiles: totalFiles,
         currentFileIndex: 1,
         currentFileName: 'Starting...',
@@ -2345,7 +2575,7 @@ class FileManagerProvider extends ChangeNotifier {
         eta: Duration.zero,
         totalBytes: totalBytes > 0 ? totalBytes : 1,
         bytesProcessed: 0,
-      );
+      ));
 
       ConflictResult? cachedResolution;
       final Set<String> skippedPaths = {};
@@ -2353,11 +2583,17 @@ class FileManagerProvider extends ChangeNotifier {
 
       // 3. Process items sequentially
       for (int i = 0; i < itemsToProcess.length; i++) {
-        if (_isOperationCancelled) {
+        if (run.cancelled) {
           throw Exception('Cancelled');
         }
 
         final item = itemsToProcess[i];
+        final top = item['top'] as String;
+        entries[top]?.started.value = true;
+        // Items before this one are done: off the list
+        for (final t in topLast.keys.where((t) => topLast[t]! < i && entries.containsKey(t)).toList()) {
+          OperationsTracker.instance.remove(entries.remove(t));
+        }
         final source = item['source'];
         String destPath = item['destPath'];
         final int size = item['size'];
@@ -2377,6 +2613,7 @@ class FileManagerProvider extends ChangeNotifier {
         if (isSkipped) {
           if (!isDir) {
             totalBytes -= size;
+            topBytes[top] = (topBytes[top] ?? 0) - size; // its entry still reaches 100%
           }
           continue;
         }
@@ -2411,11 +2648,13 @@ class FileManagerProvider extends ChangeNotifier {
                 resolution = ConflictResult.cancel;
               }
             } else {
-              resolution = ConflictResult.cancel;
+              // Nobody to ask (hidden, and the screen it started from is gone)
+              throw Exception('"$fileName" already exists there');
             }
           }
 
           if (resolution == ConflictResult.cancel) {
+            run.cancelled = true; // the user's choice: no "failed" notification when hidden
             throw Exception('Cancelled');
           } else if (resolution == ConflictResult.skip) {
             shouldProcess = false;
@@ -2441,17 +2680,18 @@ class FileManagerProvider extends ChangeNotifier {
         if (!shouldProcess) {
           if (!isDir) {
             totalBytes -= size;
+            topBytes[top] = (topBytes[top] ?? 0) - size;
           }
           continue;
         }
 
-        final isTopLevel = _clipboardPaths.contains(source.path);
+        final isTopLevel = clip.contains(source.path);
         if (isTopLevel) {
           finalTopLevelDestPaths.add(finalDestPath);
         }
 
         double basePercent = totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles);
-        progressNotifier.value = FileOperationProgress(
+        _reportRun(run, FileOperationProgress(
           totalFiles: totalFiles,
           currentFileIndex: i + 1,
           currentFileName: fileName,
@@ -2462,7 +2702,7 @@ class FileManagerProvider extends ChangeNotifier {
           eta: Duration.zero,
           totalBytes: totalBytes > 0 ? totalBytes : 1,
           bytesProcessed: bytesProcessed,
-        );
+        ));
 
         if (isDir) {
           final destDir = Directory(finalDestPath);
@@ -2478,25 +2718,28 @@ class FileManagerProvider extends ChangeNotifier {
           final srcFile = source as File;
           final destFile = File(finalDestPath);
 
-          if (_isCut) {
+          if (cut) {
             try {
               if (destFile.existsSync()) {
                 await destFile.delete();
               }
               await srcFile.rename(finalDestPath);
               bytesProcessed += size;
+              bump(top, size);
             } catch (_) {
               await _copyFileWithProgress(
                 srcFile,
                 destFile,
+                isCancelled: () => run.cancelled,
                 onChunkCopied: (chunkSize) {
                   bytesProcessed += chunkSize;
+                  bump(top, chunkSize);
                   final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
                   final speed = elapsedSeconds > 0 ? (bytesProcessed / (1000 * 1000)) / elapsedSeconds : 0.0;
                   final remainingBytes = totalBytes - bytesProcessed;
                   final etaSeconds = speed > 0 ? (remainingBytes / (1000 * 1000)) / speed : 0.0;
 
-                  progressNotifier.value = FileOperationProgress(
+                  _reportRun(run, FileOperationProgress(
                     totalFiles: totalFiles,
                     currentFileIndex: i + 1,
                     currentFileName: fileName,
@@ -2505,7 +2748,7 @@ class FileManagerProvider extends ChangeNotifier {
                     eta: Duration(seconds: etaSeconds.round()),
                     totalBytes: totalBytes > 0 ? totalBytes : 1,
                     bytesProcessed: bytesProcessed,
-                  );
+                  ));
                 },
               );
               await srcFile.delete();
@@ -2514,14 +2757,16 @@ class FileManagerProvider extends ChangeNotifier {
             await _copyFileWithProgress(
               srcFile,
               destFile,
+              isCancelled: () => run.cancelled,
               onChunkCopied: (chunkSize) {
                 bytesProcessed += chunkSize;
+                bump(top, chunkSize);
                 final elapsedSeconds = stopwatch.elapsed.inMilliseconds / 1000.0;
                 final speed = elapsedSeconds > 0 ? (bytesProcessed / (1000 * 1000)) / elapsedSeconds : 0.0;
                 final remainingBytes = totalBytes - bytesProcessed;
                 final etaSeconds = speed > 0 ? (remainingBytes / (1000 * 1000)) / speed : 0.0;
 
-                progressNotifier.value = FileOperationProgress(
+                _reportRun(run, FileOperationProgress(
                   totalFiles: totalFiles,
                   currentFileIndex: i + 1,
                   currentFileName: fileName,
@@ -2530,15 +2775,15 @@ class FileManagerProvider extends ChangeNotifier {
                   eta: Duration(seconds: etaSeconds.round()),
                   totalBytes: totalBytes > 0 ? totalBytes : 1,
                   bytesProcessed: bytesProcessed,
-                );
+                ));
               },
             );
           }
         }
       }
 
-      if (_isCut) {
-        for (final srcPath in _clipboardPaths) {
+      if (cut) {
+        for (final srcPath in clip) {
           final type = FileSystemEntity.typeSync(srcPath);
           if (type == FileSystemEntityType.directory) {
             final dir = Directory(srcPath);
@@ -2549,14 +2794,15 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
-      if (_isCut && _sourceArchiveForCut != null && _internalSourcePathsForCut != null) {
+      if (cut && archiveForCut != null && archiveItemsForCut != null) {
         await ArchiveService.deleteItemsFromArchive(
-          archivePath: _sourceArchiveForCut!,
-          internalPathsToDelete: _internalSourcePathsForCut!,
+          archivePath: archiveForCut,
+          internalPathsToDelete: archiveItemsForCut,
         );
       }
-      
-      if (clearAfterPaste) {
+
+      // (Not a clipboard filled again while this ran hidden)
+      if (clearAfterPaste && listEquals(_clipboardPaths, clip)) {
         clearClipboard();
       }
       
@@ -2576,14 +2822,19 @@ class FileManagerProvider extends ChangeNotifier {
         }
       });
 
+      _finishRun(run, message: '${cut ? 'Moved' : 'Copied'} ${clip.length} item${clip.length == 1 ? '' : 's'} to $dest');
     } catch (e) {
       debugPrint('Error pasting file: $e');
+      _finishRun(run, message: '${p.basename(dest)}: ${_errorText(e)}', failed: true);
     } finally {
-      progressNotifier.value = null;
-      activeTab.isLoading = false;
+      OperationsTracker.instance.removeAll(entries.values);
+      if (!run.finished) _finishRun(run, message: '');
+      // (Hidden: Hide already did; the tab may be busy with a later operation)
+      if (!run.hidden) tab.isLoading = false;
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
       notifyListeners();
     }
+    return !run.wasHidden;
   }
 
   String _getUniquePath(String destPath, bool isDir) {
@@ -2663,13 +2914,14 @@ class FileManagerProvider extends ChangeNotifier {
     File source,
     File destination, {
     required Function(int chunkSize) onChunkCopied,
+    bool Function()? isCancelled,
   }) async {
     final reader = source.openRead();
     final writer = destination.openWrite();
 
     try {
       await for (final chunk in reader) {
-        if (_isOperationCancelled) {
+        if (isCancelled?.call() ?? _isOperationCancelled) {
           await writer.close();
           if (await destination.exists()) {
             await destination.delete();
@@ -2868,11 +3120,11 @@ class FileManagerProvider extends ChangeNotifier {
       }
     }
 
-    activeTab.isLoading = true;
-    notifyListeners();
-
     if (context != null) {
+      // (Not "loading": the job's dialog covers the folder, and once hidden, or
+      // waiting for another archive job, the folder is used as usual)
       selectedPaths.clear();
+      notifyListeners();
       final destinationPath = p.join(currentPath, '$archiveName.$format');
       await BackgroundArchiveService.instance.startCompression(
         context: context,
@@ -2886,6 +3138,8 @@ class FileManagerProvider extends ChangeNotifier {
         separateArchives: separateArchives,
       );
     } else {
+      activeTab.isLoading = true;
+      notifyListeners();
       try {
         await ArchiveService.createArchive(
           sourcePaths: paths,
@@ -3126,7 +3380,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
 
     if (forceOpenWith) {
-      await OpenFilex.open(targetPath);
+      await _openExternally(targetPath);
       return;
     }
 
@@ -3143,7 +3397,7 @@ class FileManagerProvider extends ChangeNotifier {
         await openFileNatively(context, targetPath);
         return;
       } else if (defaultAction == 'external') {
-        await OpenFilex.open(targetPath);
+        await _openExternally(targetPath);
         return;
       }
     }
@@ -3381,9 +3635,36 @@ class FileManagerProvider extends ChangeNotifier {
     String path,
     Future<T> Function(RemoteClient client, String remotePath) op, {
     bool retry = false,
+    RemoteLane lane = RemoteLane.main,
+    Future<void>? abort, // Cancel of the transfer this call is part of
   }) {
     final conn = _remoteConn(path);
-    return RemoteSessions.run(conn, (c) => op(c, RemotePaths.remotePath(path)), retry: retry);
+    return RemoteSessions.run(conn, (c) => op(c, RemotePaths.remotePath(path)), retry: retry, lane: lane, abort: abort);
+  }
+
+  /// Uploads [local] to network file [dest]. [track]: listed on its own in the
+  /// operations list (an edited copy sent back; a copy / move lists its items).
+  Future<void> _upload(String local, String dest,
+      {void Function(double)? onProgress, bool track = false, Future<void>? abort}) async {
+    final entry = track
+        ? OperationsTracker.instance.add(
+            kind: OperationKind.upload,
+            name: p.basename(dest),
+            destination: displayLocation(p.dirname(dest)),
+            storages: () => {storageKeyFor(dest)},
+          )
+        : null;
+    try {
+      await _remote(dest, (c, rp) {
+        entry?.started.value = true; // the connection is free: it starts now
+        return c.uploadFile(local, rp, (f) {
+          entry?.progress.value = f.clamp(0.0, 1.0).toDouble();
+          onProgress?.call(f);
+        });
+      }, lane: RemoteLane.upload, abort: abort); // browsing the server isn't held up meanwhile
+    } finally {
+      OperationsTracker.instance.remove(entry);
+    }
   }
 
   /// Folder flag and size of every remote item listed so far (the clipboard can
@@ -3393,8 +3674,8 @@ class FileManagerProvider extends ChangeNotifier {
   /// Items of a network folder (virtual path), for the address bar's suggestions.
   Future<List<FileItemModel>> listRemoteFolder(String path) => _listRemote(path);
 
-  Future<List<FileItemModel>> _listRemote(String path) async {
-    final items = await _remote(path, (c, rp) => c.listDirectory(rp), retry: true);
+  Future<List<FileItemModel>> _listRemote(String path, {Future<void>? abort}) async {
+    final items = await _remote(path, (c, rp) => c.listDirectory(rp), retry: true, abort: abort);
     final list = items
         // Server-supplied names end up in local paths (downloads): drop '..',
         // names with '/' etc. so a hostile server can't write outside the target
@@ -3526,9 +3807,9 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Lower-cased names in [dir]. Throws when the folder can't be read, so nothing
   /// is overwritten because a listing silently came back empty.
-  Future<Set<String>> _namesIn(String dir) async {
+  Future<Set<String>> _namesIn(String dir, {Future<void>? abort}) async {
     if (RemotePaths.isRemote(dir)) {
-      return (await _listRemote(dir)).map((e) => e.name.toLowerCase()).toSet();
+      return (await _listRemote(dir, abort: abort)).map((e) => e.name.toLowerCase()).toSet();
     }
     return Directory(dir).listSync().map((e) => p.basename(e.path).toLowerCase()).toSet();
   }
@@ -3583,24 +3864,52 @@ class FileManagerProvider extends ChangeNotifier {
     final cacheRoot = await _remoteCacheRoot();
     final local = _cachePathFor(cacheRoot.path, conn.id, path);
     await Directory(p.dirname(local)).create(recursive: true);
+
+    // Edited copy not uploaded yet: upload it first, never download over it
+    if (await _isEditedCopy(local)) {
+      final uploaded = await _uploadEdit(local);
+      if (!uploaded) {
+        // Offline: open the edited copy; retried later. Still a network file's
+        // copy (after a restart nothing else says so): Save uploads, apps get
+        // the writable URI
+        final origin = (await _bases())[local]?.origin;
+        if (origin != null) _remoteCacheOrigins[local] = origin;
+        return local;
+      }
+      if ((await _bases())[local]?.origin == path && File(local).existsSync()) {
+        return local; // now the server's version
+      }
+      // (Changed on the server too: the edit went up as a copy; download)
+    }
+    // After such a conflict the copy holds the "(edited on phone)" file, not this one
+    final base = (await _bases())[local];
+    final ours = base == null || base.origin == path;
     final size = _knownRemoteSize(path);
 
     // Cached copy of the same version (size and server time match): no download
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
     final cached = File(local);
-    if (_isFreshCopy(cached, size, modified)) {
+    if (ours && _isFreshCopy(cached, size, modified)) {
       try {
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
       _markCached(local, path);
+      await _recordBase(local, path, size, modified);
       _trimRemoteCache(cacheRoot, keep: local);
       return local;
     }
+    // No record while the download writes the copy: a half-written copy must
+    // not look like an edit of the old one (and be uploaded)
+    await _forgetBase(local);
 
     _isOperationCancelled = false;
     final sw = Stopwatch()..start();
+    var over = false;
     void report(double frac) {
+      // (A cancelled download still reports until its session is closed: the
+      // dialog is gone by then, and its progress must stay cleared)
+      if (over) return;
       final done = (size * frac).round();
       final secs = sw.elapsedMilliseconds / 1000.0;
       final speed = secs > 0 ? done / secs / (1000 * 1000) : 0.0;
@@ -3618,12 +3927,13 @@ class FileManagerProvider extends ChangeNotifier {
 
     report(0);
     final dialogClosed = context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
-    _remoteTransferActive = true;
+    final abort = _openAbort = Completer<void>();
     try {
       final folder = p.dirname(local);
       _downloadingDirs.update(folder, (n) => n + 1, ifAbsent: () => 1); // the cache trim leaves it alone
       try {
-        await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
+        await _remote(path, (c, rp) => c.downloadFile(rp, local, report),
+            lane: RemoteLane.download, abort: abort.future);
       } finally {
         if ((_downloadingDirs[folder] = _downloadingDirs[folder]! - 1) <= 0) _downloadingDirs.remove(folder);
       }
@@ -3637,6 +3947,7 @@ class FileManagerProvider extends ChangeNotifier {
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
       _markCached(local, path);
+      await _recordBase(local, path, size, modified);
       _trimRemoteCache(cacheRoot, keep: local);
       return local;
     } catch (e) {
@@ -3644,12 +3955,20 @@ class FileManagerProvider extends ChangeNotifier {
       if (!_isOperationCancelled) _notifyRemote('Download failed: ${_errorText(e)}');
       return null;
     } finally {
-      _remoteTransferActive = false;
+      if (identical(_openAbort, abort)) _openAbort = null;
+      over = true;
       progressNotifier.value = null;
       // The progress dialog pops itself (top route) once progress is null; wait
       // until it is really gone so the viewer / chooser opened next isn't popped.
       await dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
     }
+  }
+
+  /// Opens [path] in another app via Android's chooser. A cached network file
+  /// goes with a writable URI (its edits are uploaded back).
+  Future<void> _openExternally(String path) async {
+    if (_remoteCacheOrigins.containsKey(path) && await OpenWithService.openSystem(path)) return;
+    await OpenFilex.open(path);
   }
 
   /// Cached local copy → the network file it was downloaded from.
@@ -3658,15 +3977,312 @@ class FileManagerProvider extends ChangeNotifier {
   /// The network file a cached copy came from, or null for ordinary files.
   String? remoteOriginOf(String localPath) => _remoteCacheOrigins[localPath];
 
-  /// Uploads an edited cached copy back to its network file (text editor Save).
-  /// Throws on failure so the editor can report it.
+  /// Text editor Save: the file is already saved on the phone; the upload runs
+  /// in the background (saves of one file go up in order). A failure is shown
+  /// and the edit stays pending: it's retried like any other edited copy.
+  void uploadSavedCopy(String localPath) {
+    final name = p.basename(_remoteCacheOrigins[localPath] ?? localPath);
+    late final Future<void> next;
+    next = (_editorUploads[localPath] ?? Future<void>.value()).then((_) async {
+      try {
+        await saveBackToRemote(localPath);
+      } catch (e) {
+        _notifyRemote('Saved on the phone, but uploading "$name" failed (will retry): ${_errorText(e)}');
+      }
+    }).whenComplete(() {
+      if (identical(_editorUploads[localPath], next)) _editorUploads.remove(localPath);
+    });
+    _editorUploads[localPath] = next;
+  }
+
+  final Map<String, Future<void>> _editorUploads = {};
+
+  /// Uploads an edited cached copy back to its network file. Throws on failure
+  /// so the caller can report it.
   Future<void> saveBackToRemote(String localPath) async {
+    // An earlier save of this copy is still uploading (sweep): let it finish,
+    // then upload this one
+    for (Future<void>? busy; (busy = _uploadingEdits[localPath]) != null;) {
+      await busy;
+    }
     final origin = _remoteCacheOrigins[localPath];
     if (origin == null) return;
-    await _remote(origin, (c, rp) => c.uploadFile(localPath, rp, (_) {}));
-    if (currentPath == p.dirname(origin)) {
-      await loadDirectory(currentPath, showLoading: false);
+    if ((await _bases())[localPath]?.origin != origin) {
+      // Copy cached by an older version (no record of what was downloaded):
+      // upload as before
+      final sent = _statOf(localPath);
+      await _upload(localPath, origin, track: true);
+      await _afterUpload(localPath, origin, sent);
+      return;
     }
+    await _uploadEdit(localPath, throwOnError: true, quiet: true, force: true);
+  }
+
+  // ─── Edits to cached copies go back to the server ─────────────────────────
+  //
+  // A cached copy can be edited by the text editor or by another app (opened
+  // with a writable URI). What was downloaded (server size / time, and the
+  // copy's own size / time right after) is recorded per copy; a copy that
+  // differs from its record has been edited and is uploaded: when the app comes
+  // back to the foreground, at startup, and before the file is opened again.
+  // Edited copies are never evicted or downloaded over until uploaded.
+
+  Map<String, _CacheBase>? _cacheBaseMap;
+  Future<Map<String, _CacheBase>>? _cacheBaseLoad;
+  Future<void> _cacheBaseSave = Future.value();
+  final Map<String, Future<void>> _uploadingEdits = {}; // copy → its running upload
+  final Map<String, ({int size, int ms})?> _editFailures = {}; // edits whose failure was shown
+
+  Future<File> _cacheBaseFile() async =>
+      File(p.join((await getApplicationSupportDirectory()).path, 'remote_cache_versions.json'));
+
+  Future<Map<String, _CacheBase>> _bases() {
+    final m = _cacheBaseMap;
+    if (m != null) return Future.value(m);
+    return _cacheBaseLoad ??= () async {
+      final map = <String, _CacheBase>{};
+      try {
+        final f = await _cacheBaseFile();
+        if (await f.exists()) {
+          final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+          j.forEach((k, v) {
+            try {
+              map[k] = _CacheBase.fromJson(Map<String, dynamic>.from(v as Map));
+            } catch (_) {}
+          });
+        }
+      } catch (_) {}
+      return _cacheBaseMap = map;
+    }();
+  }
+
+  void _saveBases() {
+    final m = _cacheBaseMap;
+    if (m == null) return;
+    final text = jsonEncode(m.map((k, v) => MapEntry(k, v.toJson())));
+    _cacheBaseSave = _cacheBaseSave.then((_) async {
+      try {
+        final f = await _cacheBaseFile();
+        final tmp = File('${f.path}.tmp');
+        await tmp.writeAsString(text, flush: true);
+        await tmp.rename(f.path);
+      } catch (_) {}
+    });
+  }
+
+  /// Remembers that [local] now holds the server's version of [origin].
+  Future<void> _recordBase(String local, String origin, int size, DateTime? modified) async {
+    final bases = await _bases();
+    try {
+      final f = File(local);
+      bases[local] = _CacheBase(
+        origin: origin,
+        size: size,
+        modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
+        localSize: f.lengthSync(),
+        localMs: f.lastModifiedSync().millisecondsSinceEpoch,
+      );
+    } catch (_) {
+      bases.remove(local);
+    }
+    _saveBases();
+  }
+
+  Future<void> _forgetBase(String local) async {
+    if ((await _bases()).remove(local) != null) _saveBases();
+  }
+
+  /// Whether cached copy [local] was changed after it was downloaded.
+  Future<bool> _isEditedCopy(String local) async {
+    final b = (await _bases())[local];
+    if (b == null) return false;
+    try {
+      final f = File(local);
+      if (!f.existsSync()) return false;
+      // (Exact: both are this file's own time, read back after it was set)
+      return f.lengthSync() != b.localSize || f.lastModifiedSync().millisecondsSinceEpoch != b.localMs;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Uploads edited copies (app back in the foreground, startup). Forgets
+  /// records of copies that are gone.
+  Future<void> syncEditedRemoteCopies() async {
+    final bases = await _bases();
+    final gone = bases.keys.where((k) => !File(k).existsSync()).toList();
+    if (gone.isNotEmpty) {
+      gone.forEach(bases.remove);
+      _saveBases();
+    }
+    var again = false;
+    for (final local in bases.keys.toList()) {
+      if (!await _isEditedCopy(local)) continue;
+      // Still being written (an editor saving in the background): not half of it
+      final seen = _statOf(local);
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      if (_statOf(local) != seen) {
+        again = true;
+        continue;
+      }
+      await _uploadEdit(local, sweep: true);
+    }
+    if (again) _sweepEditsLater();
+  }
+
+  void _sweepEditsLater() {
+    _editSweep?.cancel();
+    _editSweep = Timer(const Duration(seconds: 4), () => unawaited(syncEditedRemoteCopies()));
+  }
+
+  /// Uploads edited copy [local] to its network file. If the file changed on
+  /// the server since it was downloaded, the server's version is kept and the
+  /// edit is uploaded next to it as "name (edited on phone).ext". Returns
+  /// whether the edit is on the server. [quiet]: no message on success.
+  /// [force]: upload even if the copy looks unchanged (the text editor just
+  /// wrote it). [sweep]: a failure is reported once per edit, not at every retry.
+  Future<bool> _uploadEdit(
+    String local, {
+    bool throwOnError = false,
+    bool quiet = false,
+    bool force = false,
+    bool sweep = false,
+  }) async {
+    final first = (await _bases())[local];
+    if (first == null) return false;
+    if (_uploadingEdits.containsKey(local)) return false;
+    final done = Completer<void>();
+    _uploadingEdits[local] = done.future;
+    final origin = first.origin;
+    final name = p.basename(origin);
+    try {
+      if (RemotePaths.connectionFor(origin) == null) {
+        throw Exception('This network connection no longer exists');
+      }
+      final folder = p.dirname(origin);
+      final listed = await _listRemote(folder);
+      // The listing waited for the connection's other transfers: the copy may
+      // have been downloaded again or evicted meanwhile
+      final b = (await _bases())[local];
+      if (b == null || b.origin != origin) {
+        if (throwOnError) throw Exception('"$name" was replaced meanwhile. Save again');
+        return false;
+      }
+      if (!force && !await _isEditedCopy(local)) return true; // nothing left to upload
+      final now = listed.where((f) => f.path == origin).firstOrNull;
+      // (b.sending: an earlier upload of this edit was cut short, so what's
+      // there is our own partial file, not a change made on the server)
+      final changed = now != null &&
+          (now.isDirectory ||
+              (!b.sending &&
+                  (now.size != b.size ||
+                      (b.modifiedMs > 0 && (now.modified.millisecondsSinceEpoch - b.modifiedMs).abs() >= 2000))));
+      if (!changed) {
+        // Same version as downloaded (or deleted there meanwhile): replace it
+        final sent = _statOf(local);
+        // Google Drive replaces a file only once the whole upload has arrived
+        var mark = !b.sending && RemotePaths.connectionFor(origin)?.type != 'GDrive';
+        await _upload(local, origin, track: true, onProgress: (_) {
+          // Under way: the server's file is being overwritten from now on
+          if (!mark) return;
+          mark = false;
+          final bases = _cacheBaseMap;
+          if (bases == null || !identical(bases[local], b)) return;
+          bases[local] = b.asSending();
+          _saveBases();
+        });
+        await _afterUpload(local, origin, sent);
+        _editFailures.remove(local);
+        if (!quiet) _notifyRemote('Uploaded your changes to "$name"');
+        return true;
+      }
+      // Changed on the server too: keep both
+      final taken = listed.map((f) => p.basename(f.path).toLowerCase()).toSet();
+      final stem = p.basenameWithoutExtension(name);
+      final ext = p.extension(name);
+      var copyName = '$stem (edited on phone)$ext';
+      for (var i = 2; taken.contains(copyName.toLowerCase()); i++) {
+        copyName = '$stem (edited on phone $i)$ext';
+      }
+      final copyPath = p.join(folder, copyName);
+      final sent = _statOf(local);
+      await _upload(local, copyPath, track: true);
+      // The cached copy isn't the original's version any more. It stays, as the
+      // copy of that new file: an editor that still has it open saves there
+      // (deleted, its next save would be a file nobody uploads). Opening the
+      // original downloads over it.
+      if (_cachedRemote.remove(origin)) notifyListeners();
+      await _afterUpload(local, copyPath, sent, mark: false);
+      _editFailures.remove(local);
+      _notifyRemote('"$name" also changed on the server. Your changes were saved as "$copyName"');
+      return true;
+    } catch (e) {
+      if (throwOnError) rethrow;
+      final edit = _statOf(local);
+      if (!sweep || !_editFailures.containsKey(local) || _editFailures[local] != edit) {
+        _notifyRemote('Could not upload your changes to "$name" (will retry): ${_errorText(e)}');
+      }
+      _editFailures[local] = edit;
+      return false;
+    } finally {
+      _uploadingEdits.remove(local);
+      done.complete();
+    }
+  }
+
+  static ({int size, int ms})? _statOf(String path) {
+    try {
+      final f = File(path);
+      return (size: f.lengthSync(), ms: f.lastModifiedSync().millisecondsSinceEpoch);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// After [local] was uploaded to [origin]: the copy is the server's new
+  /// version (server time on it, so it stays a current copy), recorded as such.
+  /// [sent]: the copy's size / time when the upload started; if it was saved
+  /// again meanwhile, that newer edit stays pending (uploaded next time).
+  /// [mark]: false if [local] isn't where [origin]'s cached copy lives (the
+  /// "(edited on phone)" file of a conflict): no mark in the list.
+  Future<void> _afterUpload(String local, String origin, ({int size, int ms})? sent, {bool mark = true}) async {
+    _remoteCacheOrigins[local] = origin; // where the text editor's next Save goes
+    final folder = p.dirname(origin);
+    FileItemModel? after;
+    try {
+      after = (await _listRemote(folder)).where((f) => f.path == origin).firstOrNull;
+    } catch (_) {}
+    final copy = File(local);
+    final modified = after?.modified;
+    final now = _statOf(local);
+    if (sent == null || now == null || now.size != sent.size || now.ms != sent.ms) {
+      // Changed during the upload: record what was sent, so it counts as edited
+      final bases = await _bases();
+      bases[local] = _CacheBase(
+        origin: origin,
+        size: after?.size ?? sent?.size ?? 0,
+        modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
+        localSize: sent?.size ?? -1,
+        localMs: sent?.ms ?? 0,
+      );
+      _saveBases();
+      if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
+      return;
+    }
+    if (modified != null && modified.millisecondsSinceEpoch > 0) {
+      try {
+        copy.setLastModifiedSync(modified);
+      } catch (_) {}
+    }
+    int size;
+    try {
+      size = after?.size ?? copy.lengthSync();
+    } catch (_) {
+      size = 0;
+    }
+    await _recordBase(local, origin, size, modified);
+    if (mark) _markCached(local, origin);
+    if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
   }
 
   static void _deleteQuietly(String path) {
@@ -3790,6 +4406,7 @@ class FileManagerProvider extends ChangeNotifier {
         final stage = '${p.join(root.path, 'stage')}/';
         await for (final e in root.list(recursive: true, followLinks: false)) {
           if (e is! File || e.path.startsWith(stage)) continue;
+          if (await _isEditedCopy(e.path)) continue; // not uploaded yet
           try {
             final size = await e.length();
             await e.delete();
@@ -3812,7 +4429,10 @@ class FileManagerProvider extends ChangeNotifier {
     final conn = RemotePaths.connectionFor(path);
     if (conn == null) return;
     final local = _cachePathFor((await _remoteCacheRoot()).path, conn.id, path);
+    // Edited copy: its changes go to the server first, or it stays
+    if (await _isEditedCopy(local) && !await _uploadEdit(local)) return;
     _deleteQuietly(local);
+    await _forgetBase(local);
     _remoteCacheOrigins.remove(local);
     if (_cachedRemote.remove(path)) notifyListeners();
   }
@@ -3852,6 +4472,7 @@ class FileManagerProvider extends ChangeNotifier {
           total += st.size;
           // The file being opened, and files of downloads still writing
           if (e.path == keep || _downloadingDirs.containsKey(p.dirname(e.path))) continue;
+          if (await _isEditedCopy(e.path)) continue; // not uploaded yet
           files.add((file: e, size: st.size, used: st.accessed.isAfter(st.modified) ? st.accessed : st.modified));
         }
         files.sort((a, b) => a.used.compareTo(b.used));
@@ -3899,9 +4520,19 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Copies / moves [sources] into [destDir] when either side is a network folder.
   /// Folders are copied recursively; name clashes get a "(1)" suffix.
-  Future<bool> _transferRemote(List<String> sources, String destDir, {required bool isCut, bool quiet = false}) async {
-    _isOperationCancelled = false;
-    progressNotifier.value = FileOperationProgress(
+  /// [hideable]: the dialog offers Hide; [startHidden]: no dialog at all, a
+  /// notification (the upload after a hidden Compress / Extract). [use]: the
+  /// caller's run, to see afterwards whether it was hidden.
+  Future<bool> _transferRemote(List<String> sources, String destDir,
+      {required bool isCut, bool quiet = false, bool? hideable, bool startHidden = false, _TransferRun? use}) async {
+    // (Started hidden: Cancel just pressed in another operation's dialog stays)
+    if (!startHidden) _isOperationCancelled = false;
+    final run = (use ?? _TransferRun(hideable: hideable ?? !quiet, isCut: isCut))..hidden = startHidden;
+    if (!startHidden) _visibleTransfer = run;
+    if (startHidden) run.holdWork(); // runs in the background from the start
+    void show(FileOperationProgress? v) => _reportRun(run, v);
+
+    show(FileOperationProgress(
       totalFiles: 1,
       currentFileIndex: 1,
       currentFileName: 'Preparing...',
@@ -3910,18 +4541,23 @@ class FileManagerProvider extends ChangeNotifier {
       eta: Duration.zero,
       totalBytes: 1,
       bytesProcessed: 0,
-    );
+    ));
 
+    // Operations list: one entry per item (a quiet copy into the cache, part
+    // of another operation, isn't listed)
+    final track = !quiet || (hideable ?? false);
+    final entries = <_TransferJob, OngoingOperation>{};
     final errors = <String>[];
     var moved = 0;
-    _remoteTransferActive = true;
+    final abort = run.aborted;
     try {
       final tempDir = (await getTemporaryDirectory()).path;
-      final existing = await _namesIn(destDir);
+      final existing = await _namesIn(destDir, abort: abort);
       final jobs = <_TransferJob>[];
       var totalBytes = 0;
 
       for (final src in sources) {
+        if (run.cancelled) throw Exception('Cancelled'); // not the items left
         final name = p.basename(src);
         if (src == destDir || destDir.startsWith('$src/')) {
           errors.add('$name: cannot copy a folder into itself');
@@ -3943,14 +4579,14 @@ class FileManagerProvider extends ChangeNotifier {
             RemotePaths.connId(src) == RemotePaths.connId(destDir) &&
             _sameSmbShareOrNotSmb(src, destDir)) {
           try {
-            await _remote(src, (c, rp) => c.rename(rp, RemotePaths.remotePath(dest)));
+            await _remote(src, (c, rp) => c.rename(rp, RemotePaths.remotePath(dest)), abort: abort);
             moved++;
             continue;
           } catch (e) {
             // A SAF folder whose app can't move documents (cloud storage):
             // copy and delete instead. Any other failure (or Cancel) is reported.
             final unsupported = e is PlatformException && e.code == 'MOVE_UNSUPPORTED';
-            if (!unsupported || _isOperationCancelled) {
+            if (!unsupported || run.cancelled) {
               errors.add('$name: ${_errorText(e)}');
               continue;
             }
@@ -3960,7 +4596,7 @@ class FileManagerProvider extends ChangeNotifier {
         final job = _TransferJob(src, dest, isDir);
         try {
           if (isDir) {
-            await _walk(src, '', job.items);
+            await _walk(src, '', job.items, abort: abort);
           } else {
             job.items.add(_TransferItem('', false, srcRemote ? _knownRemoteSize(src) : File(src).lengthSync()));
           }
@@ -3973,28 +4609,42 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       final totalFiles = jobs.fold<int>(0, (a, j) => a + j.items.where((i) => !i.isDir).length);
+      // Every item is listed from now on ("Waiting" until its turn)
+      if (track) {
+        for (final job in jobs) {
+          entries[job] = _trackItem(run, job.src, destDir, canOpen: run.hideable);
+        }
+      }
       var fileIndex = 0;
       var bytesDone = 0;
       final sw = Stopwatch()..start();
 
       for (final job in jobs) {
+        final entry = entries[job];
+        entry?.started.value = true;
+        final jobBytes = job.items.fold<int>(0, (a, b) => a + b.size);
+        var jobDone = 0;
         try {
-          if (job.isDir) await _mkdirAny(job.dest);
+          if (job.isDir) await _mkdirAny(job.dest, abort: abort);
           for (final item in job.items) {
-            if (_isOperationCancelled) throw Exception('Cancelled');
+            if (run.cancelled) throw Exception('Cancelled');
             final src = item.rel.isEmpty ? job.src : p.join(job.src, item.rel);
             final dest = item.rel.isEmpty ? job.dest : p.join(job.dest, item.rel);
             if (item.isDir) {
-              await _mkdirAny(dest);
+              await _mkdirAny(dest, abort: abort);
               continue;
             }
             fileIndex++;
             final base = bytesDone;
             void report(double frac) {
               final done = base + (item.size * frac.clamp(0.0, 1.0)).round();
+              if (entry != null) {
+                final mine = jobDone + (item.size * frac.clamp(0.0, 1.0)).round();
+                entry.progress.value = jobBytes > 0 ? mine / jobBytes : null;
+              }
               final secs = sw.elapsedMilliseconds / 1000.0;
               final speed = secs > 0 ? done / secs / (1000 * 1000) : 0.0;
-              progressNotifier.value = FileOperationProgress(
+              show(FileOperationProgress(
                 totalFiles: totalFiles,
                 currentFileIndex: fileIndex,
                 currentFileName: p.basename(src),
@@ -4005,17 +4655,18 @@ class FileManagerProvider extends ChangeNotifier {
                     : Duration.zero,
                 totalBytes: totalBytes > 0 ? totalBytes : 1,
                 bytesProcessed: done,
-              );
+              ));
             }
 
             report(0);
-            await _copyFileAny(src, dest, report, tempDir);
+            await _copyFileAny(src, dest, report, tempDir, abort: abort);
             bytesDone += item.size;
+            jobDone += item.size;
             report(1);
           }
           if (isCut) {
             if (RemotePaths.isRemote(job.src)) {
-              await _remote(job.src, (c, rp) => c.delete(rp, job.isDir));
+              await _remote(job.src, (c, rp) => c.delete(rp, job.isDir), abort: abort);
             } else if (job.isDir) {
               await Directory(job.src).delete(recursive: true);
             } else {
@@ -4024,22 +4675,29 @@ class FileManagerProvider extends ChangeNotifier {
           }
           moved++;
         } catch (e) {
-          if (_isOperationCancelled) {
+          if (run.cancelled) {
             errors.add('Cancelled');
             break;
           }
           errors.add('${p.basename(job.src)}: ${_errorText(e)}');
+        } finally {
+          // Done or failed: off the list right away
+          OperationsTracker.instance.remove(entries.remove(job));
         }
       }
     } catch (e) {
-      errors.add(_isOperationCancelled ? 'Cancelled' : _errorText(e));
+      errors.add(run.cancelled ? 'Cancelled' : _errorText(e));
     } finally {
-      _remoteTransferActive = false;
-      progressNotifier.value = null;
+      // Items never reached (Cancel, a failure before the loop): off the list
+      OperationsTracker.instance.removeAll(entries.values);
     }
 
+    final summary = errors.isNotEmpty
+        ? '${isCut ? 'Move' : 'Copy'} problem — ${errors.join('; ')}'
+        : '${isCut ? 'Moved' : 'Copied'} $moved item${moved == 1 ? '' : 's'} to ${RemotePaths.isRemote(destDir) ? RemotePaths.display(destDir) : destDir}';
+    _finishRun(run, message: summary, failed: errors.isNotEmpty);
     if (errors.isNotEmpty) {
-      _notifyRemote('${isCut ? 'Move' : 'Copy'} problem — ${errors.join('; ')}');
+      _notifyRemote(summary);
     } else if (moved > 0 && !quiet) {
       _notifyRemote('${isCut ? 'Moved' : 'Copied'} $moved item${moved == 1 ? '' : 's'}');
     }
@@ -4048,9 +4706,10 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Runs a transfer with the progress dialog, then waits until the dialog has
   /// closed so whatever opens next isn't the route that gets popped.
-  Future<bool> _withProgress(BuildContext context, Future<bool> Function() op) async {
+  Future<bool> _withProgress(BuildContext context, Future<bool> Function() op, {bool dialog = true}) async {
     final future = op(); // sets progressNotifier synchronously before its first await
-    final dialogClosed = context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
+    final dialogClosed =
+        dialog && context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
     final ok = await future;
     await dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
     return ok;
@@ -4145,12 +4804,19 @@ class FileManagerProvider extends ChangeNotifier {
       password: password,
       splitSizeMB: splitSizeMB,
       separateArchives: separateArchives,
-      onComplete: (success) async {
-        if (!success || !context.mounted) return;
+      listFor: [...paths, destFolder],
+      listDest: destFolder,
+      onComplete: (success, hidden) async {
+        if (!success) return;
+        // (The screen may be gone, also if the job was hidden and brought back
+        // from another one: the upload still has to happen, without a dialog)
+        if (!context.mounted) hidden = true;
         // Everything the job wrote: one archive, split parts or one per item
         final made = stage.listSync().whereType<File>().map((f) => f.path).where((x) => !staged.contains(x)).toList();
         if (made.isEmpty) return;
-        final up = await _withProgress(context, () => _transferRemote(made, destFolder, isCut: false, quiet: true));
+        final up = await _withProgress(
+            context, () => _transferRemote(made, destFolder, isCut: false, quiet: true, hideable: true, startHidden: hidden),
+            dialog: !hidden);
         if (up && deleteSource) await _deleteRemotePaths(paths);
         if (up) _notifyRemote('Archive saved to ${RemotePaths.display(destFolder)}');
         if (currentPath == destFolder) await loadDirectory(currentPath, showLoading: false);
@@ -4187,6 +4853,7 @@ class FileManagerProvider extends ChangeNotifier {
         archivePath: local,
         destinationDir: typed,
         password: res.password,
+        listFor: [path, typed],
       );
       return;
     }
@@ -4198,10 +4865,16 @@ class FileManagerProvider extends ChangeNotifier {
       archivePath: local,
       destinationDir: out,
       password: res.password,
-      onComplete: (success) async {
-        if (!success || !context.mounted) return;
+      listFor: [path, remoteDest],
+      listDest: p.dirname(remoteDest),
+      onComplete: (success, hidden) async {
+        if (!success) return;
+        if (!context.mounted) hidden = true; // (as for Compress)
         final up = await _withProgress(
-            context, () => _transferRemote([out], p.dirname(remoteDest), isCut: false, quiet: true));
+            context,
+            () => _transferRemote([out], p.dirname(remoteDest),
+                isCut: false, quiet: true, hideable: true, startHidden: hidden),
+            dialog: !hidden);
         if (up) _notifyRemote('Extracted to ${RemotePaths.display(p.dirname(remoteDest))}');
         await loadDirectory(currentPath, showLoading: false);
       },
@@ -4215,13 +4888,13 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Lists every file and folder under [dir] (local or remote), relative paths.
-  Future<void> _walk(String dir, String rel, List<_TransferItem> out) async {
+  Future<void> _walk(String dir, String rel, List<_TransferItem> out, {Future<void>? abort}) async {
     if (RemotePaths.isRemote(dir)) {
-      for (final c in await _listRemote(dir)) {
+      for (final c in await _listRemote(dir, abort: abort)) {
         final r = rel.isEmpty ? c.name : p.join(rel, c.name);
         if (c.isDirectory) {
           out.add(_TransferItem(r, true, 0));
-          await _walk(c.path, r, out);
+          await _walk(c.path, r, out, abort: abort);
         } else {
           out.add(_TransferItem(r, false, c.size));
         }
@@ -4240,26 +4913,28 @@ class FileManagerProvider extends ChangeNotifier {
     out.sort((a, b) => a.rel.split('/').length.compareTo(b.rel.split('/').length));
   }
 
-  Future<void> _mkdirAny(String path) async {
+  Future<void> _mkdirAny(String path, {Future<void>? abort}) async {
     if (RemotePaths.isRemote(path)) {
-      await _remote(path, (c, rp) => c.createDirectory(rp));
+      await _remote(path, (c, rp) => c.createDirectory(rp), abort: abort);
     } else {
       await Directory(path).create(recursive: true);
     }
   }
 
-  Future<void> _copyFileAny(String src, String dest, void Function(double) onProgress, String tempDir) async {
+  Future<void> _copyFileAny(String src, String dest, void Function(double) onProgress, String tempDir,
+      {Future<void>? abort}) async {
     final srcRemote = RemotePaths.isRemote(src);
     final destRemote = RemotePaths.isRemote(dest);
     if (srcRemote && !destRemote) {
-      await _remote(src, (c, rp) => c.downloadFile(rp, dest, onProgress));
+      await _remote(src, (c, rp) => c.downloadFile(rp, dest, onProgress), lane: RemoteLane.download, abort: abort);
     } else if (!srcRemote && destRemote) {
-      await _remote(dest, (c, rp) => c.uploadFile(src, rp, onProgress));
+      await _upload(src, dest, onProgress: onProgress, abort: abort);
     } else if (srcRemote && destRemote) {
       final tmp = p.join(tempDir, 'xfer_${DateTime.now().microsecondsSinceEpoch}_${p.basename(src)}');
       try {
-        await _remote(src, (c, rp) => c.downloadFile(rp, tmp, (f) => onProgress(f / 2)));
-        await _remote(dest, (c, rp) => c.uploadFile(tmp, rp, (f) => onProgress(0.5 + f / 2)));
+        await _remote(src, (c, rp) => c.downloadFile(rp, tmp, (f) => onProgress(f / 2)),
+            lane: RemoteLane.download, abort: abort);
+        await _upload(tmp, dest, onProgress: (f) => onProgress(0.5 + f / 2), abort: abort);
       } finally {
         try {
           await File(tmp).delete();
@@ -4273,7 +4948,8 @@ class FileManagerProvider extends ChangeNotifier {
 
   Future<void> moveItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
     if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
-      await _transferRemote([sourcePath], destFolderPath, isCut: true);
+      // (No progress dialog here, so nothing to hide)
+      await _transferRemote([sourcePath], destFolderPath, isCut: true, hideable: false);
       await loadDirectory(currentPath, showLoading: false);
       return;
     }
@@ -4296,6 +4972,14 @@ class FileManagerProvider extends ChangeNotifier {
     activeTab.isLoading = true;
     notifyListeners();
 
+    // Operations list (no figure to show: a plain file system copy)
+    final entry = OperationsTracker.instance.add(
+      kind: OperationKind.move,
+      name: p.basename(sourcePath),
+      destination: displayLocation(destFolderPath),
+      storages: () => {storageKeyFor(sourcePath), storageKeyFor(destFolderPath)},
+      started: true,
+    );
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
@@ -4340,6 +5024,8 @@ class FileManagerProvider extends ChangeNotifier {
           SnackBar(content: Text('Failed to move item: $e')),
         );
       }
+    } finally {
+      OperationsTracker.instance.remove(entry);
     }
 
     await loadDirectory(currentPath, showLoading: false, clearCache: true);
@@ -4359,7 +5045,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   Future<void> copyItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
     if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
-      await _transferRemote([sourcePath], destFolderPath, isCut: false);
+      await _transferRemote([sourcePath], destFolderPath, isCut: false, hideable: false);
       await loadDirectory(currentPath, showLoading: false);
       return;
     }
@@ -4382,6 +5068,14 @@ class FileManagerProvider extends ChangeNotifier {
     activeTab.isLoading = true;
     notifyListeners();
 
+    // Operations list (no figure to show: a plain file system copy)
+    final entry = OperationsTracker.instance.add(
+      kind: OperationKind.copy,
+      name: p.basename(sourcePath),
+      destination: displayLocation(destFolderPath),
+      storages: () => {storageKeyFor(sourcePath), storageKeyFor(destFolderPath)},
+      started: true,
+    );
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
@@ -4416,6 +5110,8 @@ class FileManagerProvider extends ChangeNotifier {
           SnackBar(content: Text('Failed to copy item: $e')),
         );
       }
+    } finally {
+      OperationsTracker.instance.remove(entry);
     }
 
     await loadDirectory(currentPath, showLoading: false, clearCache: true);
@@ -4459,4 +5155,76 @@ class _TransferJob {
   final bool isDir;
   final List<_TransferItem> items = [];
   _TransferJob(this.src, this.dest, this.isDir);
+}
+
+/// What a cached network file copy was when downloaded (or last uploaded).
+class _CacheBase {
+  final String origin; // virtual path of the network file
+  final int size; // on the server
+  final int modifiedMs; // on the server; 0 = unknown
+  final int localSize;
+  final int localMs; // the copy's mtime then
+  final bool sending; // an upload over the server's file began and hasn't finished
+  const _CacheBase({
+    required this.origin,
+    required this.size,
+    required this.modifiedMs,
+    required this.localSize,
+    required this.localMs,
+    this.sending = false,
+  });
+
+  _CacheBase asSending() => _CacheBase(
+      origin: origin, size: size, modifiedMs: modifiedMs, localSize: localSize, localMs: localMs, sending: true);
+
+  Map<String, dynamic> toJson() =>
+      {'o': origin, 's': size, 'm': modifiedMs, 'ls': localSize, 'lm': localMs, if (sending) 'u': 1};
+
+  factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
+        origin: j['o'] as String,
+        size: (j['s'] as num).toInt(),
+        modifiedMs: (j['m'] as num).toInt(),
+        localSize: (j['ls'] as num).toInt(),
+        localMs: (j['lm'] as num).toInt(),
+        sending: j['u'] == 1,
+      );
+}
+
+/// One copy / move (its progress dialog, or notification once hidden).
+class _TransferRun {
+  final bool hideable;
+  final bool isCut;
+  final int notificationId = ProgressNotifications.newId();
+  bool hidden = false;
+  bool wasHidden = false; // Hide was pressed at some point (it may be shown again by now)
+  bool cancelled = false;
+  final Completer<void> _abort = Completer<void>();
+
+  /// Completes at Cancel: its pending network call stops (RemoteSessions.run).
+  Future<void> get aborted => _abort.future;
+
+  void cancel() {
+    cancelled = true;
+    if (!_abort.isCompleted) _abort.complete();
+  }
+
+  bool finished = false;
+  int lastPct = -1;
+  FileOperationProgress? last; // latest progress once hidden
+  VoidCallback? onHide;
+
+  /// Counted in the background service (once, from its first Hide to its end).
+  bool _holdsWork = false;
+  void holdWork() {
+    if (_holdsWork || finished) return;
+    _holdsWork = true;
+    ProgressNotifications.beginWork();
+  }
+
+  void releaseWork() {
+    if (!_holdsWork) return;
+    _holdsWork = false;
+    ProgressNotifications.endWork();
+  }
+  _TransferRun({required this.hideable, required this.isCut});
 }

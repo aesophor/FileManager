@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'operations_tracker.dart';
+import 'progress_notifications.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'package:flutter/material.dart';
@@ -31,6 +34,20 @@ class BackgroundOperation {
   /// (with their split parts) if it's cancelled
   List<String> newOutputs = const [];
 
+  /// ZIP / TAR: this job's own worker and its messages (a job started later
+  /// must not take them over)
+  Isolate? isolate;
+  ReceivePort? port;
+
+  /// Completes when this job's progress dialog has closed.
+  Future<void> dialogClosed = Future<void>.value();
+
+  /// Lets the next queued archive job start (see _waitTurn); idempotent.
+  void Function()? releaseSlot;
+
+  /// Its entry in the folder views' operations list.
+  OngoingOperation? entry;
+
   BackgroundOperation({
     required this.id,
     required this.title,
@@ -53,7 +70,13 @@ class BackgroundArchiveService {
   BackgroundArchiveService._() {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'cancelOperationFromNotification') {
-        cancelOperation();
+        // A background copy / move's notification, or else the archive job's
+        final id = call.arguments;
+        if (id is int && ProgressNotifications.cancelFromNotification(id)) return;
+        // The archive job whose notification it is (not the one on screen)
+        for (final op in _running.toList()) {
+          if (op.id.hashCode == id) _cancel(op);
+        }
       }
     });
   }
@@ -62,10 +85,74 @@ class BackgroundArchiveService {
 
   final ValueNotifier<BackgroundOperation?> activeOperation = ValueNotifier(null);
 
-  Isolate? _activeIsolate;
-  /// Completes when the progress dialog of the running operation has closed.
-  Future<void> _dialogClosed = Future<void>.value();
-  ReceivePort? _receivePort;
+  /// Jobs started and not over yet (running or waiting their turn).
+  final Set<BackgroundOperation> _running = {};
+
+  /// Archive jobs run one at a time: each waits for the one started before it.
+  Future<void> _queueTail = Future<void>.value();
+  int _queued = 0; // jobs holding or waiting for a turn
+
+  /// Waits until the archive jobs started before [operation] are over (the
+  /// dialog says "Waiting" meanwhile). False if it was cancelled while waiting.
+  Future<bool> _waitTurn(BackgroundOperation operation) async {
+    final prev = _queueTail;
+    final done = Completer<void>();
+    _queueTail = done.future;
+    var released = false;
+    operation.releaseSlot = () {
+      if (released) return;
+      released = true;
+      _queued--;
+      // (Cancelled while waiting: the next job still waits for the one before)
+      prev.whenComplete(done.complete);
+    };
+    final waits = _queued++ > 0;
+    if (waits) {
+      operation.currentFile = 'Waiting for the previous archive job...';
+      _notifyIfShown(operation);
+    }
+    await prev;
+    if (operation.cancelled) return false;
+    if (waits) {
+      // Its turn: "Preparing..." until the first file
+      operation.currentFile = '';
+      _notifyIfShown(operation);
+    }
+    return true;
+  }
+
+  /// Lists [operation] in the operations list of each storage in [paths].
+  void _track(BuildContext context, BackgroundOperation operation, OperationKind kind, List<String> paths, String dest) {
+    FileManagerProvider? fm;
+    try {
+      fm = Provider.of<FileManagerProvider>(context, listen: false);
+    } catch (_) {}
+    operation.entry = OperationsTracker.instance.add(
+      kind: kind,
+      name: operation.archiveName,
+      destination: fm?.displayLocation(dest) ?? dest,
+      storages: () => {for (final x in paths) fm?.storageKeyFor(x) ?? '/'},
+      canOpen: () =>
+          operation.isRunningInBackground && !operation.cancelled && _running.contains(operation) && (fm?.noProgressDialog ?? true),
+      open: (ctx) => _showAgain(ctx, operation),
+    );
+  }
+
+  /// Operations list > tap: a hidden job's progress dialog comes back.
+  void _showAgain(BuildContext context, BackgroundOperation operation) {
+    if (!operation.isRunningInBackground || operation.cancelled || !_running.contains(operation)) return;
+    operation.isRunningInBackground = false;
+    _cancelNotification(operation);
+    activeOperation.value = operation;
+    operation.dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+  }
+
+  void _notifyIfShown(BackgroundOperation operation) {
+    if (identical(activeOperation.value, operation)) {
+      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+      activeOperation.notifyListeners();
+    }
+  }
 
   Future<void> startCompression({
     required BuildContext context,
@@ -77,7 +164,10 @@ class BackgroundArchiveService {
     int? splitSizeMB,
     String? password,
     bool separateArchives = false,
-    Future<void> Function(bool success)? onComplete,
+    Future<void> Function(bool success, bool hidden)? onComplete,
+    // Where the operations list shows it (network folders: not the cache copies)
+    List<String>? listFor,
+    String? listDest,
   }) async {
     final archiveName = p.basename(destinationPath);
     final operation = BackgroundOperation(
@@ -88,24 +178,33 @@ class BackgroundArchiveService {
     );
 
     activeOperation.value = operation;
+    _running.add(operation);
+    _track(context, operation, OperationKind.compress, listFor ?? [...sourcePaths, destinationPath],
+        listDest ?? p.dirname(destinationPath));
 
     // Show progress dialog
-    _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+    operation.dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+
+    // Another archive job still running: this one starts when it's over
+    if (!await _waitTurn(operation)) return;
+    operation.entry?.started.value = true;
 
     if (format == '7z') {
       return _compressNative(context, operation, sourcePaths, destinationPath, level, deleteSource, splitSizeMB, separateArchives, onComplete);
     }
 
-    _receivePort = ReceivePort();
+    final port = ReceivePort();
+    operation.port = port;
     operation.newOutputs = [
       for (final (_, dest) in compressJobs(sourcePaths, destinationPath, format, separateArchives))
         if (!File(dest).existsSync()) dest,
     ];
 
-    _activeIsolate = await Isolate.spawn(
+    try {
+      operation.isolate = await Isolate.spawn(
       _compressIsolateTask,
       {
-        'sendPort': _receivePort!.sendPort,
+        'sendPort': port.sendPort,
         'sourcePaths': sourcePaths,
         'destinationPath': destinationPath,
         'format': format,
@@ -116,8 +215,20 @@ class BackgroundArchiveService {
         'separateArchives': separateArchives,
       },
     );
+    } catch (e) {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Compression failed: $e', isError: true, onComplete: onComplete);
+      return;
+    }
+    // Cancelled while the worker was starting
+    if (operation.cancelled) {
+      operation.isolate?.kill(priority: Isolate.immediate);
+      port.close();
+      _deletePartialOutputs(operation); // it may have begun writing
+      return;
+    }
 
-    _receivePort!.listen((message) {
+    port.listen((message) {
       if (message is Map<String, dynamic>) {
         final status = message['status'] as String;
         if (status == 'progress') {
@@ -125,10 +236,10 @@ class BackgroundArchiveService {
           final currentFile = message['currentFile'] as String;
 
           operation.progress = progress;
+          operation.entry?.progress.value = progress.clamp(0.0, 1.0).toDouble();
           operation.currentFile = currentFile;
-          activeOperation.value = operation;
-          // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-          activeOperation.notifyListeners();
+          // Only its own dialog (another job may be on screen)
+          _notifyIfShown(operation);
 
           if (operation.isRunningInBackground) {
             _updateNotification(operation);
@@ -148,7 +259,9 @@ class BackgroundArchiveService {
     required String archivePath,
     required String destinationDir,
     String? password,
-    Future<void> Function(bool success)? onComplete,
+    Future<void> Function(bool success, bool hidden)? onComplete,
+    List<String>? listFor,
+    String? listDest,
   }) async {
     final archiveName = p.basename(archivePath);
     final operation = BackgroundOperation(
@@ -159,26 +272,45 @@ class BackgroundArchiveService {
     );
 
     activeOperation.value = operation;
+    _running.add(operation);
+    _track(context, operation, OperationKind.extract, listFor ?? [archivePath, destinationDir],
+        listDest ?? destinationDir);
 
-    _dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+    operation.dialogClosed = BackgroundOperationProgressDialog.show(context, this);
+
+    // Another archive job still running: this one starts when it's over
+    if (!await _waitTurn(operation)) return;
+    operation.entry?.started.value = true;
 
     if (NativeArchiveService.handles(archivePath)) {
       return _extractNative(context, operation, archivePath, destinationDir, onComplete);
     }
 
-    _receivePort = ReceivePort();
+    final port = ReceivePort();
+    operation.port = port;
 
-    _activeIsolate = await Isolate.spawn(
-      _extractIsolateTask,
-      {
-        'sendPort': _receivePort!.sendPort,
-        'archivePath': archivePath,
-        'destinationDir': destinationDir,
-        'password': password,
-      },
-    );
+    try {
+      operation.isolate = await Isolate.spawn(
+        _extractIsolateTask,
+        {
+          'sendPort': port.sendPort,
+          'archivePath': archivePath,
+          'destinationDir': destinationDir,
+          'password': password,
+        },
+      );
+    } catch (e) {
+      // ignore: use_build_context_synchronously (checks context.mounted itself)
+      _onOperationComplete(context, operation, 'Extraction failed: $e', isError: true, onComplete: onComplete);
+      return;
+    }
+    if (operation.cancelled) {
+      operation.isolate?.kill(priority: Isolate.immediate);
+      port.close();
+      return;
+    }
 
-    _receivePort!.listen((message) {
+    port.listen((message) {
       if (message is Map<String, dynamic>) {
         final status = message['status'] as String;
         if (status == 'progress') {
@@ -186,10 +318,10 @@ class BackgroundArchiveService {
           final currentFile = message['currentFile'] as String;
 
           operation.progress = progress;
+          operation.entry?.progress.value = progress.clamp(0.0, 1.0).toDouble();
           operation.currentFile = currentFile;
-          activeOperation.value = operation;
-          // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-          activeOperation.notifyListeners();
+          // Only its own dialog (another job may be on screen)
+          _notifyIfShown(operation);
 
           if (operation.isRunningInBackground) {
             _updateNotification(operation);
@@ -214,7 +346,7 @@ class BackgroundArchiveService {
     bool deleteSource,
     int? splitSizeMB,
     bool separateArchives,
-    Future<void> Function(bool success)? onComplete,
+    Future<void> Function(bool success, bool hidden)? onComplete,
   ) async {
     operation.currentFile = 'Scanning files...';
     // One archive, or one per item next to the chosen destination
@@ -236,6 +368,7 @@ class BackgroundArchiveService {
             if (operation.cancelled) return;
             final f = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
             operation.progress = (k + f) / jobs.length;
+            operation.entry?.progress.value = operation.progress;
             operation.currentFile = file;
             if (activeOperation.value == operation) {
               // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
@@ -257,7 +390,8 @@ class BackgroundArchiveService {
         }
       }
     } on ArchiveCancelledException {
-      return; // cancelOperation already cleaned up
+      _cancel(operation); // (already done by Cancel: makes sure the queue moves on)
+      return;
     } catch (e) {
       error = e.toString();
     } finally {
@@ -279,7 +413,7 @@ class BackgroundArchiveService {
     BackgroundOperation operation,
     String archivePath,
     String destinationDir,
-    Future<void> Function(bool success)? onComplete,
+    Future<void> Function(bool success, bool hidden)? onComplete,
   ) async {
     final opId = NativeArchiveService.newOperationId();
     operation.nativeId = opId;
@@ -293,6 +427,7 @@ class BackgroundArchiveService {
         onProgress: (done, total, file) {
           if (operation.cancelled) return;
           operation.progress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+          operation.entry?.progress.value = operation.progress;
           operation.currentFile = file;
           // Another operation may have taken the dialog since "Run in background"
           if (activeOperation.value == operation) {
@@ -303,7 +438,8 @@ class BackgroundArchiveService {
         },
       );
     } on ArchiveCancelledException {
-      return; // cancelOperation already cleaned up
+      _cancel(operation); // (already done by Cancel: makes sure the queue moves on)
+      return;
     } catch (e) {
       error = e.toString();
     } finally {
@@ -320,32 +456,44 @@ class BackgroundArchiveService {
     }
   }
 
-  void cancelOperation() {
-    // Only the operation on screen: a RAR running in the background isn't touched
-    final current = activeOperation.value;
-    if (current != null) {
-      current.cancelled = true;
-      final nativeId = current.nativeId;
-      if (nativeId != null) {
-        NativeArchiveService.cancel(nativeId);
-        _cancelNotification(current);
-        activeOperation.value = null;
-        return;
-      }
-    }
-    // immediate: the work runs synchronously, so a beforeNextEvent kill only
-    // landed after the archive was written (and the sources deleted)
-    _activeIsolate?.kill(priority: Isolate.immediate);
-    _activeIsolate = null;
-    _receivePort?.close();
-    _receivePort = null;
+  /// Hidden operations counted in the background service (keeps the app alive).
+  final Set<BackgroundOperation> _working = {};
 
-    final operation = activeOperation.value;
-    if (operation != null) {
+  void _holdWork(BackgroundOperation operation) {
+    if (_working.add(operation)) ProgressNotifications.beginWork();
+  }
+
+  void _releaseWork(BackgroundOperation operation) {
+    if (_working.remove(operation)) ProgressNotifications.endWork();
+  }
+
+  /// Cancel in the progress dialog: the job on screen (one hidden earlier keeps going).
+  void cancelOperation() {
+    final current = activeOperation.value;
+    if (current != null) _cancel(current);
+  }
+
+  void _cancel(BackgroundOperation operation) {
+    if (operation.cancelled) return;
+    operation.cancelled = true;
+    _running.remove(operation);
+    OperationsTracker.instance.remove(operation.entry);
+    _releaseWork(operation);
+    final nativeId = operation.nativeId;
+    if (nativeId != null) {
+      NativeArchiveService.cancel(nativeId);
+    } else if (operation.isolate != null || operation.port != null) {
+      // immediate: the work runs synchronously, so a beforeNextEvent kill only
+      // landed after the archive was written (and the sources deleted)
+      operation.isolate?.kill(priority: Isolate.immediate);
+      operation.isolate = null;
+      operation.port?.close();
+      operation.port = null;
       _deletePartialOutputs(operation);
-      _cancelNotification(operation);
-      activeOperation.value = null;
     }
+    _cancelNotification(operation);
+    if (identical(activeOperation.value, operation)) activeOperation.value = null;
+    operation.releaseSlot?.call(); // the next queued job may start
   }
 
   /// Removes what a cancelled ZIP / TAR run may have half written.
@@ -367,16 +515,15 @@ class BackgroundArchiveService {
     final operation = activeOperation.value;
     if (operation == null) return;
 
+    // Hidden from now on: the job can end while the permission prompt is up
+    operation.isRunningInBackground = true;
+    _holdWork(operation);
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    activeOperation.notifyListeners();
     final status = await Permission.notification.request();
-    if (status.isGranted) {
-      operation.isRunningInBackground = true;
-      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-      activeOperation.notifyListeners();
+    // (Over meanwhile: a progress notification now would never be cleared)
+    if (status.isGranted && identical(activeOperation.value, operation) && _running.contains(operation)) {
       _updateNotification(operation);
-    } else {
-      operation.isRunningInBackground = true;
-      // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
-      activeOperation.notifyListeners();
     }
   }
 
@@ -410,57 +557,75 @@ class BackgroundArchiveService {
   /// folders upload the result from there).
   /// [native]: a RAR / 7z run, which has no isolate, so a zip job started
   /// meanwhile keeps its own.
-  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success)? onComplete, bool native = false}) async {
-    if (!native) {
-      _activeIsolate = null;
-      _receivePort?.close();
-      _receivePort = null;
-    }
+  void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success, bool hidden)? onComplete, bool native = false}) async {
+    // (Whatever fails below: the background service must be let go)
+    try {
+      // Its own worker only (another job's is untouched)
+      operation.port?.close();
+      operation.port = null;
+      operation.isolate = null;
+      _running.remove(operation);
+      OperationsTracker.instance.remove(operation.entry);
+      // The work is done: the next queued archive job can start (this one's
+      // follow-up upload doesn't hold it up)
+      operation.releaseSlot?.call();
 
-    if (operation.isRunningInBackground) {
-      if (Platform.isAndroid) {
-        final id = operation.id.hashCode;
-        await _channel.invokeMethod('showProgressNotification', {
-          'id': id,
-          'title': isError ? 'Operation Failed' : 'Successful',
-          'message': isError ? 'Compression/extraction failed.' : '${operation.archiveName} processed successfully.',
-          'progress': 100,
-          'max': 100,
-          'indeterminate': false,
-        });
-        Future.delayed(const Duration(seconds: 5), () {
-          _channel.invokeMethod('cancelNotification', {'id': id});
-        });
+      if (operation.isRunningInBackground) {
+        if (Platform.isAndroid) {
+          final id = operation.id.hashCode;
+          // (A failure here mustn't skip the rest: the dialog, the upload)
+          try {
+            await _channel.invokeMethod('showProgressNotification', {
+              'id': id,
+              'title': isError ? 'Operation Failed' : 'Successful',
+              'message': isError ? 'Compression/extraction failed.' : '${operation.archiveName} processed successfully.',
+              // (progress == max: not ongoing, no Cancel; 0 of 0: no bar either)
+              'progress': isError ? 0 : 100,
+              'max': isError ? 0 : 100,
+              'indeterminate': false,
+            });
+          } catch (_) {}
+          // A failure stays until dismissed: nothing else may tell about it
+          // (the toast is missed while the app is in the background)
+          if (!isError) {
+            Future.delayed(const Duration(seconds: 5), () {
+              _channel.invokeMethod('cancelNotification', {'id': id}).catchError((_) => null);
+            });
+          }
+        }
       }
-    }
 
-    // The screen that started this may be gone ("Run in background", then left):
-    // finish the bookkeeping anyway, just skip the UI bits
-    if (context.mounted) {
-      try {
-        final provider = Provider.of<FileManagerProvider>(context, listen: false);
-        await provider.loadDirectory(provider.currentPath, showLoading: false);
-      } catch (_) {}
-    }
+      // The screen that started this may be gone ("Run in background", then left):
+      // finish the bookkeeping anyway, just skip the UI bits
+      if (context.mounted) {
+        try {
+          final provider = Provider.of<FileManagerProvider>(context, listen: false);
+          await provider.loadDirectory(provider.currentPath, showLoading: false);
+        } catch (_) {}
+      }
 
-    if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          // White: the default dark-mode toast text is dark
-          content: Text(message, style: const TextStyle(color: Colors.white)),
-          backgroundColor: isError ? Colors.redAccent : Colors.green,
-        ),
-      );
-    }
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            // White: the default dark-mode toast text is dark
+            content: Text(message, style: const TextStyle(color: Colors.white)),
+            backgroundColor: isError ? Colors.redAccent : Colors.green,
+          ),
+        );
+      }
 
-    // Not a newer operation that took over the dialog
-    if (activeOperation.value == operation) activeOperation.value = null;
+      // Not a newer operation that took over the dialog
+      if (activeOperation.value == operation) activeOperation.value = null;
 
-    if (onComplete != null) {
-      // Wait until the progress dialog is really gone (it pops the top route), so
-      // a dialog opened by onComplete isn't the one that gets popped.
-      await _dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
-      await onComplete(!isError);
+      if (onComplete != null) {
+        // Wait until the progress dialog is really gone (it pops the top route), so
+        // a dialog opened by onComplete isn't the one that gets popped.
+        await operation.dialogClosed.timeout(const Duration(seconds: 2), onTimeout: () {});
+        // (Its hidden upload holds the service itself before this lets go)
+        await onComplete(!isError, operation.isRunningInBackground);
+      }
+    } finally {
+      _releaseWork(operation);
     }
   }
 

@@ -67,6 +67,7 @@ class FtpRemoteClient implements RemoteClient {
   static const _connectTimeout = Duration(seconds: 15);
 
   RawSocket? _sock;
+  Socket? _data; // the latest data connection (a transfer may still run on it)
   StreamSubscription<RawSocketEvent>? _sub;
   final _buf = BytesBuilder(copy: false);
   Completer<void>? _wake;
@@ -299,6 +300,10 @@ class FtpRemoteClient implements RemoteClient {
 
   @override
   Future<void> disconnect() async {
+    // A transfer still running (Cancel): it stops now. After QUIT alone the
+    // server carries it on to its end
+    _data?.destroy();
+    _data = null;
     final s = _sock;
     if (s == null) return;
     if (!_closed) {
@@ -342,9 +347,11 @@ class FtpRemoteClient implements RemoteClient {
         plain.destroy();
         throw FtpException('$command: ${r.text} (${r.code})');
       }
+      _data = plain;
       if (!_tls) return plain;
       // The server starts TLS on the data connection after accepting the command
-      return await _tlsGuard(SecureSocket.secure(plain, host: host, onBadCertificate: _onBadCertificate));
+      final Socket secure = await _tlsGuard(SecureSocket.secure(plain, host: host, onBadCertificate: _onBadCertificate));
+      return _data = secure;
     } catch (_) {
       plain.destroy();
       rethrow;

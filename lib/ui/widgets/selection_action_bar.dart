@@ -141,7 +141,9 @@ class SelectionActionBar extends StatelessWidget {
                   }
                 } else if (action == 'paste') {
                   FileOperationProgressDialog.show(context, provider);
-                  await provider.pasteFile(context);
+                  // Hidden: it ended in the background, maybe much later; what is
+                  // selected by then isn't this paste's
+                  if (!await provider.pasteFile(context)) return;
                   provider.clearSelection();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(

@@ -57,7 +57,7 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
               percent: percent,
               detail: '',
               onCancel: service.cancelOperation,
-              actionLabel: 'Run in background',
+              actionLabel: 'Hide',
               onAction: () {
                 service.runInBackground();
                 if (Navigator.canPop(context)) Navigator.pop(context);

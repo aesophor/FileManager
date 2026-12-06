@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/operations_button.dart';
 import '../widgets/unmount_dialog.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
@@ -1922,9 +1923,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   : provider.activeTab.isSearchActive
                   ? null
                   : [
+                      // Copies / moves / archive jobs on this folder's storage
+                      OperationsButton(provider: provider),
                       IconButton(
                         icon: const Icon(Icons.search),
-                        tooltip: 'Search',
+                        tooltip: 'Global Search',
                         onPressed: () {
                           provider.toggleSearchForActiveTab();
                         },
@@ -2705,8 +2708,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   GestureDetector(
                     onDoubleTap: () async {
                       FileOperationProgressDialog.show(context, provider);
-                      await provider.pasteFile(context, clearAfterPaste: false);
-                      if (context.mounted) {
+                      // (Hidden: it ended in the background; its notification tells)
+                      final shown = await provider.pasteFile(context, clearAfterPaste: false);
+                      if (shown && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
@@ -2721,11 +2725,11 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       heroTag: 'paste_here',
                       onPressed: () async {
                         FileOperationProgressDialog.show(context, provider);
-                        await provider.pasteFile(
+                        final shown = await provider.pasteFile(
                           context,
                           clearAfterPaste: true,
                         );
-                        if (context.mounted) {
+                        if (shown && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text('Pasted successfully'),

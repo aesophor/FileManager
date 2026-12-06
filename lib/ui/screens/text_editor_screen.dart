@@ -388,10 +388,11 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       } catch (_) {}
 
       // Opened from a network folder: upload the saved copy back to the server
+      // in the background (Save doesn't wait for the network)
       if (mounted) {
         final fm = context.read<FileManagerProvider>();
         if (fm.remoteOriginOf(_normalizedPath) != null) {
-          await fm.saveBackToRemote(_normalizedPath);
+          fm.uploadSavedCopy(_normalizedPath);
         }
       }
 

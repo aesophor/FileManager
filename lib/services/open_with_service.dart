@@ -88,6 +88,16 @@ class OpenWithService {
     }
   }
 
+  /// Opens [path] with Android's own app chooser. False if it couldn't.
+  static Future<bool> openSystem(String path) async {
+    try {
+      await _channel.invokeMethod('imageIntent', {'path': path, 'mime': _mimeOverride(path), 'action': 'view'});
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> _launch(String path, String packageName, String activityName) async {
     try {
       await _channel.invokeMethod('imageIntent', {

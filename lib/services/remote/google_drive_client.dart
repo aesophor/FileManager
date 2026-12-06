@@ -23,7 +23,20 @@ class GoogleDriveClient implements RemoteClient {
   /// refused). It caches and renews them, so it's asked before every request.
   final Future<String> Function(bool fresh) tokenSource;
 
-  GoogleDriveClient({required this.email, required this.tokenSource});
+  /// [cacheKey]: clients with the same key (one connection's upload / download
+  /// / browsing clients) share the path → ID cache, so a file deleted, renamed
+  /// or replaced through one isn't still the old ID for the others (an upload
+  /// would land in a trashed folder, or overwrite the renamed file).
+  GoogleDriveClient({required this.email, required this.tokenSource, String? cacheKey})
+      : _nodes = cacheKey == null ? _newNodes() : _sharedNodes.putIfAbsent(cacheKey, _newNodes);
+
+  static final Map<String, Map<String, _DriveNode>> _sharedNodes = {};
+  static Map<String, _DriveNode> _newNodes() => {'/': const _DriveNode('root', _folderMime)};
+
+  /// Empties the cache shared under [cacheKey] (session closed, account replaced).
+  static void forgetNodes(String cacheKey) => _clear(_sharedNodes[cacheKey]);
+
+  static void _clear(Map<String, _DriveNode>? nodes) => nodes?.removeWhere((k, _) => k != '/');
 
   static const _api = 'https://www.googleapis.com/drive/v3';
   static const _upload = 'https://www.googleapis.com/upload/drive/v3';
@@ -48,7 +61,7 @@ class GoogleDriveClient implements RemoteClient {
 
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   String? _token;
-  final Map<String, _DriveNode> _nodes = {'/': const _DriveNode('root', _folderMime)};
+  final Map<String, _DriveNode> _nodes;
 
   @override
   Future<void> connect() async {
@@ -57,6 +70,8 @@ class GoogleDriveClient implements RemoteClient {
 
   @override
   Future<void> disconnect() async {
+    // (Dropped after an error: like a new client, nothing cached is trusted)
+    _clear(_nodes);
     _http.close(force: true);
   }
 

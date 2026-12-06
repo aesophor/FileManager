@@ -105,7 +105,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val cancelReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == ACTION_CANCEL_OPERATION) {
-                notificationsChannel?.invokeMethod("cancelOperationFromNotification", null)
+                // Which operation: its notification id
+                notificationsChannel?.invokeMethod("cancelOperationFromNotification", intent.getIntExtra("id", -1))
             }
         }
     }
@@ -175,6 +176,15 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (!isChangingConfigurations) {
+            // The Dart side (and the hidden operations running in it) goes with this
+            // activity: drop the background service and the operations' progress
+            // notifications, which would otherwise stay "running" forever
+            try {
+                BackgroundWorkService.stop(this)
+            } catch (_: Exception) {}
+            BackgroundWorkService.clearProgressNotifications(this)
+        }
         try {
             Shizuku.removeRequestPermissionResultListener(onRequestPermissionResultListener)
         } catch (e: Exception) {
@@ -474,41 +484,53 @@ class MainActivity : FlutterFragmentActivity() {
                     val mime = call.argument<String>("mime") ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                         File(path).extension.lowercase()
                     ) ?: "*/*"
-                    android.media.MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
-                        runOnUiThread {
-                            if (uri == null) {
-                                result.error("NO_URI", "Could not resolve a content URI for $path", null)
-                                return@runOnUiThread
+                    // Cached copy of a network file (app-private): our own FileProvider URI,
+                    // writable, so an editor can save in place and the edit is uploaded
+                    val cacheCopy = try { File(path).canonicalFile } catch (_: Exception) { File(path) }
+                    val remoteCache = File(cacheDir, "remote_cache").canonicalPath + File.separator
+                    val launch = launch@{ uri: Uri?, writable: Boolean ->
+                        if (uri == null) {
+                            result.error("NO_URI", "Could not resolve a content URI for $path", null)
+                            return@launch
+                        }
+                        try {
+                            val (action, title) = when (kind) {
+                                "attach" -> Intent.ACTION_ATTACH_DATA to "Use as"
+                                "edit" -> Intent.ACTION_EDIT to "Edit with"
+                                else -> Intent.ACTION_VIEW to "Open with"
                             }
-                            try {
-                                val (action, title) = when (kind) {
-                                    "attach" -> Intent.ACTION_ATTACH_DATA to "Use as"
-                                    "edit" -> Intent.ACTION_EDIT to "Edit with"
-                                    else -> Intent.ACTION_VIEW to "Open with"
-                                }
-                                val intent = Intent(action).apply {
-                                    setDataAndType(uri, mime)
-                                    putExtra("mimeType", mime)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    if (kind == "edit") addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                }
-                                val targetPkg = call.argument<String>("packageName")
-                                val targetActivity = call.argument<String>("activityName")
-                                if (kind == "view" && targetPkg != null && targetActivity != null) {
-                                    // App picked in File Manager's own Open with chooser
-                                    intent.setClassName(targetPkg, targetActivity)
-                                    startActivity(intent)
-                                } else if (kind == "view") {
-                                    // Plain intent: Android's resolver offers "Just once / Always",
-                                    // so a default app can be set per file type
-                                    startActivity(intent)
-                                } else {
-                                    startActivity(Intent.createChooser(intent, title))
-                                }
-                                result.success(true)
-                            } catch (e: Exception) {
-                                result.error("INTENT_ERROR", e.message, null)
+                            val intent = Intent(action).apply {
+                                setDataAndType(uri, mime)
+                                putExtra("mimeType", mime)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                if (kind == "edit" || (writable && kind == "view")) addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                             }
+                            val targetPkg = call.argument<String>("packageName")
+                            val targetActivity = call.argument<String>("activityName")
+                            if (kind == "view" && targetPkg != null && targetActivity != null) {
+                                // App picked in File Manager's own Open with chooser
+                                intent.setClassName(targetPkg, targetActivity)
+                                startActivity(intent)
+                            } else if (kind == "view") {
+                                // Plain intent: Android's resolver offers "Just once / Always",
+                                // so a default app can be set per file type
+                                startActivity(intent)
+                            } else {
+                                startActivity(Intent.createChooser(intent, title))
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("INTENT_ERROR", e.message, null)
+                        }
+                    }
+                    if (cacheCopy.path.startsWith(remoteCache)) {
+                        val uri = try {
+                            androidx.core.content.FileProvider.getUriForFile(this, "$packageName.cachefiles", cacheCopy)
+                        } catch (_: Exception) { null }
+                        launch(uri, true)
+                    } else {
+                        android.media.MediaScannerConnection.scanFile(this, arrayOf(path), arrayOf(mime)) { _, uri ->
+                            runOnUiThread { launch(uri, false) }
                         }
                     }
                 }
@@ -942,18 +964,18 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
+        // A new Dart side: nothing runs yet. Progress notifications still up are
+        // from a process that was killed mid-operation (onDestroy never ran); the
+        // service, from an activity recreated without its onDestroy clean-up
+        try {
+            BackgroundWorkService.stop(this)
+        } catch (_: Exception) {}
+        BackgroundWorkService.clearProgressNotifications(this)
         notificationsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.aesophor.filemanager/notifications")
         notificationsChannel?.setMethodCallHandler { call, result ->
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channelId = "nfile_archive_channel"
-            val channelName = "NFile Archive Operations"
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shows progress of file compression and extraction"
-                }
-                notificationManager.createNotificationChannel(channel)
-            }
+            val channelId = BackgroundWorkService.CHANNEL_ID
+            BackgroundWorkService.ensureChannel(this@MainActivity)
 
             when (call.method) {
                 "showProgressNotification" -> {
@@ -971,6 +993,7 @@ class MainActivity : FlutterFragmentActivity() {
 
                     val cancelIntent = Intent(ACTION_CANCEL_OPERATION).apply {
                         setPackage(packageName)
+                        putExtra("id", id)
                     }
                     val cancelPendingIntent = PendingIntent.getBroadcast(
                         this@MainActivity,
@@ -998,6 +1021,10 @@ class MainActivity : FlutterFragmentActivity() {
                         .setContentIntent(openPendingIntent)
 
                     if (progress < max) {
+                        // Under the background-work notification. Not the result: Android
+                        // cancels a group's children with its summary, i.e. as soon as the
+                        // service stops (the result / failure would vanish right away)
+                        builder.setGroup(BackgroundWorkService.GROUP)
                         builder.addAction(android.R.drawable.ic_menu_view, "Open", openPendingIntent)
                         builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancel", cancelPendingIntent)
                     }
@@ -1009,6 +1036,13 @@ class MainActivity : FlutterFragmentActivity() {
                     }
 
                     notificationManager.notify(id, builder.build())
+                    result.success(true)
+                }
+                "backgroundWork" -> {
+                    // Hidden operations running: keep the process alive (0 = none left)
+                    val count = call.argument<Int>("count") ?: 0
+                    if (count > 0) BackgroundWorkService.start(this@MainActivity, count)
+                    else BackgroundWorkService.stop(this@MainActivity)
                     result.success(true)
                 }
                 "cancelNotification" -> {

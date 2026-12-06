@@ -1404,47 +1404,21 @@ class FileManagerProvider extends ChangeNotifier {
   String? _sourceArchiveForCut;
   List<String>? _internalSourcePathsForCut;
 
-  // Remote Clipboard support
-  bool _isRemoteClipboard = false;
-  final List<RemoteFileItem> _remoteClipboardItems = [];
-  NetworkConnectionModel? _remoteClipboardConnection;
-
-  bool get hasClipboard => _clipboardPaths.isNotEmpty || _isRemoteClipboard;
+  bool get hasClipboard => _clipboardPaths.isNotEmpty;
   List<String> get clipboardPaths => _clipboardPaths;
   bool get isCut => _isCut;
-  bool get isRemoteClipboard => _isRemoteClipboard;
-  List<RemoteFileItem> get remoteClipboardItems => _remoteClipboardItems;
-  NetworkConnectionModel? get remoteClipboardConnection => _remoteClipboardConnection;
 
   void setClipboard(List<String> paths, {required bool isCut, String? sourceArchive, List<String>? internalSourcePaths}) {
     _clipboardPaths.clear();
     _clipboardPaths.addAll(paths);
-    _isRemoteClipboard = false;
-    _remoteClipboardItems.clear();
-    _remoteClipboardConnection = null;
     _isCut = isCut;
     _sourceArchiveForCut = sourceArchive;
     _internalSourcePathsForCut = internalSourcePaths;
     notifyListeners();
   }
 
-  void setRemoteClipboard(List<RemoteFileItem> items, {required bool isCut, required NetworkConnectionModel connection}) {
-    _clipboardPaths.clear();
-    _isRemoteClipboard = true;
-    _remoteClipboardItems.clear();
-    _remoteClipboardItems.addAll(items);
-    _remoteClipboardConnection = connection;
-    _isCut = isCut;
-    _sourceArchiveForCut = null;
-    _internalSourcePathsForCut = null;
-    notifyListeners();
-  }
-
   void clearClipboard() {
     _clipboardPaths.clear();
-    _isRemoteClipboard = false;
-    _remoteClipboardItems.clear();
-    _remoteClipboardConnection = null;
     _isCut = false;
     _sourceArchiveForCut = null;
     _internalSourcePathsForCut = null;
@@ -2110,12 +2084,7 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
-    if (_clipboardPaths.isEmpty && !_isRemoteClipboard) return;
-
-    if (_isRemoteClipboard) {
-      await _pasteFromRemoteToLocal(context, clearAfterPaste);
-      return;
-    }
+    if (_clipboardPaths.isEmpty) return;
 
     if (RemotePaths.isRemote(currentPath) || _clipboardPaths.any(RemotePaths.isRemote)) {
       final sources = List<String>.from(_clipboardPaths);
@@ -2506,157 +2475,6 @@ class FileManagerProvider extends ChangeNotifier {
       activeTab.isLoading = false;
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
       notifyListeners();
-    }
-  }
-
-  Future<void> _pasteFromRemoteToLocal(BuildContext context, bool clearAfterPaste) async {
-    final conn = _remoteClipboardConnection;
-    if (conn == null) {
-      activeTab.isLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    // Same factory as the folder view (SFTP host key pinning included)
-    RemoteClient? client;
-    try {
-      client = RemoteSessions.createClient(conn);
-    } catch (_) {}
-
-    if (client == null) {
-      activeTab.isLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    try {
-      await client.connect();
-    } catch (e) {
-      debugPrint('Failed to connect to remote server for paste: $e');
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to connect to remote server: $e', style: const TextStyle(color: Colors.white)),
-            backgroundColor: Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-      activeTab.isLoading = false;
-      notifyListeners();
-      return;
-    }
-
-    try {
-      final totalFiles = _remoteClipboardItems.length;
-      progressNotifier.value = FileOperationProgress(
-        totalFiles: totalFiles,
-        currentFileIndex: 1,
-        currentFileName: 'Connecting...',
-        percentage: 0.0,
-        speedMBs: 0.0,
-        eta: Duration.zero,
-        totalBytes: 1,
-        bytesProcessed: 0,
-      );
-
-      final targetPath = currentPath;
-
-      for (int i = 0; i < _remoteClipboardItems.length; i++) {
-        if (_isOperationCancelled) {
-          throw Exception('Cancelled');
-        }
-
-        final remoteItem = _remoteClipboardItems[i];
-        final destPath = p.join(targetPath, remoteItem.name);
-
-        progressNotifier.value = FileOperationProgress(
-          totalFiles: totalFiles,
-          currentFileIndex: i + 1,
-          currentFileName: remoteItem.name,
-          percentage: (i / totalFiles),
-          speedMBs: 0.0,
-          eta: Duration.zero,
-          totalBytes: totalFiles,
-          bytesProcessed: i,
-        );
-
-        if (remoteItem.isDirectory) {
-          await _downloadRemoteDirectory(client, remoteItem.path, destPath);
-        } else {
-          await client.downloadFile(remoteItem.path, destPath, (prog) {
-            progressNotifier.value = FileOperationProgress(
-              totalFiles: totalFiles,
-              currentFileIndex: i + 1,
-              currentFileName: remoteItem.name,
-              percentage: (i + prog) / totalFiles,
-              speedMBs: 0.0,
-              eta: Duration.zero,
-              totalBytes: totalFiles,
-              bytesProcessed: i,
-            );
-          });
-        }
-
-        if (_isCut) {
-          try {
-            await client.delete(remoteItem.path, remoteItem.isDirectory);
-          } catch (e) {
-            debugPrint('Failed to delete remote item after cut: $e');
-          }
-        }
-      }
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_isCut ? 'Moved items successfully' : 'Copied items successfully'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      debugPrint('Error pasting from remote: $e');
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString().contains('Cancelled') ? 'Operation Cancelled' : 'Transfer failed: $e'),
-            backgroundColor: e.toString().contains('Cancelled') ? null : Colors.redAccent,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      try {
-        await client.disconnect();
-      } catch (_) {}
-      progressNotifier.value = null;
-      if (clearAfterPaste) {
-        clearClipboard();
-      }
-      activeTab.isLoading = false;
-      await loadDirectory(currentPath, showLoading: false, clearCache: true);
-      notifyListeners();
-    }
-  }
-
-  Future<void> _downloadRemoteDirectory(RemoteClient client, String remoteDirPath, String localDirPath) async {
-    final localDir = Directory(localDirPath);
-    if (!localDir.existsSync()) {
-      localDir.createSync(recursive: true);
-    }
-
-    final List<RemoteFileItem> remoteItems = await client.listDirectory(remoteDirPath);
-    for (final item in remoteItems) {
-      if (_isOperationCancelled) {
-        throw Exception('Cancelled');
-      }
-      final destPath = p.join(localDirPath, item.name);
-      if (item.isDirectory) {
-        await _downloadRemoteDirectory(client, item.path, destPath);
-      } else {
-        await client.downloadFile(item.path, destPath, (prog) {});
-      }
     }
   }
 
@@ -3249,7 +3067,8 @@ class FileManagerProvider extends ChangeNotifier {
       return cached.space;
     }
     late final Future<RemoteSpace?> future;
-    future = RemoteSessions.run(conn, (c) => c.getSpace(conn.rootPath))
+    // conn.rootPath as saved (WebDAV may need its trailing '/'); a SAF folder's is a URI
+    future = RemoteSessions.run(conn, (c) => c.getSpace(conn.type == 'saf' ? '/' : conn.rootPath))
         .timeout(const Duration(seconds: 20))
         .then<RemoteSpace?>((v) => v, onError: (_) {
       if (identical(_remoteSpaceCache[conn.id]?.space, future)) _remoteSpaceCache.remove(conn.id);
@@ -3263,7 +3082,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> refreshRemoteSpaces() async {
     _remoteSpaceCache.clear();
     notifyListeners();
-    await Future.wait(NetworkConnectionsService.getConnections().where(RemotePaths.isBrowsable).map(remoteSpace));
+    await Future.wait(NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').map(remoteSpace));
   }
 
   /// Opens a saved network connection in the active folder tab.
@@ -3307,6 +3126,8 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   static String _errorText(Object e) {
+    // Native errors (SAF): their message, not "PlatformException(CODE, ...)"
+    if (e is PlatformException) return e.message ?? e.code;
     final s = e.toString();
     return s.startsWith('Exception: ') ? s.substring(11) : s;
   }
@@ -3360,7 +3181,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> _loadRemoteDirectory(String path, {required bool showLoading, required int token}) async {
     final tab = activeTab;
     final conn = RemotePaths.connectionFor(path);
-    if (conn == null || !RemotePaths.isBrowsable(conn)) {
+    if (conn == null) {
       // The connection was removed: go back to internal storage.
       final fallback = _storageVolumes.isNotEmpty ? _storageVolumes.first.path : '/storage/emulated/0';
       _rootPath = fallback;
@@ -3880,10 +3701,16 @@ class FileManagerProvider extends ChangeNotifier {
           try {
             await _remote(src, (c, rp) => c.rename(rp, RemotePaths.remotePath(dest)));
             moved++;
+            continue;
           } catch (e) {
-            errors.add('$name: ${_errorText(e)}');
+            // A SAF folder whose app can't move documents (cloud storage):
+            // copy and delete instead. Any other failure (or Cancel) is reported.
+            final unsupported = e is PlatformException && e.code == 'MOVE_UNSUPPORTED';
+            if (!unsupported || _isOperationCancelled) {
+              errors.add('$name: ${_errorText(e)}');
+              continue;
+            }
           }
-          continue;
         }
 
         final job = _TransferJob(src, dest, isDir);

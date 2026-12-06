@@ -8,7 +8,6 @@ import '../screens/vault_lock_screen.dart';
 import '../../services/network_connections_service.dart';
 import '../../services/remote/remote_paths.dart';
 import '../screens/network_connection_wizard_screen.dart';
-import '../screens/remote_explorer_screen.dart';
 import '../screens/about_screen.dart';
 import '../../providers/media_provider.dart';
 import 'quick_categories_grid.dart';
@@ -147,6 +146,9 @@ class NFileDrawer extends StatelessWidget {
                                 case 'GDrive':
                                   iconData = Icons.add_to_drive_rounded;
                                   break;
+                                case 'saf':
+                                  iconData = Icons.sd_card_rounded;
+                                  break;
                                 default:
                                   iconData = Icons.wifi;
                               }
@@ -154,32 +156,21 @@ class NFileDrawer extends StatelessWidget {
                                 context,
                                 icon: iconData,
                                 title: conn.shortName,
-                                subtitle: conn.host,
+                                subtitle: conn.hostLabel,
                                 isSelected: !isHome && RemotePaths.connId(fileManager.rootPath) == conn.id,
-                                trailing: RemotePaths.isBrowsable(conn)
-                                    ? IconButton(
-                                        icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                                        tooltip: 'Unmount',
-                                        visualDensity: VisualDensity.compact,
-                                        onPressed: () async {
-                                          if (await confirmUnmount(context, conn)) setConnState(() {});
-                                        },
-                                      )
-                                    : null,
+                                trailing: IconButton(
+                                  icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                                  tooltip: 'Unmount',
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: () async {
+                                    if (await confirmUnmount(context, conn)) setConnState(() {});
+                                  },
+                                ),
                                 onTap: () {
                                   Navigator.pop(context);
-                                  if (RemotePaths.isBrowsable(conn)) {
-                                    // Browse it in the normal folder view
-                                    fileManager.openConnection(conn);
-                                    onNavigateTab?.call(1);
-                                  } else {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => RemoteExplorerScreen(connection: conn),
-                                      ),
-                                    );
-                                  }
+                                  // Browse it in the normal folder view
+                                  fileManager.openConnection(conn);
+                                  onNavigateTab?.call(1);
                                 },
                               );
                             }),

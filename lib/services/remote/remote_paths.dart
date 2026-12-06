@@ -12,9 +12,6 @@ class RemotePaths {
 
   static bool isRemote(String path) => path == prefix || path.startsWith('$prefix/');
 
-  /// Connection types that can be browsed in the folder view (SAF uses content URIs).
-  static bool isBrowsable(NetworkConnectionModel conn) => conn.type != 'saf';
-
   static String? connId(String path) {
     if (!isRemote(path)) return null;
     final rest = path.substring(prefix.length);
@@ -40,7 +37,19 @@ class RemotePaths {
   }
 
   /// Top of a connection in the folder view (Back stops here).
-  static String rootFor(NetworkConnectionModel conn) => make(conn.id, conn.rootPath);
+  /// (A SAF folder's rootPath is its tree URI; its paths start at the picked folder.)
+  static String rootFor(NetworkConnectionModel conn) => make(conn.id, conn.type == 'saf' ? '/' : conn.rootPath);
+
+  /// Host part of the shown address: the folder's name for a SAF folder, plus
+  /// "~<id>" when another SAF folder has the same name (else typed addresses
+  /// and the extract dialog could pick the wrong one).
+  static String _host(NetworkConnectionModel conn) {
+    if (conn.type != 'saf') return conn.host;
+    final name = conn.displayName;
+    final clash = NetworkConnectionsService.getConnections()
+        .any((c) => c.id != conn.id && c.type == 'saf' && c.displayName.toLowerCase() == name.toLowerCase());
+    return clash ? '$name~${conn.id}' : name;
+  }
 
   static NetworkConnectionModel? connectionFor(String path) {
     final id = connId(path);
@@ -65,7 +74,7 @@ class RemotePaths {
     final conn = connectionFor(path);
     if (conn == null) return path;
     final rp = remotePath(path);
-    return '${scheme(conn)}://${conn.host}${rp == '/' ? '' : rp}';
+    return '${scheme(conn)}://${_host(conn)}${rp == '/' ? '' : rp}';
   }
 
   /// Parses an address typed into the address bar (smb://host/share/dir) back to a
@@ -77,8 +86,7 @@ class RemotePaths {
     final host = m.group(2)!.toLowerCase();
     final rest = m.group(3) ?? '/';
     for (final c in NetworkConnectionsService.getConnections()) {
-      if (!isBrowsable(c)) continue;
-      if (scheme(c) == sch && c.host.toLowerCase() == host) {
+      if (scheme(c) == sch && _host(c).toLowerCase() == host) {
         return make(c.id, Uri.decodeFull(rest));
       }
     }

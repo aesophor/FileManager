@@ -38,6 +38,17 @@ import android.os.storage.StorageManager
 import android.os.Process
 
 class MainActivity : FlutterFragmentActivity() {
+    /** Thrown when a SAF storage can't move documents (cloud apps): Dart then copies and deletes. */
+    private class SafMoveUnsupported(message: String) : Exception(message)
+
+    /** A SAF document's display name, or null. */
+    private fun safNameOf(u: Uri): String? = try {
+        contentResolver.query(u, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    } catch (_: Exception) {
+        null
+    }
+
     private val CHANNEL = "dev.aesophor.filemanager/root_shizuku"
     private val SHIZUKU_REQUEST_CODE = 10001
     private val executor = Executors.newCachedThreadPool()
@@ -633,7 +644,7 @@ class MainActivity : FlutterFragmentActivity() {
                                 
                                 while (cursor.moveToNext()) {
                                     val childDocId = if (idIndex != -1) cursor.getString(idIndex) else ""
-                                    val childName = if (nameIndex != -1) cursor.getString(nameIndex) else "unnamed"
+                                    val childName = (if (nameIndex != -1) cursor.getString(nameIndex) else null) ?: continue
                                     val mimeType = if (mimeIndex != -1) cursor.getString(mimeIndex) else ""
                                     val size = if (sizeIndex != -1) cursor.getLong(sizeIndex) else 0L
                                     val modified = if (dateIndex != -1) cursor.getLong(dateIndex) else 0L
@@ -670,13 +681,16 @@ class MainActivity : FlutterFragmentActivity() {
                                 DocumentsContract.getTreeDocumentId(rootUri)
                             }
                             val parentUri = DocumentsContract.buildDocumentUriUsingTree(rootUri, parentDocId)
+                            // Null before Android 10 instead of an exception
                             val newUri = DocumentsContract.createDocument(
                                 contentResolver,
                                 parentUri,
                                 DocumentsContract.Document.MIME_TYPE_DIR,
                                 name
-                            )
-                            runOnUiThread { result.success(newUri?.toString()) }
+                            ) ?: throw IllegalStateException("The storage didn't create the folder")
+                            // The storage may change the name (":" -> "_", a taken name -> "name (1)")
+                            val made = mapOf("uri" to newUri.toString(), "name" to (safNameOf(newUri) ?: name))
+                            runOnUiThread { result.success(made) }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("CREATE_ERROR", e.message, null) }
                         }
@@ -691,7 +705,11 @@ class MainActivity : FlutterFragmentActivity() {
                             val docId = DocumentsContract.getDocumentId(Uri.parse(uriStr))
                             val docUri = DocumentsContract.buildDocumentUriUsingTree(rootUri, docId)
                             val deleted = DocumentsContract.deleteDocument(contentResolver, docUri)
-                            runOnUiThread { result.success(deleted) }
+                            if (deleted) {
+                                runOnUiThread { result.success(true) }
+                            } else {
+                                runOnUiThread { result.error("DELETE_ERROR", "The storage refused to delete it", null) }
+                            }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("DELETE_ERROR", e.message, null) }
                         }
@@ -721,46 +739,170 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                 }
+                "releasePermission" -> {
+                    // Unmounted: give back the persisted access to the picked folder
+                    val rootUriStr = call.argument<String>("rootUri") ?: ""
+                    try {
+                        contentResolver.releasePersistableUriPermission(
+                            Uri.parse(rootUriStr),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        )
+                    } catch (_: Exception) {}
+                    result.success(true)
+                }
+                "rename" -> {
+                    // Rename and / or move a document inside the picked tree.
+                    // Parents are document URIs, "" for the picked folder itself.
+                    val rootUriStr = call.argument<String>("rootUri") ?: ""
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    val oldParentStr = call.argument<String>("oldParentUri") ?: ""
+                    val newParentStr = call.argument<String>("newParentUri") ?: ""
+                    val newName = call.argument<String>("newName") ?: ""
+                    executor.execute {
+                        try {
+                            val rootUri = Uri.parse(rootUriStr)
+                            fun docUri(s: String) = DocumentsContract.buildDocumentUriUsingTree(
+                                rootUri,
+                                if (s.isNotEmpty()) DocumentsContract.getDocumentId(Uri.parse(s))
+                                else DocumentsContract.getTreeDocumentId(rootUri)
+                            )
+                            fun renameTo(u: Uri, name: String) = DocumentsContract.renameDocument(contentResolver, u, name)
+                                ?: throw IllegalStateException("This storage can't rename files")
+                            // A name nothing else uses: a step for moves (the target folder may
+                            // have the old name) and case-only renames (storage that ignores case
+                            // would otherwise answer with "name (1)")
+                            fun tempName() = ".fm-${System.nanoTime()}"
+
+                            var current = docUri(uriStr)
+                            val oldName = safNameOf(current)
+                            val oldParent = docUri(oldParentStr)
+                            val newParent = docUri(newParentStr)
+                            var moved = false
+                            if (oldParentStr != newParentStr) {
+                                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+                                    throw SafMoveUnsupported("Moving needs Android 7 or newer")
+                                }
+                                val renamedFirst = newName.isNotEmpty() && newName != oldName
+                                if (renamedFirst) current = renameTo(current, tempName())
+                                try {
+                                    current = DocumentsContract.moveDocument(contentResolver, current, oldParent, newParent)
+                                        ?: throw SafMoveUnsupported("This storage can't move files")
+                                    moved = true
+                                } catch (e: Exception) {
+                                    // Put the old name back before reporting it
+                                    if (renamedFirst && oldName != null) {
+                                        try {
+                                            renameTo(current, oldName)
+                                        } catch (_: Exception) {
+                                            // Not a plain "can't move": copy + delete would fail too
+                                            throw IllegalStateException(
+                                                "${e.message}; the item was left as \"${safNameOf(current)}\""
+                                            )
+                                        }
+                                    }
+                                    throw if (e is UnsupportedOperationException) SafMoveUnsupported(e.message ?: "This storage can't move files") else e
+                                }
+                            } else if (newName.equals(oldName, ignoreCase = true) && newName != oldName) {
+                                current = renameTo(current, tempName())
+                            }
+                            if (newName.isNotEmpty() && newName != safNameOf(current)) {
+                                try {
+                                    current = renameTo(current, newName)
+                                } catch (e: Exception) {
+                                    // Undo: back to the old folder and the old name, so nothing is
+                                    // left moved, or hidden under the temp name
+                                    var undone = false
+                                    try {
+                                        if (moved) {
+                                            // Null (before Android 10) means it didn't move back
+                                            current = DocumentsContract.moveDocument(contentResolver, current, newParent, oldParent)
+                                                ?: throw IllegalStateException("move back failed")
+                                        }
+                                        if (oldName != null && safNameOf(current) != oldName) current = renameTo(current, oldName)
+                                        undone = true
+                                    } catch (_: Exception) {}
+                                    throw if (undone) e else IllegalStateException(
+                                        "${e.message}; the item was left as \"${safNameOf(current)}\""
+                                    )
+                                }
+                            }
+                            val done = mapOf("uri" to current.toString(), "name" to (safNameOf(current) ?: newName))
+                            runOnUiThread { result.success(done) }
+                        } catch (e: SafMoveUnsupported) {
+                            runOnUiThread { result.error("MOVE_UNSUPPORTED", e.message, null) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("RENAME_ERROR", e.message, null) }
+                        }
+                    }
+                }
                 "uploadFile" -> {
                     val rootUriStr = call.argument<String>("rootUri") ?: ""
                     val parentUriStr = call.argument<String>("parentUri") ?: ""
                     val localPath = call.argument<String>("localPath") ?: ""
                     val fileName = call.argument<String>("fileName") ?: "file"
+                    val existingStr = call.argument<String>("existingUri") ?: ""
                     executor.execute {
                         try {
                             val rootUri = Uri.parse(rootUriStr)
+                            fun copyInto(target: Uri, mode: String) {
+                                val out = contentResolver.openOutputStream(target, mode)
+                                    ?: throw IllegalStateException("The storage didn't open the file for writing")
+                                out.use { o -> File(localPath).inputStream().use { it.copyTo(o) } }
+                            }
+                            if (existingStr.isNotEmpty()) {
+                                // Replace an existing file's content in place (truncated first, like
+                                // an overwrite on the other protocols); it stays the same document.
+                                // Some storage apps refuse "wt": plain "w" then.
+                                val target = DocumentsContract.buildDocumentUriUsingTree(
+                                    rootUri, DocumentsContract.getDocumentId(Uri.parse(existingStr))
+                                )
+                                try {
+                                    copyInto(target, "wt")
+                                } catch (e: Exception) {
+                                    // Mode "wt" refused (some storage apps): write through a
+                                    // read-write descriptor and cut off what's left of the old
+                                    // content, since "w" alone doesn't always truncate
+                                    val pfd = contentResolver.openFileDescriptor(target, "rw")
+                                    if (pfd != null) {
+                                        pfd.use { fd ->
+                                            FileOutputStream(fd.fileDescriptor).use { o ->
+                                                File(localPath).inputStream().use { it.copyTo(o) }
+                                                o.channel.truncate(o.channel.position())
+                                            }
+                                        }
+                                    } else {
+                                        copyInto(target, "w")
+                                    }
+                                }
+                                val done = mapOf("uri" to target.toString(), "name" to (safNameOf(target) ?: fileName))
+                                runOnUiThread { result.success(done) }
+                                return@execute
+                            }
                             val parentDocId = if (parentUriStr.isNotEmpty()) {
                                 DocumentsContract.getDocumentId(Uri.parse(parentUriStr))
                             } else {
                                 DocumentsContract.getTreeDocumentId(rootUri)
                             }
                             val parentUri = DocumentsContract.buildDocumentUriUsingTree(rootUri, parentDocId)
-                            
+
                             val ext = fileName.substringAfterLast(".", "")
                             val mimeType = if (ext.isNotEmpty()) {
                                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.lowercase()) ?: "application/octet-stream"
                             } else {
                                 "application/octet-stream"
                             }
-                            
-                            val docUri = DocumentsContract.createDocument(
-                                contentResolver,
-                                parentUri,
-                                mimeType,
-                                fileName
-                            )
-                            
-                            if (docUri != null) {
-                                val file = File(localPath)
-                                contentResolver.openOutputStream(docUri)?.use { outputStream ->
-                                    file.inputStream().use { inputStream ->
-                                        inputStream.copyTo(outputStream)
-                                    }
-                                }
-                                runOnUiThread { result.success(true) }
-                            } else {
-                                runOnUiThread { result.error("UPLOAD_ERROR", "Failed to create document in tree", null) }
+
+                            val docUri = DocumentsContract.createDocument(contentResolver, parentUri, mimeType, fileName)
+                                ?: throw IllegalStateException("The storage didn't create the file")
+                            try {
+                                copyInto(docUri, "w")
+                            } catch (e: Exception) {
+                                // Don't leave a half-written file behind
+                                try { DocumentsContract.deleteDocument(contentResolver, docUri) } catch (_: Exception) {}
+                                throw e
                             }
+                            val done = mapOf("uri" to docUri.toString(), "name" to (safNameOf(docUri) ?: fileName))
+                            runOnUiThread { result.success(done) }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("UPLOAD_ERROR", e.message, null) }
                         }

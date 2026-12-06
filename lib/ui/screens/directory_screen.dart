@@ -31,7 +31,6 @@ import '../widgets/pane_browser.dart';
 import '../widgets/nfile_address_bar.dart';
 import '../../services/network_connections_service.dart';
 import 'network_connection_wizard_screen.dart';
-import 'remote_explorer_screen.dart';
 import '../../services/open_with_service.dart';
 import '../../services/remote/remote_paths.dart';
 import '../widgets/info_dialog.dart';
@@ -1270,18 +1269,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     ...connections.map((conn) {
                       IconData iconData;
                       switch (conn.type) {
-                        case 'Google Drive':
-                          iconData = Icons.cloud_circle_rounded;
-                          break;
-                        case 'Dropbox':
-                          iconData = Icons.folder_shared_rounded;
-                          break;
-                        case 'OneDrive':
-                          iconData = Icons.cloud_queue_rounded;
-                          break;
-                        case 'Box':
-                          iconData = Icons.all_inbox_rounded;
-                          break;
                         case 'LAN/SMB':
                           iconData = Icons.dns_rounded;
                           break;
@@ -1296,6 +1283,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           break;
                         case 'GDrive':
                           iconData = Icons.add_to_drive_rounded;
+                          break;
+                        case 'saf':
+                          iconData = Icons.sd_card_rounded;
                           break;
                         default:
                           iconData = Icons.wifi;
@@ -1365,17 +1355,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         onTap: () {
                           Navigator.pop(ctx);
-                          if (RemotePaths.isBrowsable(conn)) {
-                            provider.openConnection(conn);
-                          } else {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    RemoteExplorerScreen(connection: conn),
-                              ),
-                            );
-                          }
+                          provider.openConnection(conn);
                         },
                       );
                     }),

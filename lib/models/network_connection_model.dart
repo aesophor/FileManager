@@ -55,8 +55,12 @@ class NetworkConnectionModel {
       'WebDav' => protocol == 'https' ? 'https' : 'http',
       _ => null,
     };
+    if (type == 'saf') return hostLabel;
     return scheme == null ? host : '$scheme://$host';
   }
+
+  /// Host / account line under the name (drawer): a SAF folder has no host.
+  String get hostLabel => type == 'saf' ? 'Android folder (SAF)' : host;
 
   Map<String, dynamic> toJson() => {
         'id': id,

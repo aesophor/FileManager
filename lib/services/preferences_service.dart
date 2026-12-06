@@ -355,6 +355,16 @@ class PreferencesService {
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
+  static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
+
+  /// Settings > Advanced > Network File Cache: MB of downloaded network files
+  /// kept for reopening (least recently used go first). 0 keeps only the last one.
+  static int getRemoteCacheLimitMB() => _prefs?.getInt(_keyRemoteCacheLimitMB) ?? 500;
+
+  static Future<void> saveRemoteCacheLimitMB(int mb) async {
+    await _prefs?.setInt(_keyRemoteCacheLimitMB, mb);
+  }
+
   static const String _keyGoogleDriveEnabled = 'experimental_google_drive';
 
   /// Settings > Advanced > Google Drive (Experimental): offer Google Drive in Connect to Server.

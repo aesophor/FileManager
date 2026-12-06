@@ -369,7 +369,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   theme,
                   icon: Icons.science_outlined,
                   title: 'Advanced',
-                  subtitle: 'Experimental features',
+                  subtitle: 'Network file cache and experimental features',
                   targetScreen: const AdvancedSettingsScreen(),
                 ),
               ] else ...[
@@ -1850,6 +1850,64 @@ class AdvancedSettingsScreen extends StatefulWidget {
 }
 
 class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
+  static String _cacheLabel(int mb) => switch (mb) {
+        0 => 'Only the last opened file',
+        >= 1024 => '${mb ~/ 1024} GB',
+        _ => '$mb MB',
+      };
+
+  void _pickCacheLimit(ThemeData theme) {
+    final current = PreferencesService.getRemoteCacheLimitMB();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                child: Text('Network File Cache', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18)),
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                child: Text(
+                  'Opened network files are kept so they reopen without downloading; past this size the least recently opened are deleted.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final mb in const [0, 100, 250, 500, 1024, 2048])
+                ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  selected: mb == current,
+                  selectedTileColor: theme.colorScheme.primary.withOpacity(0.12),
+                  title: Text('${_cacheLabel(mb)}${mb == 500 ? ' (Default)' : ''}', style: const TextStyle(fontSize: 15)),
+                  trailing: mb == current ? Icon(Icons.check_circle, color: theme.colorScheme.primary) : null,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await PreferencesService.saveRemoteCacheLimitMB(mb);
+                    if (!mounted) return;
+                    await context.read<FileManagerProvider>().trimRemoteCacheNow();
+                    // The trim runs in the background; show the new size once done
+                    await Future.delayed(const Duration(milliseconds: 500));
+                    if (mounted) setState(() {});
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _setGoogleDrive(bool val) async {
     await PreferencesService.saveGoogleDriveEnabled(val);
     if (mounted) setState(() {});
@@ -1873,6 +1931,17 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
+            FutureBuilder<int>(
+              future: context.read<FileManagerProvider>().remoteCacheBytes(),
+              builder: (context, snap) => SettingsTile(
+                icon: Icons.cached_rounded,
+                title: 'Network File Cache',
+                subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
+                    '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}'
+                    ' · opened network files kept for reopening',
+                onTap: () => _pickCacheLimit(theme),
+              ),
+            ),
             SettingsTile(
               icon: Icons.cloud_rounded,
               title: 'Google Drive (Experimental)',

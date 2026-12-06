@@ -3327,7 +3327,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Folder flag and size of every remote item listed so far (the clipboard can
   /// hold items from a folder that is no longer shown).
-  final Map<String, ({bool isDir, int size})> _remoteInfo = {};
+  final Map<String, ({bool isDir, int size, DateTime? modified})> _remoteInfo = {};
 
   /// Items of a network folder (virtual path), for the address bar's suggestions.
   Future<List<FileItemModel>> listRemoteFolder(String path) => _listRemote(path);
@@ -3347,7 +3347,7 @@ class FileManagerProvider extends ChangeNotifier {
             ))
         .toList();
     for (final f in list) {
-      _remoteInfo[f.path] = (isDir: f.isDirectory, size: f.size);
+      _remoteInfo[f.path] = (isDir: f.isDirectory, size: f.size, modified: f.modified);
     }
     return list;
   }
@@ -3414,7 +3414,7 @@ class FileManagerProvider extends ChangeNotifier {
       _sortList(filteredFiles, path);
       tab.currentPath = path;
       tab.currentFiles = [...filteredFolders, ...filteredFiles];
-      _remoteInfo[path] = (isDir: true, size: 0);
+      _remoteInfo[path] = (isDir: true, size: 0, modified: null);
     } catch (e) {
       if (tab.loadToken != token) return;
       debugPrint('Error loading remote directory: $e');
@@ -3518,13 +3518,28 @@ class FileManagerProvider extends ChangeNotifier {
       _notifyRemote(_errorText(e));
       return null;
     }
-    final cacheRoot = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache'));
-    _trimRemoteCache(cacheRoot);
+    final cacheRoot = await _remoteCacheRoot();
     final folderKey = RemotePaths.remotePath(p.dirname(path)).hashCode.toUnsigned(32).toRadixString(16);
     final dir = Directory(p.join(cacheRoot.path, conn.id, folderKey));
     await dir.create(recursive: true);
     final local = p.join(dir.path, p.basename(path));
     final size = _knownRemoteSize(path);
+
+    // Cached copy of the same version (size and server time match): no download
+    final modified = _remoteInfo[path]?.modified;
+    final known = modified != null && modified.millisecondsSinceEpoch > 0;
+    final cached = File(local);
+    try {
+      if (known && size > 0 && cached.existsSync() && cached.lengthSync() == size &&
+          cached.lastModifiedSync().difference(modified).inSeconds.abs() < 2) {
+        try {
+          cached.setLastAccessedSync(DateTime.now());
+        } catch (_) {}
+        _remoteCacheOrigins[local] = path;
+        _trimRemoteCache(cacheRoot, keep: local);
+        return local;
+      }
+    } catch (_) {}
 
     _isOperationCancelled = false;
     final sw = Stopwatch()..start();
@@ -3549,10 +3564,20 @@ class FileManagerProvider extends ChangeNotifier {
     _remoteTransferActive = true;
     try {
       await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
-      if (_isOperationCancelled) return null;
+      if (_isOperationCancelled) {
+        _deleteQuietly(local);
+        return null;
+      }
+      try {
+        // Server time on the copy: how a later open recognizes the same version
+        if (known) cached.setLastModifiedSync(modified);
+        cached.setLastAccessedSync(DateTime.now());
+      } catch (_) {}
       _remoteCacheOrigins[local] = path;
+      _trimRemoteCache(cacheRoot, keep: local);
       return local;
     } catch (e) {
+      _deleteQuietly(local);
       if (!_isOperationCancelled) _notifyRemote('Download failed: ${_errorText(e)}');
       return null;
     } finally {
@@ -3581,18 +3606,60 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  /// Removes cached remote files older than a day.
-  void _trimRemoteCache(Directory cacheRoot) {
+  static void _deleteQuietly(String path) {
+    try {
+      final f = File(path);
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
+  Future<Directory> _remoteCacheRoot() async =>
+      Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache'));
+
+  /// Bytes of downloaded network files kept in the cache (Settings shows it).
+  Future<int> remoteCacheBytes() async {
+    var total = 0;
+    try {
+      final root = await _remoteCacheRoot();
+      if (!await root.exists()) return 0;
+      await for (final e in root.list(recursive: true, followLinks: false)) {
+        if (e is File) total += await e.length();
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  /// Applies the cache limit now (after it was changed in Settings).
+  Future<void> trimRemoteCacheNow() async => _trimRemoteCache(await _remoteCacheRoot());
+
+  /// LRU cache of downloaded network files: past the size limit (Settings >
+  /// Advanced > Network File Cache) the least recently opened go first; [keep]
+  /// (the file being opened) stays. Copy / move staging folders go after a day.
+  void _trimRemoteCache(Directory cacheRoot, {String? keep}) {
+    final limit = PreferencesService.getRemoteCacheLimitMB() * 1024 * 1024;
     Future(() async {
       try {
         if (!await cacheRoot.exists()) return;
-        final cutoff = DateTime.now().subtract(const Duration(days: 1));
-        await for (final e in cacheRoot.list(recursive: true)) {
-          if (e is File && (await e.stat()).modified.isBefore(cutoff)) {
-            try {
-              await e.delete();
-            } catch (_) {}
+        final stage = '${p.join(cacheRoot.path, 'stage')}/';
+        final stageCutoff = DateTime.now().subtract(const Duration(days: 1));
+        final files = <({File file, int size, DateTime used})>[];
+        var total = 0;
+        await for (final e in cacheRoot.list(recursive: true, followLinks: false)) {
+          if (e is! File) continue;
+          final st = await e.stat();
+          if (e.path.startsWith(stage)) {
+            if (st.modified.isBefore(stageCutoff)) _deleteQuietly(e.path);
+            continue;
           }
+          total += st.size;
+          if (e.path == keep) continue;
+          files.add((file: e, size: st.size, used: st.accessed.isAfter(st.modified) ? st.accessed : st.modified));
+        }
+        files.sort((a, b) => a.used.compareTo(b.used));
+        for (final f in files) {
+          if (total <= limit) break;
+          _deleteQuietly(f.file.path);
+          total -= f.size;
         }
       } catch (_) {}
     });

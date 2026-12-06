@@ -3329,6 +3329,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// hold items from a folder that is no longer shown).
   final Map<String, ({bool isDir, int size})> _remoteInfo = {};
 
+  /// Items of a network folder (virtual path), for the address bar's suggestions.
+  Future<List<FileItemModel>> listRemoteFolder(String path) => _listRemote(path);
+
   Future<List<FileItemModel>> _listRemote(String path) async {
     final items = await _remote(path, (c, rp) => c.listDirectory(rp), retry: true);
     final list = items

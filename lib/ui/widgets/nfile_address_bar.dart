@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
 import '../../models/folder_tab_model.dart';
+import '../../models/file_item_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
@@ -86,6 +87,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
 
   void _startEditing() {
     final provider = context.read<FileManagerProvider>();
+    _remoteListings.clear(); // fresh network listings each time
     setState(() {
       _isEditing = true;
       _controller.text = _shownPath(provider);
@@ -173,13 +175,8 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
   Future<void> _fetchSuggestions() async {
     final provider = context.read<FileManagerProvider>();
     final input = _controller.text.trim();
-    // No folder suggestions for network addresses
     if (input.contains('://') || RemotePaths.isRemote(input)) {
-      setState(() {
-        _suggestions = [];
-        _isLoadingSuggestions = false;
-      });
-      _overlayEntry?.markNeedsBuild();
+      await _fetchRemoteSuggestions(input);
       return;
     }
     if (input.isEmpty) {
@@ -264,6 +261,65 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
       });
       _overlayEntry?.markNeedsBuild();
     }
+  }
+
+  /// Suggestions for a network address (smb://host/share/di...): the items of
+  /// the folder being typed, as addresses. Listings are cached while editing.
+  final Map<String, List<FileItemModel>> _remoteListings = {};
+
+  Future<void> _fetchRemoteSuggestions(String input) async {
+    final provider = context.read<FileManagerProvider>();
+    final typed = input;
+    if (RemotePaths.isRemote(input)) input = RemotePaths.display(input);
+    final m = RegExp(r'^([a-zA-Z]+://[^/]+)(/.*)?$').firstMatch(input);
+    String? parent;
+    var query = '';
+    if (m != null) {
+      final base = m.group(1)!;
+      final rest = m.group(2) ?? '';
+      String parentRest;
+      if (rest.isEmpty || rest == '/') {
+        parentRest = '/';
+      } else if (rest.endsWith('/')) {
+        parentRest = rest.substring(0, rest.length - 1);
+      } else {
+        parentRest = p.posix.dirname(rest);
+        query = p.posix.basename(rest).toLowerCase();
+      }
+      parent = RemotePaths.parseDisplay('$base$parentRest');
+    }
+
+    final results = <FileSystemEntity>[];
+    if (parent != null) {
+      var items = _remoteListings[parent];
+      if (items == null) {
+        setState(() => _isLoadingSuggestions = true);
+        _overlayEntry?.markNeedsBuild();
+        try {
+          items = await provider.listRemoteFolder(parent).timeout(const Duration(seconds: 15));
+          _remoteListings[parent] = items;
+        } catch (e) {
+          debugPrint('Remote suggestions error: $e');
+        }
+      }
+      for (final item in items ?? const <FileItemModel>[]) {
+        if (!provider.showHiddenFiles && item.name.startsWith('.')) continue;
+        if (query.isNotEmpty && !item.name.toLowerCase().startsWith(query)) continue;
+        final address = RemotePaths.display(item.path);
+        results.add(item.isDirectory ? Directory(address) : File(address));
+      }
+      results.sort((a, b) {
+        if ((a is Directory) != (b is Directory)) return a is Directory ? -1 : 1;
+        return p.basename(a.path).toLowerCase().compareTo(p.basename(b.path).toLowerCase());
+      });
+    }
+    // A newer keystroke already asked for something else
+    if (!mounted || _controller.text.trim() != typed) return;
+    setState(() {
+      _suggestions = results;
+      _isLoadingSuggestions = false;
+    });
+    _overlayEntry?.markNeedsBuild();
   }
 
   // --- Show Overlay Dropdown ---
@@ -382,7 +438,12 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                     } else {
                                       // Tapping a file suggestion closes editor and opens file natively!
                                       _stopEditing();
-                                      provider.openFileNatively(context, fullPath);
+                                      final remote = fullPath.contains('://') ? RemotePaths.parseDisplay(fullPath) : null;
+                                      if (remote != null) {
+                                        provider.openFile(context, remote);
+                                      } else {
+                                        provider.openFileNatively(context, fullPath);
+                                      }
                                     }
                                   },
                                 );

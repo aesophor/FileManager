@@ -85,10 +85,22 @@ class ArchiveService {
         final name = p.basename(path);
         archive.addFile(ArchiveFile(name, bytes.length, bytes));
       } else if (entity == FileSystemEntityType.directory) {
+        // Folder entries too, so empty folders survive (archiving only empty
+        // folders used to give an empty archive)
+        void addDir(String dirPath) {
+          final rel = p.relative(dirPath, from: p.dirname(path));
+          archive.addFile(ArchiveFile('$rel/', 0, <int>[])
+            ..isFile = false
+            ..compress = false);
+        }
+
+        addDir(path);
         final dir = Directory(path);
         final list = dir.listSync(recursive: true);
         for (final sub in list) {
-          if (sub is File) {
+          if (sub is Directory) {
+            addDir(sub.path);
+          } else if (sub is File) {
             final relPath = p.relative(sub.path, from: p.dirname(path));
             final bytes = sub.readAsBytesSync();
             archive.addFile(ArchiveFile(relPath, bytes.length, bytes));

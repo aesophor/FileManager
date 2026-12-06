@@ -191,7 +191,7 @@ class FileItem extends StatelessWidget {
                       const PopupMenuItem(height: 40, value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
                       // Network file with a cached copy: delete the copy (the file stays on the server)
                       if (context.read<FileManagerProvider>().isRemoteCached(file.path))
-                        const PopupMenuItem(height: 40, value: 'evict', child: Row(children: [Icon(Icons.cloud_rounded, size: 20), SizedBox(width: 12), Text('Evict', style: TextStyle(fontWeight: FontWeight.w500))])),
+                        const PopupMenuItem(height: 40, value: 'evict', child: Row(children: [Icon(Icons.cloud_rounded, size: 20), SizedBox(width: 12), Text('Evict cache', style: TextStyle(fontWeight: FontWeight.w500))])),
                       // "Edit" in the built-in text editor; hidden when that editor is turned off
                       if (showShowInLocationOption)
                         const PopupMenuItem(height: 40, 

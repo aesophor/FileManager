@@ -1336,31 +1336,31 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         // No button padding: lines up with the ✓ / 🔗 icons above
                         // A bare icon (an M3 IconButton keeps a 40 px minimum size and
                         // centers the icon in it, which pushed ⏏ left of ✓ / 🔗)
-                        // ✓ for the connection being browsed, left of ⏏ (⏏ stays in
-                        // line with the icons above)
+                        // ⏏ left of the ✓ for the connection being browsed, so ✓ stays
+                        // in the ✓ column of the volumes above (like a shortcut's 🗑)
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (RemotePaths.connId(provider.rootPath) == conn.id) ...[
-                              Icon(Icons.check_circle, color: theme.colorScheme.primary),
-                              const SizedBox(width: 12),
-                            ],
                             InkResponse(
-                          radius: 20,
-                          child: Tooltip(
-                            message: 'Unmount',
-                            child: Icon(
-                              Icons.eject_rounded,
-                              size: 24,
-                              color: theme.colorScheme.onSurface.withOpacity(0.7),
+                              radius: 20,
+                              child: Tooltip(
+                                message: 'Unmount',
+                                child: Icon(
+                                  Icons.eject_rounded,
+                                  size: 24,
+                                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                ),
+                              ),
+                              onTap: () async {
+                                if (!await confirmUnmount(ctx, conn) || !ctx.mounted) return;
+                                Navigator.pop(ctx);
+                                _showStorageVolumeModal(context, provider);
+                              },
                             ),
-                          ),
-                          onTap: () async {
-                            if (!await confirmUnmount(ctx, conn) || !ctx.mounted) return;
-                            Navigator.pop(ctx);
-                            _showStorageVolumeModal(context, provider);
-                          },
-                        ),
+                            if (RemotePaths.connId(provider.rootPath) == conn.id) ...[
+                              const SizedBox(width: 12),
+                              Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                            ],
                           ],
                         ),
                         onTap: () {
@@ -1727,7 +1727,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                           Icon(Icons.cloud_rounded, size: 20),
                                           SizedBox(width: 12),
                                           Text(
-                                            'Evict',
+                                            'Evict cache',
                                             style: TextStyle(
                                               fontWeight: FontWeight.w500,
                                             ),

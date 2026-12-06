@@ -3,6 +3,7 @@ import 'dart:async';
 import '../../models/network_connection_model.dart';
 import '../network_connections_service.dart';
 import 'ftp_client.dart';
+import 'google_byo_auth.dart';
 import 'google_drive_client.dart';
 import 'lan_client.dart';
 import 'remote_client.dart';
@@ -72,7 +73,33 @@ class RemoteSessions {
           encryption: LanClient.encryptionFromProtocol(conn.protocol),
         );
       case 'GDrive':
-        return GoogleDriveClient(email: conn.host);
+        if (conn.protocol == 'byo') {
+          // The user's own OAuth client: id in username, secret + refresh token in
+          // the (Keystore-encrypted) password
+          final creds = ByoCredentials.decode(conn.password);
+          // Unreadable (restored on another phone: the Keystore key is gone)
+          if (creds.secret.isEmpty || creds.refreshToken.isEmpty) {
+            throw Exception('Set up Google Drive again: Connect to Server > Google Drive');
+          }
+          String? token;
+          var expires = DateTime(0);
+          Future<String>? refreshing; // one token request for concurrent callers
+          return GoogleDriveClient(
+            email: conn.host,
+            tokenSource: (fresh) {
+              if (!fresh && token != null && expires.isAfter(DateTime.now().add(const Duration(minutes: 1)))) {
+                return Future.value(token!);
+              }
+              return refreshing ??= GoogleByoAuth.refresh(conn.username, creds.secret, creds.refreshToken).then((r) {
+                token = r.$1;
+                expires = r.$2;
+                return r.$1;
+              }).whenComplete(() => refreshing = null);
+            },
+          );
+        }
+        // Added with the removed built-in (Play Services) sign-in
+        throw Exception('Set up Google Drive again: Connect to Server > Google Drive');
       case 'saf':
         return SafRemoteClient(rootUri: conn.rootPath);
       default:

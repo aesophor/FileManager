@@ -301,7 +301,10 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
+                              // Google Drive: the account (username holds the OAuth client id)
+                              conn.type == 'GDrive'
+                                  ? '$typeLabel · ${conn.host}'
+                                  : conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
                               style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

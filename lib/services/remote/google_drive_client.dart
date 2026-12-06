@@ -2,76 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import 'package:path/path.dart' as p;
 
 import 'remote_client.dart';
-
-/// Google sign-in on the phone (Google Play Services) for Drive access.
-class GoogleDriveAuth {
-  /// OAuth "Web application" client of the FileManager Cloud project. Android
-  /// sign-in needs it as the server client ID; no client secret is involved.
-  static const _serverClientId = '478018408726-nt6apk5oe68q4bapu0gljv8cqahjm4pd.apps.googleusercontent.com';
-  static const scopes = ['https://www.googleapis.com/auth/drive'];
-
-  static Future<void>? _init;
-
-  static Future<void> _ensureInit() =>
-      _init ??= GoogleSignIn.instance.initialize(serverClientId: _serverClientId);
-
-  /// Asks the user to pick an account and allow Drive access. Returns the account.
-  static Future<GoogleSignInAccount> signIn() async {
-    await _ensureInit();
-    final account = await GoogleSignIn.instance.authenticate(scopeHint: scopes);
-    try {
-      await account.authorizationClient.authorizeScopes(scopes);
-    } on GoogleSignInException catch (e) {
-      // Closing Google's "Access blocked" page (account not a test user of this
-      // app) also ends here as canceled
-      if (e.code == GoogleSignInExceptionCode.canceled) throw GoogleDriveAccessDenied(account.email);
-      rethrow;
-    }
-    return account;
-  }
-
-  /// An access token for [email]'s Drive. Asks Play Services for it directly
-  /// (by account email), without the sign-in step: that one opens invisible
-  /// Google screens over the app, which offline blocked every tap for 10-15 s.
-  /// Google's consent screen shows only when access was revoked / expired.
-  static Future<String> token(String email) async {
-    await _ensureInit();
-    Future<ClientAuthorizationTokenData?> request(bool prompt) =>
-        GoogleSignInPlatform.instance.clientAuthorizationTokensForScopes(
-          ClientAuthorizationTokensForScopesParameters(
-            request: AuthorizationRequestDetails(
-              scopes: scopes,
-              userId: null,
-              email: email,
-              promptIfUnauthorized: prompt,
-            ),
-          ),
-        );
-    final tokens = await request(false) ?? await request(true);
-    if (tokens == null) throw Exception('Google Drive access was not granted');
-    return tokens.accessToken;
-  }
-
-  static Future<void> clearToken(String token) async {
-    try {
-      await GoogleSignInPlatform.instance.clearAuthorizationToken(ClearAuthorizationTokenParams(accessToken: token));
-    } catch (_) {}
-  }
-}
-
-/// Drive access wasn't granted after picking [email]: refused on the consent
-/// screen, or Google blocked the account (not a test user of this build).
-class GoogleDriveAccessDenied implements Exception {
-  final String email;
-  const GoogleDriveAccessDenied(this.email);
-  @override
-  String toString() => 'Google Drive access was not granted for $email';
-}
 
 class _DriveNode {
   final String id;
@@ -85,7 +18,12 @@ class _DriveNode {
 /// Drawings appear as .docx / .xlsx / .pptx / .png and download as exports.
 class GoogleDriveClient implements RemoteClient {
   final String email;
-  GoogleDriveClient({required this.email});
+
+  /// Access tokens from the user's own OAuth client ([fresh]: the last one was
+  /// refused). It caches and renews them, so it's asked before every request.
+  final Future<String> Function(bool fresh) tokenSource;
+
+  GoogleDriveClient({required this.email, required this.tokenSource});
 
   static const _api = 'https://www.googleapis.com/drive/v3';
   static const _upload = 'https://www.googleapis.com/upload/drive/v3';
@@ -114,7 +52,7 @@ class GoogleDriveClient implements RemoteClient {
 
   @override
   Future<void> connect() async {
-    _token = await GoogleDriveAuth.token(email);
+    _token = await tokenSource(false);
   }
 
   @override
@@ -136,8 +74,9 @@ class GoogleDriveClient implements RemoteClient {
     Map<String, String> headers = const {},
     Future<void> Function(HttpClientRequest req)? body,
   }) async {
+    var fresh = false;
     for (var attempt = 0;; attempt++) {
-      _token ??= await GoogleDriveAuth.token(email);
+      _token = await tokenSource(fresh);
       final req = await _http.openUrl(method, url);
       req.headers.set('Authorization', 'Bearer $_token');
       headers.forEach(req.headers.set);
@@ -154,8 +93,8 @@ class GoogleDriveClient implements RemoteClient {
       final res = await req.close();
       if (res.statusCode == 401 && attempt == 0 && body == null) {
         await res.drain<void>();
-        await GoogleDriveAuth.clearToken(_token!);
         _token = null;
+        fresh = true;
         continue;
       }
       if (res.statusCode >= 400) {

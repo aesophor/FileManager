@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 import '../../services/preferences_service.dart';
@@ -10,8 +9,7 @@ import '../../services/remote/ftp_client.dart';
 import '../../services/remote/sftp_client.dart';
 import '../../services/remote/webdav_client.dart';
 import '../../services/remote/lan_client.dart';
-import '../../services/remote/google_drive_client.dart';
-import '../../services/remote/remote_sessions.dart';
+import 'google_drive_setup_screen.dart';
 
 class NetworkConnectionWizardScreen extends StatefulWidget {
   const NetworkConnectionWizardScreen({super.key});
@@ -100,7 +98,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       return;
     }
     if (protocol == 'GDrive') {
-      _signInGoogleDriveAndSave();
+      _setUpGoogleDrive();
       return;
     }
     setState(() {
@@ -125,81 +123,13 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
     _nextStep();
   }
 
-  /// Google Drive: Google's own account picker and consent screen, no form.
-  Future<void> _signInGoogleDriveAndSave() async {
-    try {
-      final account = await GoogleDriveAuth.signIn();
-      final email = account.email;
-      // One Google Drive at a time: another account replaces the current one
-      final existing = NetworkConnectionsService.getConnections().where((c) => c.type == 'GDrive').firstOrNull;
-      final same = existing != null && existing.host.toLowerCase() == email.toLowerCase();
-      if (!same) {
-        if (existing != null) await RemoteSessions.close(existing.id);
-        await NetworkConnectionsService.saveConnection(NetworkConnectionModel(
-          id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
-          name: '',
-          type: 'GDrive',
-          host: email,
-          port: 443,
-          username: email,
-          password: '',
-          rootPath: '/',
-          protocol: 'https',
-        ));
-      }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(same ? 'Google Drive ($email) is already added' : 'Google Drive ($email) added'),
-        behavior: SnackBarBehavior.floating,
-      ));
-      Navigator.pop(context, true);
-    } on GoogleDriveAccessDenied catch (e) {
-      if (!mounted) return;
-      _showGoogleDriveHelp(
-        'Access not granted',
-        'Google Drive access was not allowed for ${e.email}.\n\n'
-            'Google Drive support is experimental: Google only lets in the accounts the '
-            "developer added as test users of this build. If Google showed \"Access blocked\", "
-            'this account is not one of them.',
-      );
-    } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled || !mounted) return;
-      final config = e.code == GoogleSignInExceptionCode.clientConfigurationError ||
-          e.code == GoogleSignInExceptionCode.providerConfigurationError;
-      if (config) {
-        _showGoogleDriveHelp(
-          "This build can't use Google Drive",
-          "Google didn't recognize this copy of File Manager: its package name or signing key "
-              "isn't registered for Google sign-in. Builds signed with another key need their own "
-              'Google Cloud OAuth clients (see docs/google-drive.md in the source).\n\n'
-              'Details: ${e.description ?? e.code.name}',
-        );
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Google sign-in failed: ${e.description ?? e.code.name}'),
-        backgroundColor: Colors.redAccent,
-        behavior: SnackBarBehavior.floating,
-      ));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Google sign-in failed: $e'),
-        backgroundColor: Colors.redAccent,
-        behavior: SnackBarBehavior.floating,
-      ));
-    }
-  }
-
-  void _showGoogleDriveHelp(String title, String message) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(child: Text(message)),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-      ),
+  /// Google Drive: the guided setup with the user's own Google Cloud client.
+  Future<void> _setUpGoogleDrive() async {
+    final added = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const GoogleDriveSetupScreen()),
     );
+    if (added == true && mounted) Navigator.pop(context, true);
   }
 
   Future<void> _requestSafAndSave() async {

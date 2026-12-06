@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
@@ -141,7 +142,9 @@ class TextEditorScreen extends StatefulWidget {
 class _TextEditorScreenState extends State<TextEditorScreen> {
   late CodeTextEditingController _controller;
   final ScrollController _textScrollController = ScrollController();
-  final ScrollController _lineScrollController = ScrollController();
+  // The editor's text box: the gutter reads each line's position from its layout
+  final GlobalKey _editorKey = GlobalKey();
+  final GlobalKey _gutterKey = GlobalKey();
 
   final TextEditingController _findController = TextEditingController();
   final TextEditingController _replaceController = TextEditingController();
@@ -184,14 +187,6 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     _controller = CodeTextEditingController(fontSize: _fontSize);
     _detectLanguage();
     
-    _textScrollController.addListener(() {
-      if (_lineScrollController.hasClients && _textScrollController.hasClients) {
-        final offset = _textScrollController.offset;
-        if (_lineScrollController.offset != offset) {
-          _lineScrollController.jumpTo(offset);
-        }
-      }
-    });
 
     _controller.addListener(_onTextChanged);
     _loadFile();
@@ -534,7 +529,6 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     _debounceTimer?.cancel();
     _controller.dispose();
     _textScrollController.dispose();
-    _lineScrollController.dispose();
     _findController.dispose();
     _replaceController.dispose();
     super.dispose();
@@ -770,23 +764,27 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                         if (_showLineNumbers)
                           Container(
                             width: 48,
-                            padding: const EdgeInsets.only(top: 12, right: 8),
+                            padding: const EdgeInsets.only(right: 8),
                             decoration: BoxDecoration(
                               color: theme.colorScheme.surface,
                               border: Border(right: BorderSide(color: theme.dividerColor.withValues(alpha: 0.2))),
                             ),
-                            child: ListView.builder(
-                              controller: _lineScrollController,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: lineCount,
-                              itemBuilder: (context, i) => Text(
-                                '${i + 1}',
-                                textAlign: TextAlign.right,
-                                style: TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: _fontSize,
-                                  height: 1.45,
-                                  color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                            child: ClipRect(
+                              child: CustomPaint(
+                                key: _gutterKey,
+                                size: Size.infinite,
+                                painter: _GutterPainter(
+                                  editable: _findEditable,
+                                  gutter: () => _gutterKey.currentContext?.findRenderObject() as RenderBox?,
+                                  text: _controller.text,
+                                  style: TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: _fontSize,
+                                    height: 1.45,
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                                  ),
+                                  textScaler: MediaQuery.textScalerOf(context),
+                                  repaint: Listenable.merge([_textScrollController, _controller]),
                                 ),
                               ),
                             ),
@@ -800,7 +798,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                                   scrollDirection: Axis.horizontal,
                                   physics: const BouncingScrollPhysics(),
                                   child: SizedBox(
-                                    width: MediaQuery.of(context).size.width * 2.5,
+                                    // Wide enough for the longest line: no wrapping
+                                    width: _noWrapWidth(context),
                                     child: _buildTextField(theme),
                                   ),
                                 ),
@@ -862,8 +861,63 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     );
   }
 
+  RenderEditable? _findEditable() {
+    RenderEditable? find(RenderObject r) {
+      if (r is RenderEditable) return r;
+      RenderEditable? found;
+      r.visitChildren((c) => found ??= find(c));
+      return found;
+    }
+
+    final root = _editorKey.currentContext?.findRenderObject();
+    return root == null ? null : find(root);
+  }
+
+  String? _widthText;
+  double? _widthFontSize;
+  double _widthCache = 0;
+
+  /// Text width of the longest line (measured on the few longest candidates;
+  /// wide CJK characters count double), plus the field's padding and caret.
+  double _noWrapWidth(BuildContext context) {
+    final viewport = MediaQuery.of(context).size.width;
+    final text = _controller.text;
+    if (text != _widthText || _fontSize != _widthFontSize) {
+      _widthText = text;
+      _widthFontSize = _fontSize;
+      int weight(String l) {
+        var w = 0;
+        for (final c in l.runes) {
+          w += c >= 0x1100 ? 2 : 1;
+        }
+        return w;
+      }
+
+      final lines = text.split('\n')..sort((a, b) => b.length.compareTo(a.length));
+      final candidates = lines.take(50).toList()..sort((a, b) => weight(b).compareTo(weight(a)));
+      // The style the TextField really uses: the theme's (letter spacing) + ours
+      final theme = Theme.of(context);
+      final style = (theme.useMaterial3 ? theme.textTheme.bodyLarge : theme.textTheme.titleMedium)!
+          .merge(TextStyle(fontFamily: 'monospace', fontSize: _fontSize, height: 1.45));
+      var widest = 0.0;
+      for (final l in candidates.take(5)) {
+        final tp = TextPainter(
+          text: TextSpan(text: l, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        if (tp.width > widest) widest = tp.width;
+        tp.dispose();
+      }
+      _widthCache = widest;
+    }
+    // 24: horizontal padding; 3: caret space; 32: some room after the last char
+    return (_widthCache + 24 + 3 + 32).clamp(viewport, double.infinity);
+  }
+
   Widget _buildTextField(ThemeData theme) {
     return Padding(
+      key: _editorKey,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: TextField(
         controller: _controller,
@@ -885,4 +939,76 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       ),
     );
   }
+}
+
+/// Line numbers next to the editor, each at the top row of its line as the
+/// editor laid it out (a wrapped line takes several rows, a CJK row can be taller).
+class _GutterPainter extends CustomPainter {
+  _GutterPainter({
+    required this.editable,
+    required this.gutter,
+    required this.text,
+    required this.style,
+    required this.textScaler,
+    super.repaint,
+  });
+
+  final RenderEditable? Function() editable;
+  final RenderBox? Function() gutter;
+  final String text;
+  final TextStyle style;
+  final TextScaler textScaler;
+
+  static String? _startsText;
+  static List<int> _starts = const [0];
+
+  static List<int> _lineStarts(String text) {
+    if (!identical(text, _startsText) && text != _startsText) {
+      final starts = <int>[0];
+      for (var i = text.indexOf('\n'); i != -1; i = text.indexOf('\n', i + 1)) {
+        starts.add(i + 1);
+      }
+      _starts = starts;
+      _startsText = text;
+    }
+    return _starts;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ed = editable();
+    final box = gutter();
+    if (ed == null || box == null || !ed.attached || !ed.hasSize || !box.attached) return;
+    if (ed.text?.toPlainText(includeSemanticsLabels: false).length != text.length) return; // not laid out yet
+    final starts = _lineStarts(text);
+    final dy = ed.localToGlobal(Offset.zero).dy - box.localToGlobal(Offset.zero).dy;
+    double center(int line) => ed.getLocalRectForCaret(TextPosition(offset: starts[line])).center.dy + dy;
+    final row = ed.preferredLineHeight;
+
+    // First line whose row can be on screen (centers grow with the line number)
+    var lo = 0, hi = starts.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (center(mid) < -row) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    for (var i = lo; i < starts.length; i++) {
+      final c = center(i);
+      if (c - row > size.height) break;
+      final tp = TextPainter(
+        text: TextSpan(text: '${i + 1}', style: style),
+        textAlign: TextAlign.right,
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+      )..layout(minWidth: size.width, maxWidth: size.width);
+      tp.paint(canvas, Offset(0, c - tp.height / 2));
+      tp.dispose();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GutterPainter old) => true;
 }

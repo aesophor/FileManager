@@ -21,7 +21,6 @@ import 'file_grid_item.dart';
 import 'folder_grid_item.dart';
 import 'drag_drop_handler.dart';
 import 'restricted_folder_banner.dart';
-import 'selection_context_bottom_sheet.dart';
 import 'file_action_dialogs.dart';
 import 'create_archive_dialog.dart';
 import 'batch_rename_dialog.dart';
@@ -577,11 +576,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                       if (item.isDirectory) {
                                                         final itemLongPress = () {
                                                           _activatePane(provider);
-                                                          if (isSelectionMode && isSelected) {
-                                                            SelectionContextBottomSheet.show(context, provider, item.path);
-                                                          } else {
-                                                            provider.toggleSelection(item.path);
-                                                          }
+                                                          // Checked items uncheck too (no action sheet)
+                                                          provider.toggleSelection(item.path);
                                                         };
                                                         return DragDropHandler(
                                                           path: item.path,
@@ -608,11 +604,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                       } else {
                                                         final itemLongPress = () {
                                                           _activatePane(provider);
-                                                          if (isSelectionMode && isSelected) {
-                                                            SelectionContextBottomSheet.show(context, provider, item.path);
-                                                          } else {
-                                                            provider.toggleSelection(item.path);
-                                                          }
+                                                          // Checked items uncheck too (no action sheet)
+                                                          provider.toggleSelection(item.path);
                                                         };
                                                         return DragDropHandler(
                                                           path: item.path,
@@ -695,11 +688,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
 
     final itemLongPress = () {
       _activatePane(provider);
-      if (isSelectionMode && isSelected) {
-        SelectionContextBottomSheet.show(context, provider, folder.path);
-      } else {
-        provider.toggleSelection(folder.path);
-      }
+      // Checked items uncheck too (no action sheet)
+      provider.toggleSelection(folder.path);
     };
 
     return DragDropHandler(
@@ -862,11 +852,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
 
     final itemLongPress = () {
       _activatePane(provider);
-      if (isSelectionMode && isSelected) {
-        SelectionContextBottomSheet.show(context, provider, file.path);
-      } else {
-        provider.toggleSelection(file.path);
-      }
+      // Checked items uncheck too (no action sheet)
+      provider.toggleSelection(file.path);
     };
 
     return DragDropHandler(

@@ -20,7 +20,6 @@ import '../widgets/drag_drop_action_dialog.dart';
 import '../widgets/create_archive_dialog.dart';
 import '../widgets/batch_rename_dialog.dart';
 import '../widgets/selection_action_bar.dart';
-import '../widgets/selection_context_bottom_sheet.dart';
 import '../widgets/file_operation_progress_dialog.dart';
 import '../widgets/nfile_drawer.dart';
 import 'global_search_screen.dart';
@@ -1647,6 +1646,29 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                       ),
                                     );
                                   }
+                                } else if (action == 'archive') {
+                                  final targets = provider.selectedPaths.toList();
+                                  final res = await CreateArchiveDialog.show(
+                                    context,
+                                    initialName: targets.length == 1
+                                        ? archiveBaseName(targets.first)
+                                        : (p.basename(provider.currentPath).isEmpty ? 'archive' : p.basename(provider.currentPath)),
+                                    isMultiSelection: targets.length > 1,
+                                  );
+                                  if (res != null && context.mounted) {
+                                    await provider.createArchive(
+                                      archiveName: res.archiveName,
+                                      format: res.format,
+                                      compressionLevel: res.compressionLevel,
+                                      password: res.password,
+                                      splitSizeMB: res.splitSizeMB,
+                                      deleteSource: res.deleteSource,
+                                      separateArchives: res.separateArchives,
+                                      targetPaths: targets,
+                                      context: context,
+                                    );
+                                    provider.clearSelection();
+                                  }
                                 } else if (action == 'properties') {
                                   final selectedPaths = provider.selectedPaths
                                       .toList();
@@ -1679,6 +1701,21 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                         SizedBox(width: 12),
                                         Text(
                                           'Select All',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const PopupMenuItem<String>(
+                                    value: 'archive',
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.folder_zip_outlined, size: 20),
+                                        SizedBox(width: 12),
+                                        Text(
+                                          'Archive',
                                           style: TextStyle(
                                             fontWeight: FontWeight.w500,
                                           ),
@@ -2349,19 +2386,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                       .contains(item.path);
                                                   if (item.isDirectory) {
                                                     final itemLongPress = () {
-                                                      if (isSelectionMode &&
-                                                          isSelected) {
-                                                        SelectionContextBottomSheet.show(
-                                                          context,
-                                                          provider,
-                                                          item.path,
-                                                        );
-                                                      } else {
-                                                        provider
-                                                            .toggleSelection(
-                                                              item.path,
-                                                            );
-                                                      }
+                                                      // Checked items uncheck too (no action sheet)
+                                                      provider.toggleSelection(item.path);
                                                     };
                                                     return DragDropHandler(
                                                       path: item.path,
@@ -2406,19 +2432,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                     );
                                                   } else {
                                                     final itemLongPress = () {
-                                                      if (isSelectionMode &&
-                                                          isSelected) {
-                                                        SelectionContextBottomSheet.show(
-                                                          context,
-                                                          provider,
-                                                          item.path,
-                                                        );
-                                                      } else {
-                                                        provider
-                                                            .toggleSelection(
-                                                              item.path,
-                                                            );
-                                                      }
+                                                      // Checked items uncheck too (no action sheet)
+                                                      provider.toggleSelection(item.path);
                                                     };
                                                     return DragDropHandler(
                                                       path: item.path,
@@ -2478,19 +2493,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                       .contains(item.path);
                                                   if (item.isDirectory) {
                                                     final itemLongPress = () {
-                                                      if (isSelectionMode &&
-                                                          isSelected) {
-                                                        SelectionContextBottomSheet.show(
-                                                          context,
-                                                          provider,
-                                                          item.path,
-                                                        );
-                                                      } else {
-                                                        provider
-                                                            .toggleSelection(
-                                                              item.path,
-                                                            );
-                                                      }
+                                                      // Checked items uncheck too (no action sheet)
+                                                      provider.toggleSelection(item.path);
                                                     };
                                                     return DragDropHandler(
                                                       path: item.path,
@@ -2535,19 +2539,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                                     );
                                                   } else {
                                                     final itemLongPress = () {
-                                                      if (isSelectionMode &&
-                                                          isSelected) {
-                                                        SelectionContextBottomSheet.show(
-                                                          context,
-                                                          provider,
-                                                          item.path,
-                                                        );
-                                                      } else {
-                                                        provider
-                                                            .toggleSelection(
-                                                              item.path,
-                                                            );
-                                                      }
+                                                      // Checked items uncheck too (no action sheet)
+                                                      provider.toggleSelection(item.path);
                                                     };
                                                     return DragDropHandler(
                                                       path: item.path,

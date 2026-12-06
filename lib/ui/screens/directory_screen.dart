@@ -1048,18 +1048,29 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Local Storage',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: theme.colorScheme.primary,
                           ),
-                          icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                          label: const Text(
-                            'Add Shortcut',
-                            style: TextStyle(fontSize: 14),
-                          ),
+                        ),
+                        // Same size as Remote Storage's add button, in line with ✓ / 🗑
+                        IconButton(
+                          icon: const Icon(Icons.create_new_folder_outlined, size: 20),
+                          tooltip: 'Add Shortcut',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 48, height: 20),
+                          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                           onPressed: () async {
                             Navigator.pop(ctx);
                             final picked = await InternalFilePickerScreen.show(
@@ -1084,19 +1095,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  // Section title only when Remote Storage is listed below
-                  if (connections.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
-                      child: Text(
-                        'Local Storage',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
                   ...provider.storageVolumes.map((vol) {
                     final isSelected = provider.rootPath == vol.path;
                     return ListTile(
@@ -1195,15 +1193,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (isSelected) ...[
-                            Icon(
-                              Icons.check_circle,
-                              color: theme.colorScheme.primary,
-                            ),
-                            const SizedBox(width: 12),
-                          ],
-                          // Bare 24 px icon like ⏏ below; an IconButton's 40 px
-                          // box pushed it left of the ✓ / ⏏ column
+                          // 🗑 left of ✓, so ✓ stays in the ✓ column of the volumes above.
+                          // Bare 24 px icon; an IconButton's 40 px box misaligned it
                           InkResponse(
                             radius: 20,
                             child: const Tooltip(
@@ -1216,6 +1207,13 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               _showStorageVolumeModal(context, provider);
                             },
                           ),
+                          if (isSelected) ...[
+                            const SizedBox(width: 12),
+                            Icon(
+                              Icons.check_circle,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ],
                         ],
                       ),
                       onTap: () {

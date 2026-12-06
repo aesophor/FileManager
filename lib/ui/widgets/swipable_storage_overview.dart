@@ -12,7 +12,9 @@ import '../screens/network_connection_wizard_screen.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
 
-enum StorageSection { local, remote }
+/// Home sections drawn by [SwipableStorageOverview]: drives, folders picked
+/// with Android's folder picker (SAF), network storage.
+enum StorageSection { local, saf, remote }
 
 class SwipableStorageOverview extends StatefulWidget {
   final Function(String) onBrowseVolume;
@@ -104,24 +106,26 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
 
   Widget _buildCards(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
-    // Local storage, then folders picked with Android's folder picker
+    // Folders picked with Android's folder picker have their own section
     // (not a whole drive picked as a folder: that drive has its card)
-    final volumes = [...provider.storageVolumes, ...provider.folderVolumes.where((v) => !provider.isDriveFolder(v))];
+    final folders = provider.folderVolumes.where((v) => !provider.isDriveFolder(v)).toList();
+    final isSaf = widget.section == StorageSection.saf;
+    final volumes = isSaf ? folders : provider.storageVolumes;
     // Saved network storage (SMB / FTP / SFTP / WebDAV) after the local volumes.
     final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
 
     final showLocal = widget.section != StorageSection.remote;
-    final showRemote = widget.section != StorageSection.local;
-    if (!showLocal && connections.isEmpty) return const SizedBox.shrink();
+    final showRemote = widget.section == null || widget.section == StorageSection.remote;
+    if (isSaf && folders.isEmpty) return const SizedBox.shrink();
 
     // Show shimmering skeleton loading card while spaces are being calculated
-    if (showLocal && (volumes.isEmpty || provider.totalStorageBytes == 0)) {
+    if (showLocal && !isSaf && (volumes.isEmpty || provider.totalStorageBytes == 0)) {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
     // Lay cards out side by side (two per row) instead of a swipeable carousel.
-    // Same card size in both sections (half width once there is more than one card).
-    final bool compact = volumes.length + connections.length > 1;
+    // Same card size in every section (half width once there is more than one card).
+    final bool compact = provider.storageVolumes.length + folders.length + connections.length > 1;
     List<Widget> rowsOf(List<Widget Function(bool compact)> cards) {
       final rows = <Widget>[];
       for (var i = 0; i < cards.length; i += 2) {
@@ -154,8 +158,9 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (showLocal) ...rowsOf([for (final vol in volumes) (c) => _buildVolumeCard(context, provider, vol, c)]),
-        // Saved network connections get their own section, only when there are any
-        if (showRemote && connections.isNotEmpty) ...[
+        // Saved network connections get their own section
+        // Shown even with no connections yet: its title has the add button
+        if (showRemote) ...[
           Padding(
             // Same style as the "Local Storage" title (home_screen.dart)
             padding: EdgeInsets.fromLTRB(16.0, showLocal ? 12.0 : 4.0, 4.0, 2.0),

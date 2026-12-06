@@ -579,12 +579,13 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Home storage card colors (Settings > Appearance > Storage Card Colors).
   /// Home sections, in their default order.
-  static const homeSections = ['recents', 'categories', 'local', 'remote'];
+  static const homeSections = ['recents', 'categories', 'local', 'saf', 'remote'];
 
   /// Sections hidden until turned on in Customize Home Sections.
   static const defaultHiddenHomeSections = ['categories'];
   static const homeSectionLabels = {
     'local': 'Local Storage',
+    'saf': 'Local Storage (SAF)',
     'remote': 'Remote Storage',
     'recents': 'Recents',
     'categories': 'Categories',
@@ -596,14 +597,17 @@ class FileManagerProvider extends ChangeNotifier {
   List<String> get homeSectionOrder => List.unmodifiable(_homeSectionOrder);
 
   /// Known sections only, each once; ones missing from a saved order (added in
-  /// a later version) go at the end.
+  /// a later version) go after the section before them in the default order.
   static List<String> _normalizeSections(List<String>? saved) {
     final out = <String>[];
     for (final s in saved ?? const <String>[]) {
       if (homeSections.contains(s) && !out.contains(s)) out.add(s);
     }
-    for (final s in homeSections) {
-      if (!out.contains(s)) out.add(s);
+    for (var i = 0; i < homeSections.length; i++) {
+      final s = homeSections[i];
+      if (out.contains(s)) continue;
+      final after = i > 0 ? out.indexOf(homeSections[i - 1]) : -1;
+      out.insert(after >= 0 ? after + 1 : out.length, s);
     }
     return out;
   }

@@ -240,14 +240,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return [
           // Section title, same style as "Recents" / "Categories"
           Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
+            child: CollapsibleSectionTitle(
+              title: 'Local Storage',
+              collapsed: fileManager.isHomeSectionCollapsed('local'),
+              onTap: () => fileManager.toggleHomeSectionCollapsed('local'),
+            ),
+          ),
+          CollapsibleSectionBody(
+            collapsed: fileManager.isHomeSectionCollapsed('local'),
+            child: SwipableStorageOverview(section: StorageSection.local, onBrowseVolume: browse, onShowFile: showFile),
+          ),
+          const SizedBox(height: 8),
+        ];
+      case 'saf':
+        // Folders picked with Android's folder picker. The title (with its add
+        // button) shows even with no folders yet, so one can be added
+        return [
+          Padding(
             // Same layout as the "Remote Storage" title and its add button
             padding: const EdgeInsets.fromLTRB(16.0, 4.0, 4.0, 2.0),
             child: Row(
               children: [
                 CollapsibleSectionTitle(
-                  title: 'Local Storage',
-                  collapsed: fileManager.isHomeSectionCollapsed('local'),
-                  onTap: () => fileManager.toggleHomeSectionCollapsed('local'),
+                  title: 'Local Storage (SAF)',
+                  collapsed: fileManager.isHomeSectionCollapsed('saf'),
+                  onTap: () => fileManager.toggleHomeSectionCollapsed('saf'),
                 ),
                 const Spacer(),
                 // Add a folder with Android's folder picker (SAF)
@@ -263,8 +281,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           CollapsibleSectionBody(
-            collapsed: fileManager.isHomeSectionCollapsed('local'),
-            child: SwipableStorageOverview(section: StorageSection.local, onBrowseVolume: browse, onShowFile: showFile),
+            collapsed: fileManager.isHomeSectionCollapsed('saf'),
+            child: SwipableStorageOverview(section: StorageSection.saf, onBrowseVolume: browse, onShowFile: showFile),
           ),
           const SizedBox(height: 8),
         ];

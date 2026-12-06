@@ -193,7 +193,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final appearanceList = [themeModeVis, amoledVis, accentColorVis, cardColorsVis, folderIconVis, typographyVis];
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
-    final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder, show or hide Local Storage, Remote Storage, Recents and Categories on Home');
+    final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder, show or hide Local Storage, Local Storage (SAF), Remote Storage, Recents and Categories on Home');
     final homeScreenList = [sectionOrderVis, customizeShortcutsVis];
 
     final backupSettingsVis = _shouldShow('Backup Settings', 'Save all your current settings to NFile/Backups/Settings/');

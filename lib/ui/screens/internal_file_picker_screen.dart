@@ -18,15 +18,13 @@ class InternalFilePickerScreen extends StatefulWidget {
   final String? confirmLabel;
   final String? title;
 
-  /// Folder picking: the button's text ("Add Shortcut"); "Select This Folder" by default
-  final String? folderActionLabel;
 
-  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title, this.folderActionLabel});
+  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title});
 
-  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title, String? folderActionLabel}) {
+  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title}) {
     return Navigator.push<List<String>>(
       context,
-      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title, folderActionLabel: folderActionLabel)),
+      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title)),
     );
   }
 
@@ -475,14 +473,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: Text('${widget.folderActionLabel ?? 'Select'} (${_selectedPaths.length})'),
+                    label: Text('Select (${_selectedPaths.length})'),
                   )
                 : FloatingActionButton.extended(
                     onPressed: () => Navigator.pop(context, [_currentPath]),
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: Text(widget.folderActionLabel ?? 'Select This Folder'),
+                    label: const Text('Select This Folder'),
                   )
             : _selectedPaths.isNotEmpty
                 ? FloatingActionButton.extended(

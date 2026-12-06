@@ -23,7 +23,6 @@ import '../widgets/batch_rename_dialog.dart';
 import '../widgets/selection_action_bar.dart';
 import '../widgets/file_operation_progress_dialog.dart';
 import '../widgets/nfile_drawer.dart';
-import 'internal_file_picker_screen.dart';
 import '../widgets/restricted_folder_banner.dart';
 import '../widgets/directory_tab_bar.dart';
 import '../../services/pin_service.dart';
@@ -1063,34 +1062,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             fontWeight: FontWeight.bold,
                             color: theme.colorScheme.primary,
                           ),
-                        ),
-                        // Same size as Remote Storage's add button, in line with ✓ / 🗑
-                        IconButton(
-                          icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-                          tooltip: 'Add Shortcut',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(width: 48, height: 20),
-                          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                          onPressed: () async {
-                            Navigator.pop(ctx);
-                            final picked = await InternalFilePickerScreen.show(
-                              context,
-                              rootPath: provider.storageVolumes.isNotEmpty
-                                  ? provider.storageVolumes.first.path
-                                  : '/storage/emulated/0',
-                              pickDirectory: true,
-                              title: 'Add Shortcut',
-                              folderActionLabel: 'Add Shortcut',
-                            );
-                            if (picked != null && picked.isNotEmpty) {
-                              for (final path in picked) {
-                                final label = p.basename(path).isEmpty
-                                    ? path
-                                    : p.basename(path);
-                                provider.addPinnedFolderShortcut(path, label);
-                              }
-                            }
-                          },
                         ),
                       ],
                     ),

@@ -1068,6 +1068,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                   ? provider.storageVolumes.first.path
                                   : '/storage/emulated/0',
                               pickDirectory: true,
+                              title: 'Add Shortcut',
+                              folderActionLabel: 'Add Shortcut',
                             );
                             if (picked != null && picked.isNotEmpty) {
                               for (final path in picked) {

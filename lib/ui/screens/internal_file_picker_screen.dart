@@ -18,12 +18,15 @@ class InternalFilePickerScreen extends StatefulWidget {
   final String? confirmLabel;
   final String? title;
 
-  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title});
+  /// Folder picking: the button's text ("Add Shortcut"); "Select This Folder" by default
+  final String? folderActionLabel;
 
-  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title}) {
+  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title, this.folderActionLabel});
+
+  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title, String? folderActionLabel}) {
     return Navigator.push<List<String>>(
       context,
-      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title)),
+      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title, folderActionLabel: folderActionLabel)),
     );
   }
 
@@ -216,114 +219,91 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     final theme = Theme.of(context);
     final provider = context.read<FileManagerProvider>();
 
+    // Same look as the folder view's storage switcher (directory_screen.dart)
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+      backgroundColor: theme.scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
-        return Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.15),
-                blurRadius: 24,
-                offset: const Offset(0, -4),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                    child: Text(
+                      'Storage Volumes',
+                      style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ...provider.storageVolumes.map((vol) {
+                    final isSelected = _activeRootPath == vol.path;
+                    return ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: Container(
                         width: 38,
-                        height: 4,
-                        margin: const EdgeInsets.only(top: 4, bottom: 16),
+                        height: 38,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.onSurface.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(2),
+                          color: isSelected
+                              ? theme.colorScheme.primary.withOpacity(0.2)
+                              : theme.colorScheme.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          vol.isInternal
+                              ? Icons.phone_android_outlined
+                              : (vol.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined),
+                          color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                          size: 22,
                         ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8),
-                      child: Text(
-                        'Select Storage Drive',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
+                      title: Text(
+                        vol.name,
+                        style: TextStyle(
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                          fontSize: 15,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...provider.storageVolumes.map((vol) {
-                      final isSelected = _activeRootPath == vol.path;
-                      return Card(
-                        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                        color: isSelected ? theme.colorScheme.primaryContainer.withOpacity(0.4) : theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          side: BorderSide(
-                            color: isSelected ? theme.colorScheme.primary : Colors.transparent,
-                            width: 1.5,
-                          ),
+                      subtitle: Text(
+                        vol.path,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withOpacity(0.6),
                         ),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          leading: Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: isSelected ? theme.colorScheme.primary : theme.colorScheme.primary.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              vol.isInternal ? Icons.folder_open : Icons.sd_storage_rounded,
-                              color: isSelected ? theme.colorScheme.onPrimary : theme.colorScheme.primary,
-                              size: 24,
-                            ),
-                          ),
-                          title: Text(
-                            vol.name,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: theme.colorScheme.onSurface,
-                            ),
-                          ),
-                          subtitle: Text(
-                            vol.path,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: theme.colorScheme.onSurface.withOpacity(0.5),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          trailing: isSelected 
-                              ? Icon(Icons.check_circle, color: theme.colorScheme.primary, size: 24)
-                              : null,
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            setState(() {
-                              _activeRootPath = vol.path;
-                              _selectedPaths.clear();
-                            });
-                            _loadDirectory(vol.path);
-                          },
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+                      ),
+                      trailing: isSelected ? Icon(Icons.check_circle, color: theme.colorScheme.primary) : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        setState(() {
+                          _activeRootPath = vol.path;
+                          _selectedPaths.clear();
+                        });
+                        _loadDirectory(vol.path);
+                      },
+                    );
+                  }),
+                ],
               ),
             ),
           ),
@@ -356,7 +336,7 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.title ?? (widget.pickDirectory ? 'Select & Pin Folders' : 'Select Files & Folders'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(widget.title ?? (widget.pickDirectory ? 'Select Folders' : 'Select Files & Folders'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               Text(_currentPath, style: TextStyle(fontSize: 12, color: theme.colorScheme.primary)),
             ],
           ),
@@ -495,14 +475,14 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: Text('Pin Selected (${_selectedPaths.length})'),
+                    label: Text('${widget.folderActionLabel ?? 'Select'} (${_selectedPaths.length})'),
                   )
                 : FloatingActionButton.extended(
                     onPressed: () => Navigator.pop(context, [_currentPath]),
                     backgroundColor: theme.colorScheme.primary,
                     foregroundColor: theme.colorScheme.onPrimary,
                     icon: const Icon(Icons.create_new_folder_outlined),
-                    label: const Text('Pin This Folder'),
+                    label: Text(widget.folderActionLabel ?? 'Select This Folder'),
                   )
             : _selectedPaths.isNotEmpty
                 ? FloatingActionButton.extended(

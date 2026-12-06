@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -3559,7 +3560,13 @@ class FileManagerProvider extends ChangeNotifier {
     final dialogClosed = context.mounted ? FileOperationProgressDialog.show(context, this) : Future<void>.value();
     _remoteTransferActive = true;
     try {
-      await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
+      final folder = p.dirname(local);
+      _downloadingDirs.update(folder, (n) => n + 1, ifAbsent: () => 1); // the cache trim leaves it alone
+      try {
+        await _remote(path, (c, rp) => c.downloadFile(rp, local, report));
+      } finally {
+        if ((_downloadingDirs[folder] = _downloadingDirs[folder]! - 1) <= 0) _downloadingDirs.remove(folder);
+      }
       if (_isOperationCancelled) {
         _deleteQuietly(local);
         return null;
@@ -3609,10 +3616,48 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Where the cached copy of network file [path] lives.
+  /// Where the cached copy of network file [path] lives:
+  /// remote_cache/<connection id>/<folder key>/<name>. The folder key is the
+  /// first 16 hex digits of SHA-1(connection id + folder path), the same in
+  /// every app version (String.hashCode isn't guaranteed to be).
   static String _cachePathFor(String cacheRoot, String connId, String path) {
-    final folderKey = RemotePaths.remotePath(p.dirname(path)).hashCode.toUnsigned(32).toRadixString(16);
+    final folder = RemotePaths.remotePath(p.dirname(path));
+    final folderKey = sha1.convert(utf8.encode('$connId\n$folder')).toString().substring(0, 16);
     return p.join(cacheRoot, connId, folderKey, p.basename(path));
+  }
+
+  /// Deletes every cached copy of connection [connId] (unmounted, or its
+  /// Google account replaced) and drops their ✓ marks.
+  Future<void> dropRemoteCacheFor(String connId) async {
+    await deleteRemoteCacheDir(connId);
+    _remoteCacheOrigins.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    final prefix = RemotePaths.make(connId, '/');
+    final before = _cachedRemote.length;
+    _cachedRemote.removeWhere((e) => e == prefix || e.startsWith('$prefix/'));
+    if (_cachedRemote.length != before) notifyListeners();
+  }
+
+  /// Cache folders downloads are writing into right now (folder → count).
+  final Map<String, int> _downloadingDirs = {};
+
+  /// Forgets what's known about connection [connId] (usage on its Home card,
+  /// listed sizes / times): its credentials or account changed.
+  void forgetRemoteState(String connId) {
+    _remoteSpaceCache.remove(connId);
+    final prefix = RemotePaths.make(connId, '/');
+    _remoteInfo.removeWhere((k, _) => k == prefix || k.startsWith('$prefix/'));
+    notifyListeners();
+  }
+
+  /// [dropRemoteCacheFor] without the marks, for code without the provider.
+  static Future<void> deleteRemoteCacheDir(String connId) async {
+    // Connection ids are millisecond timestamps; anything else could reach
+    // outside one connection's folder (".", "stage", "../x")
+    if (!RegExp(r'^[0-9]+$').hasMatch(connId)) return;
+    try {
+      final dir = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache', connId));
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
   }
 
   /// Whether [copy] is the current version of a network file of [size] bytes
@@ -3734,8 +3779,16 @@ class FileManagerProvider extends ChangeNotifier {
             if (st.modified.isBefore(stageCutoff)) _deleteQuietly(e.path);
             continue;
           }
+          // Copies under the old hashCode folder keys (8 hex digits or fewer) are
+          // never found again: delete them
+          final parts = p.split(p.relative(e.path, from: cacheRoot.path));
+          if (parts.length == 3 && parts[1].length != 16) {
+            _deleteQuietly(e.path);
+            continue;
+          }
           total += st.size;
-          if (e.path == keep) continue;
+          // The file being opened, and files of downloads still writing
+          if (e.path == keep || _downloadingDirs.containsKey(p.dirname(e.path))) continue;
           files.add((file: e, size: st.size, used: st.accessed.isAfter(st.modified) ? st.accessed : st.modified));
         }
         files.sort((a, b) => a.used.compareTo(b.used));
@@ -3748,6 +3801,33 @@ class FileManagerProvider extends ChangeNotifier {
           if (origin != null && _cachedRemote.remove(origin)) unmarked = true;
         }
         if (unmarked) notifyListeners();
+
+        // Folders of connections that no longer exist (removed before unmount
+        // cleaned up after itself), and folders left empty
+        await NetworkConnectionsService.init(); // loaded, even right after a Restore
+        final ids = NetworkConnectionsService.getConnections().map((c) => c.id).toSet();
+        await for (final e in cacheRoot.list(followLinks: false)) {
+          final name = p.basename(e.path);
+          if (e is! Directory || name == 'stage') continue;
+          if (RegExp(r'^[0-9]+$').hasMatch(name) && !ids.contains(name) && !NetworkConnectionsService.loadFailed) {
+            try {
+              await e.delete(recursive: true);
+            } catch (_) {}
+            continue;
+          }
+          // Empty for a while only: a download creates its folder before the file
+          final young = DateTime.now().subtract(const Duration(minutes: 10));
+          await for (final sub in e.list(followLinks: false)) {
+            if (sub is Directory &&
+                !_downloadingDirs.containsKey(sub.path) &&
+                (await sub.stat()).modified.isBefore(young) &&
+                await sub.list().isEmpty) {
+              try {
+                await sub.delete();
+              } catch (_) {}
+            }
+          }
+        }
       } catch (_) {}
     });
   }

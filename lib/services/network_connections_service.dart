@@ -38,6 +38,7 @@ class NetworkConnectionsService {
     final list = <NetworkConnectionModel>[];
     var migrate = false;
     lockedPasswords = 0;
+    loadFailed = false;
     final str = _prefs!.getString(_keyConnections);
     if (str != null && str.isNotEmpty) {
       try {
@@ -58,12 +59,17 @@ class NetworkConnectionsService {
           list.add(NetworkConnectionModel.fromJson(m));
         }
       } catch (e) {
+        loadFailed = true;
         debugPrint('Failed to load network connections: $e');
       }
     }
     _cache = list;
     if (migrate) await _persist();
   }
+
+  /// The saved list couldn't be read completely: [getConnections] may be
+  /// missing some (the cache trim then keeps every connection's folder).
+  static bool loadFailed = false;
 
   static List<NetworkConnectionModel> getConnections() => List.of(_cache ?? const []);
 

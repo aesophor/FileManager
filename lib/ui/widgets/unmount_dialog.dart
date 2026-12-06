@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../models/network_connection_model.dart';
 import 'dialog_header.dart';
 import '../../services/network_connections_service.dart';
+import '../../providers/file_manager_provider.dart';
+import '../../services/remote/remote_sessions.dart';
+import 'package:provider/provider.dart';
 
 /// Asks "Unmount `name`?" and removes the saved connection on yes.
 /// Used by the drawer's ⏏, the storage switcher and the Home remote cards.
@@ -27,5 +30,14 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
   );
   if (ok != true) return false;
   await NetworkConnectionsService.deleteConnection(conn.id);
+  // Then stop its session, before the cache goes, so a running download can't
+  // recreate the folder
+  await RemoteSessions.close(conn.id);
+  // Its cached files would never be found again (a re-added server gets a new id)
+  if (context.mounted) {
+    await context.read<FileManagerProvider>().dropRemoteCacheFor(conn.id);
+  } else {
+    await FileManagerProvider.deleteRemoteCacheDir(conn.id);
+  }
   return true;
 }

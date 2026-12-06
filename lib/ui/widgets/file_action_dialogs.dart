@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/archive_names.dart';
 import '../../services/recycle_bin_service.dart';
+import 'dialog_header.dart';
 import '../../services/remote/remote_paths.dart';
 
 class FileActionDialogs {
@@ -86,8 +87,8 @@ class FileActionDialogs {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text(title),
-          content: Text(content),
+          // The message as the title's subtitle, like the other dialogs
+          title: DialogHeader(title: title, subtitle: content, subtitleMaxLines: null),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           actions: [
             TextButton(
@@ -121,8 +122,8 @@ class FileActionDialogs {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text(title),
-          content: Text(content),
+          // The message as the title's subtitle, like the other dialogs
+          title: DialogHeader(title: title, subtitle: content, subtitleMaxLines: null),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           actions: [
             FilledButton(

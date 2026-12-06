@@ -7,6 +7,7 @@ import '../../core/utils.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
 import '../../services/native_archive_service.dart';
+import '../widgets/dialog_header.dart';
 import 'internal_file_picker_screen.dart';
 
 class ArchiveItem {
@@ -364,8 +365,7 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Delete Selected Items', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        content: Text('Are you sure you want to delete precisely these ${_selectedInternalPaths.length} item(s) from the archive? This cannot be undone.'),
+        title: DialogHeader(title: 'Delete Selected Items', subtitle: 'Are you sure you want to delete precisely these ${_selectedInternalPaths.length} item(s) from the archive? This cannot be undone.', subtitleMaxLines: null),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(

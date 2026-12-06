@@ -13,6 +13,7 @@ import '../../services/recycle_bin_service.dart';
 import 'package:path/path.dart' as p;
 import 'internal_file_picker_screen.dart';
 import 'backup_settings_screen.dart';
+import '../widgets/dialog_header.dart';
 import '../../services/settings_backup_service.dart';
 
 class MoreSettingsScreen extends StatefulWidget {
@@ -2409,8 +2410,7 @@ void _showFontFamilyPickerDialog(BuildContext context, FileManagerProvider fileM
                             showDialog(
                               context: context,
                               builder: (context) => AlertDialog(
-                                title: const Text('Invalid File Type'),
-                                content: const Text('Please select a valid OpenType (.otf) or TrueType (.ttf) font file.'),
+                                title: DialogHeader(title: 'Invalid File Type', subtitle: 'Please select a valid OpenType (.otf) or TrueType (.ttf) font file.', subtitleMaxLines: null),
                                 actions: [
                                   TextButton(
                                     onPressed: () => Navigator.pop(context),

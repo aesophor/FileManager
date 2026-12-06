@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../models/app_info_model.dart';
+import '../../../widgets/progress_dialog.dart';
+import '../../../widgets/dialog_header.dart';
 import '../../../../services/app_manager_service.dart';
 
 class AppBatchActionBar extends StatelessWidget {
@@ -32,8 +34,7 @@ class AppBatchActionBar extends StatelessWidget {
         return AlertDialog(
           backgroundColor: theme.colorScheme.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Uninstall Apps', style: TextStyle(fontWeight: FontWeight.bold)),
-          content: Text('Are you sure you want to uninstall ${selectedPackages.length} selected app(s)?'),
+          title: DialogHeader(title: 'Uninstall Apps', subtitle: 'Are you sure you want to uninstall ${selectedPackages.length} selected app(s)?', subtitleMaxLines: null),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -74,15 +75,7 @@ class AppBatchActionBar extends StatelessWidget {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const AlertDialog(
-        content: Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text("Backing up selected applications...")),
-          ],
-        ),
-      ),
+      builder: (context) => const ProgressDialog(message: 'Backing up selected applications...'),
     );
 
     try {

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../core/utils.dart';
+import 'dialog_header.dart';
 import '../../services/archive_names.dart';
 
 enum ConflictResult {
@@ -89,40 +90,41 @@ class _ConflictDialogState extends State<ConflictDialog> {
     }
   }
 
+  void _choose(ConflictResult result) =>
+      Navigator.pop(context, ConflictDialogResponse(result: result, applyToAll: _applyToAll));
+
+  /// The name "Keep both" will give the new copy: "name (1).ext", like the paste does.
+  String _keepBothName() {
+    final dest = widget.destFile.path;
+    final isDir = FileSystemEntity.isDirectorySync(dest);
+    final dir = p.dirname(dest);
+    final base = isDir ? p.basename(dest) : p.basenameWithoutExtension(dest);
+    final ext = isDir ? '' : p.extension(dest);
+    for (var n = 1;; n++) {
+      final name = '$base ($n)$ext';
+      if (FileSystemEntity.typeSync(p.join(dir, name)) == FileSystemEntityType.notFound) return name;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final accentColor = theme.colorScheme.primary;
 
     return AlertDialog(
-      title: Row(
-        children: [
-          Icon(Icons.warning_amber, color: Colors.orange, size: 28),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              'File Already Exists',
-              style: TextStyle(fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+      // Same header as Create Archive / Batch Rename
+      title: DialogHeader(
+        title: 'File Already Exists',
+        subtitle: '"${widget.fileName}" already exists in this folder.',
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      content: SizedBox(
+      // Scrolls if a small screen still can't fit it
+      content: SingleChildScrollView(
+        child: SizedBox(
         width: MediaQuery.of(context).size.width * 0.9,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'A file named "${widget.fileName}" already exists in the destination folder. What would you like to do?',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface.withOpacity(0.8),
-              ),
-            ),
-            const SizedBox(height: 20),
-            
             // Side-by-side or stacked file details comparison
             if (_statsLoaded)
               Row(
@@ -158,110 +160,124 @@ class _ConflictDialogState extends State<ConflictDialog> {
                   child: CircularProgressIndicator(),
                 ),
               ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
 
-            // Checkbox for Apply to All
-            InkWell(
-              onTap: () => setState(() => _applyToAll = !_applyToAll),
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: Checkbox(
-                        value: _applyToAll,
-                        onChanged: (val) => setState(() => _applyToAll = val ?? false),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+            // Choices, most common first, as a 2x2 grid so the dialog fits a
+            // 720 px screen
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => _choose(ConflictResult.overwrite),
+                      child: const Text('Replace'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => _choose(ConflictResult.keepBoth),
+                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6)),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Keep both'),
+                          // The name the new copy gets (each differs with Apply to all)
+                          if (!_applyToAll)
+                            Text(
+                              _keepBothName(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                            ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Apply to all remaining conflicts',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.onSurface.withOpacity(0.8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
-
-            // Responsive Action Buttons Wrap
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            const SizedBox(height: 8),
+            Row(
               children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _choose(ConflictResult.skip),
+                    child: const Text('Skip'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () async {
+                      final newName = await _showRenameDialog(context, widget.fileName);
+                      if (newName != null && newName.isNotEmpty && context.mounted) {
+                        Navigator.pop(
+                          context,
+                          ConflictDialogResponse(
+                            result: ConflictResult.rename,
+                            applyToAll: _applyToAll,
+                            customName: newName,
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Rename…'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+
+            // Apply to all (for the choices above) and Cancel paste, which stops
+            // the whole paste, share one row
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _applyToAll = !_applyToAll),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Checkbox(
+                              value: _applyToAll,
+                              onChanged: (val) => setState(() => _applyToAll = val ?? false),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Apply to all',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface.withOpacity(0.8),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 TextButton(
                   onPressed: () => Navigator.pop(
                     context,
                     ConflictDialogResponse(result: ConflictResult.cancel, applyToAll: false),
                   ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.redAccent,
-                  ),
-                  child: const Text('Cancel Paste', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-                OutlinedButton(
-                  onPressed: () async {
-                    final newName = await _showRenameDialog(context, widget.fileName);
-                    if (newName != null && newName.isNotEmpty && context.mounted) {
-                      Navigator.pop(
-                        context,
-                        ConflictDialogResponse(
-                          result: ConflictResult.rename,
-                          applyToAll: _applyToAll,
-                          customName: newName,
-                        ),
-                      );
-                    }
-                  },
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Rename'),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(
-                    context,
-                    ConflictDialogResponse(result: ConflictResult.skip, applyToAll: _applyToAll),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Skip'),
-                ),
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(
-                    context,
-                    ConflictDialogResponse(result: ConflictResult.keepBoth, applyToAll: _applyToAll),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Keep Both'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(
-                    context,
-                    ConflictDialogResponse(result: ConflictResult.overwrite, applyToAll: _applyToAll),
-                  ),
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Replace'),
+                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                  child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
           ],
+        ),
         ),
       ),
     );
@@ -287,36 +303,14 @@ class _ConflictDialogState extends State<ConflictDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                  color: isNewer ? theme.colorScheme.primary : theme.colorScheme.onSurface,
-                ),
-              ),
-              if (isNewer)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'Newer',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                ),
-            ],
+          // The newer one keeps its accent title and border (no badge)
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: isNewer ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+            ),
           ),
           const SizedBox(height: 8),
           Text(

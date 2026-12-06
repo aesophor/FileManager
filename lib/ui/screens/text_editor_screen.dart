@@ -7,6 +7,7 @@ import '../../providers/file_manager_provider.dart';
 import 'html_viewer_screen.dart';
 import 'markdown_viewer_screen.dart';
 import '../../services/intent_handler_service.dart';
+import '../widgets/dialog_header.dart';
 import '../../services/root_shizuku_service.dart';
 
 class CodeTextEditingController extends TextEditingController {
@@ -343,8 +344,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Save changes?'),
-        content: Text('"${p.basename(widget.filePath)}" has unsaved changes.'),
+        title: DialogHeader(title: 'Save changes?', subtitle: '"${p.basename(widget.filePath)}" has unsaved changes.', subtitleMaxLines: null),
         actions: [
           // Cancel = stay in the editor (same as tapping outside the dialog)
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/file_item_model.dart';
 import '../../services/recycle_bin_service.dart';
 import '../../core/utils.dart';
+import '../widgets/dialog_header.dart';
 import 'package:path/path.dart' as p;
 
 class RecycleBinScreen extends StatefulWidget {
@@ -112,8 +113,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Delete Permanently?'),
-        content: Text('Are you sure you want to permanently delete these ${itemsToDelete.length} item(s)? This action cannot be undone.'),
+        title: DialogHeader(title: 'Delete Permanently?', subtitle: 'Are you sure you want to permanently delete these ${itemsToDelete.length} item(s)? This action cannot be undone.', subtitleMaxLines: null),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -170,8 +170,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
       context: context,
       builder: (context) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Empty Recycle Bin?'),
-        content: const Text('Are you sure you want to permanently delete all items in the Recycle Bin? This action is irreversible.'),
+        title: DialogHeader(title: 'Empty Recycle Bin?', subtitle: 'Are you sure you want to permanently delete all items in the Recycle Bin? This action is irreversible.', subtitleMaxLines: null),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

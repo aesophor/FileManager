@@ -13,6 +13,7 @@ import 'text_editor_screen.dart';
 import 'internal_file_picker_screen.dart';
 import 'archive_viewer_screen.dart';
 import 'document_viewer_screen.dart';
+import '../widgets/dialog_header.dart';
 import 'database_reader_screen.dart';
 
 class VaultExplorerScreen extends StatefulWidget {
@@ -322,8 +323,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Permanently?'),
-        content: Text('Are you sure you want to permanently delete "${record.originalName}"? This action CANNOT be undone.'),
+        title: DialogHeader(title: 'Delete Permanently?', subtitle: 'Are you sure you want to permanently delete "${record.originalName}"? This action CANNOT be undone.', subtitleMaxLines: null),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

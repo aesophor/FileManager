@@ -9,6 +9,7 @@ import '../../core/utils.dart';
 import '../../models/network_connection_model.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/remote/remote_client.dart';
+import '../widgets/dialog_header.dart';
 import '../../services/network_connections_service.dart';
 
 // Clipboard for remote→local operations
@@ -369,15 +370,8 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
-        final theme = Theme.of(ctx);
         return AlertDialog(
-          title: const Text(
-            'Delete Item',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Text('Delete "${item.name}" permanently from the server?'),
+          title: DialogHeader(title: 'Delete Item', subtitle: 'Delete "${item.name}" permanently from the server?', subtitleMaxLines: null),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -725,8 +719,7 @@ class _RemoteExplorerScreenState extends State<RemoteExplorerScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Disconnect "${widget.connection.displayName}"?'),
-        content: const Text('The connection will be closed and removed from your saved connections.'),
+        title: DialogHeader(title: 'Disconnect "${widget.connection.displayName}"?', subtitle: 'The connection will be closed and removed from your saved connections.', subtitleMaxLines: null),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Disconnect')),

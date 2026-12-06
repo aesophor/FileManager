@@ -440,7 +440,8 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                                       _stopEditing();
                                       final remote = fullPath.contains('://') ? RemotePaths.parseDisplay(fullPath) : null;
                                       if (remote != null) {
-                                        provider.openFile(context, remote);
+                                        // The bar's context: the dropdown's is gone once it closes
+                                        provider.openFile(this.context, remote);
                                       } else {
                                         provider.openFileNatively(context, fullPath);
                                       }

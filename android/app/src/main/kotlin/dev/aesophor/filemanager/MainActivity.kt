@@ -978,6 +978,12 @@ class MainActivity : FlutterFragmentActivity() {
             BackgroundWorkService.ensureChannel(this@MainActivity)
 
             when (call.method) {
+                // Exit with operations still running: keep the activity (and the
+                // Dart side running them) alive in the background
+                "moveTaskToBack" -> {
+                    moveTaskToBack(true)
+                    result.success(null)
+                }
                 "showProgressNotification" -> {
                     val id = call.argument<Int>("id") ?: 100
                     val title = call.argument<String>("title") ?: "Processing..."

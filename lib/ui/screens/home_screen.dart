@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
+import '../../services/operations_tracker.dart';
 import '../widgets/collapsible_section.dart';
 import '../widgets/swipable_storage_overview.dart';
 import '../widgets/quick_categories_grid.dart';
@@ -124,6 +125,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               );
+            } else if (OperationsTracker.instance.operations.value.isNotEmpty) {
+              // Finishing the activity would end the operations still running
+              const MethodChannel('dev.aesophor.filemanager/notifications').invokeMethod('moveTaskToBack');
             } else {
               SystemNavigator.pop();
             }

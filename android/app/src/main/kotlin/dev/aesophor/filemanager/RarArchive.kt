@@ -60,9 +60,11 @@ interface LibArchiveApi {
 }
 
 /**
- * Reads RAR (4 and 5) and 7z archives with libarchive, and creates 7z ones, including multi-part RAR
- * and split 7z. Read-only, and no password-protected archives (libarchive can't
- * decrypt RAR or 7z).
+ * Reads RAR (4 and 5), 7z and TAR.ZST archives with libarchive, including
+ * multi-part RAR and split 7z (no password-protected ones: libarchive can't
+ * decrypt RAR or 7z), and creates 7z, ZIP and TAR archives ([create]). (The
+ * TAR.ZST files older versions of the app wrote aren't real zstd: Dart keeps
+ * reading those, see NativeArchiveService.isLegacyZst.)
  *
  * libarchive reads entries in order, so an "index" is the entry's position.
  */
@@ -96,7 +98,8 @@ class RarArchive(private val lib: LibArchiveApi) {
 
         fun handles(name: String): Boolean {
             val n = name.lowercase()
-            return n.endsWith(".rar") || n.endsWith(".7z") || n.endsWith(".7z.001")
+            return n.endsWith(".rar") || n.endsWith(".7z") || n.endsWith(".7z.001") ||
+                n.endsWith(".tar.zst") || n.endsWith(".tzst")
         }
 
         /** Entry path made safe and relative: no "..", no leading "/" or drive letter. */
@@ -484,16 +487,13 @@ class RarArchive(private val lib: LibArchiveApi) {
     }
 
     /**
-     * Creates the 7z archive [dest] from [sources] (files and folders, folders
-     * with everything inside, empty ones included; symlinks skipped). With
+     * Creates the archive [dest] in [format] (any [LibArchiveApi.writeOpen] takes)
+     * from [sources] (files and folders, folders with everything inside, empty
+     * ones included; links to folders skipped). [password]: ZIP only. With
      * [splitBytes], an archive bigger than that is cut into dest.001, dest.002, ...
      * (what 7-Zip calls volumes). Returns the files written. Nothing is left
      * behind on failure or cancel.
      */
-    fun create7z(sources: List<File>, dest: File, level: Int, splitBytes: Long?, listener: Listener): List<File> =
-        create(sources, dest, "7z", level, null, splitBytes, listener)
-
-    /** [create7z] for any format [LibArchiveApi.writeOpen] takes. */
     fun create(
         sources: List<File>,
         dest: File,
@@ -503,6 +503,7 @@ class RarArchive(private val lib: LibArchiveApi) {
         splitBytes: Long?,
         listener: Listener,
     ): List<File> {
+        val part = File(dest.parentFile, ".${if (dest.name.toByteArray().size > 200) "nf${dest.name.hashCode().toUInt()}" else dest.name}$PART_SUFFIX")
         // (file on disk, path inside the archive)
         val items = mutableListOf<Pair<File, String>>()
         fun add(f: File, name: String) {
@@ -515,6 +516,9 @@ class RarArchive(private val lib: LibArchiveApi) {
                 val children = f.listFiles() ?: throw ArchiveError("READ_FAILED", "Can't read the folder $name")
                 children.sortedBy { it.name }.forEach { add(it, "$name/${it.name}") }
             } else if (f.isFile) {
+                // (The archive saved inside a folder it holds: not what an
+                // interrupted run left of it, which this run overwrites)
+                if (f == part) return
                 // A link to a file is stored as that file's content (as ZIP does)
                 items.add(f to name)
             }
@@ -523,9 +527,11 @@ class RarArchive(private val lib: LibArchiveApi) {
             if (!s.exists()) throw ArchiveError("NOT_FOUND", "File not found: ${s.name}")
             add(s, s.name)
         }
+        // (Only links to folders, devices, ...: not an empty archive that
+        // "Delete source" then takes for a copy)
+        if (items.isEmpty()) throw ArchiveError("READ_FAILED", "Nothing to compress in ${sources.joinToString { it.name }}")
         val total = items.filter { it.first.isFile }.sumOf { it.first.length() }.coerceAtLeast(1)
         dest.parentFile?.mkdirs()
-        val part = File(dest.parentFile, ".${if (dest.name.toByteArray().size > 200) "nf${dest.name.hashCode().toUInt()}" else dest.name}$PART_SUFFIX")
         val written = mutableListOf<File>()
         var ok = false
         try {

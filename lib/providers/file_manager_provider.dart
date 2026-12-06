@@ -3110,15 +3110,16 @@ class FileManagerProvider extends ChangeNotifier {
       return;
     }
 
-    // Check size limit for TAR.LZ4 and TAR.ZSTD
-    if (format == 'tar.lz4' || format == 'tar.zst') {
+    // TAR.LZ4 is written from disk at any size, but this app unpacks it in
+    // memory (TAR.ZSTD is read natively, like 7z)
+    if (format == 'tar.lz4') {
       final totalSize = await _calculateTotalSize(paths);
       if (totalSize > 600 * 1024 * 1024) {
         if (context != null && context.mounted) {
           await FileActionDialogs.showWarningDialog(
             context,
             title: 'Compression Limit Exceeded',
-            content: 'TAR.ZSTD and TAR.LZ4 formats are highly memory-intensive and optimized for files under 600MB. Please use the ZIP or TAR format for larger files.',
+            content: 'This app can only open TAR.LZ4 archives of up to about 600 MB. Please use ZIP, 7Z or TAR.ZSTD for larger files.',
           );
         }
         selectedPaths.clear();

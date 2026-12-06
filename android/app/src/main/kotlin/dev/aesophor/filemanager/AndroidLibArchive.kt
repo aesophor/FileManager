@@ -16,10 +16,19 @@ class AndroidLibArchive : LibArchiveApi {
     override fun open(volumes: List<File>): Long {
         val a = Archive.readNew()
         try {
+            // Names as UTF-8. Without this libarchive only converts ASCII (no iconv,
+            // unknown locale charset): any other name in a 7z (UTF-16) or a pax tar
+            // failed with "Pathname cannot be converted ... to current locale"
+            Archive.setCharset(a, "UTF-8".toByteArray())
             // Only the formats this app sends here: less parser code exposed to untrusted files
             Archive.readSupportFormatRar(a)
             Archive.readSupportFormatRar5(a)
             Archive.readSupportFormat7zip(a)
+            // .tar.zst: the Dart zstd decoder only reads the raw blocks its own
+            // encoder wrote, real zstd streams (ours now, and anyone else's) came
+            // out as garbage
+            Archive.readSupportFormatTar(a)
+            Archive.readSupportFilterZstd(a)
             Archive.readOpenFileNames(a, volumes.map { it.path.toByteArray() }.toTypedArray(), 64 * 1024)
             return a
         } catch (e: Exception) {
@@ -68,6 +77,10 @@ class AndroidLibArchive : LibArchiveApi {
     override fun writeOpen(dest: File, format: String, level: Int, password: String?): Long {
         val a = Archive.writeNew()
         try {
+            // Entry names are UTF-8 bytes. libarchive would take them as the C
+            // locale's: any non-ASCII name then fails in tar ("Can't translate
+            // pathname to UTF-8") and 7z, and ZIP stores it without the UTF-8 flag
+            Archive.setCharset(a, "UTF-8".toByteArray())
             fun formatOption(module: String, key: String, value: String) =
                 Archive.writeSetFormatOption(a, module.toByteArray(), key.toByteArray(), value.toByteArray())
             fun filterOption(module: String, key: String, value: String) =
@@ -134,9 +147,11 @@ class AndroidLibArchive : LibArchiveApi {
             // the freed archive. Writing through this callback, an abandoned or
             // failed write just discards the rest, so finishing is quick and can't fail.
             // Callbacks get the default 10 KB block padding (only open-by-name detects
-            // a regular file); 7z / ZIP must end where their data ends (tar keeps
-            // its standard padding)
-            if (format == "7z" || format == "zip") Archive.writeSetBytesInLastBlock(a, 1)
+            // a regular file), and that padding goes after the filters: zeros behind
+            // the compressed stream, which zstd / lz4 reject and gzip / bzip2 warn
+            // about. Every format ends where its data ends (tar's own end-of-archive
+            // blocks are still written)
+            Archive.writeSetBytesInLastBlock(a, 1)
             val state = WriteState(FileOutputStream(dest).channel)
             writes[a] = state
             Archive.writeOpen(a, state, null, writeCallback, null)

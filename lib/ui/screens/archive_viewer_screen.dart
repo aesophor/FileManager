@@ -50,8 +50,9 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
   List<_Entry>? _entries;
   String? _loadError;
 
-  /// RAR / 7z go through native libarchive: read-only
-  bool get _isNative => NativeArchiveService.handles(widget.archivePath);
+  /// RAR / 7z / TAR.ZST go through native libarchive: read-only
+  /// (decided once: for a .tar.zst it looks into the file)
+  late final bool _isNative = NativeArchiveService.handles(widget.archivePath);
 
   /// Native list / extract calls still running; cancelled when the screen closes
   final Set<String> _nativeOps = {};

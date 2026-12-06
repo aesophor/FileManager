@@ -10,12 +10,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Channel for RAR / 7z archives (see [RarArchive]):
+ * Channel for the archives libarchive reads and writes (see [RarArchive]):
  * - list(path) → [{index, path, dir, size, mtime, encrypted, linkIndex}]
  * - extract(path, dest?, targets?: [{index, out}], opId) → null;
  *   progress arrives as "progress" calls {opId, done, total, file}
- * - create7z(path = new archive, sources, level, splitBytes?, opId) → [written files]
- * - create(path, sources, format, level, password?, splitBytes?, opId) → [written files] (any format)
+ * - create(path = new archive, sources, format, level, password?, splitBytes?, opId) → [written files]
  * - cancel(opId)
  * Errors carry RarArchive.ArchiveError codes.
  */
@@ -44,7 +43,7 @@ class ArchiveBridge(messenger: BinaryMessenger, cacheDir: File) {
                     }
                     result.success(null)
                 }
-                "list", "extract", "create7z", "create" -> {
+                "list", "extract", "create" -> {
                     val opId = call.argument<String>("opId")
                     opId?.let { running.add(it) } // before the cancel handler can see it
                     executor.execute {
@@ -62,11 +61,11 @@ class ArchiveBridge(messenger: BinaryMessenger, cacheDir: File) {
                         }
                         try {
                             val path = call.argument<String>("path")!!
-                            val value: Any? = if (call.method == "create7z" || call.method == "create") {
+                            val value: Any? = if (call.method == "create") {
                                 archives.create(
                                     call.argument<List<String>>("sources")!!.map { File(it) },
                                     File(path),
-                                    call.argument<String>("format") ?: "7z",
+                                    call.argument<String>("format")!!,
                                     call.argument<Int>("level") ?: 5,
                                     call.argument<String>("password"),
                                     call.argument<Number>("splitBytes")?.toLong(),

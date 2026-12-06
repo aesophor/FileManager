@@ -1,6 +1,9 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
-/// One item in a RAR / 7z archive.
+/// One item in an archive read natively (RAR / 7z / TAR.ZST).
 class NativeArchiveEntry {
   final int index;
 
@@ -43,19 +46,53 @@ class NativeArchiveException implements Exception {
   String toString() => message;
 }
 
-/// RAR (4 and 5) and 7z through libarchive (ArchiveBridge.kt): reading both,
-/// creating 7z. Password-protected archives aren't supported (libarchive can't
-/// decrypt them).
+/// libarchive (ArchiveBridge.kt): reads RAR (4 and 5), 7z and TAR.ZST, creates
+/// every format the app offers (see [createFormats]). Password-protected RAR /
+/// 7z archives aren't supported (libarchive can't decrypt them).
 class NativeArchiveService {
   static const _channel = MethodChannel('dev.aesophor.filemanager/archive');
   static final _listeners = <String, void Function(int done, int total, String file)>{};
   static bool _handlerSet = false;
   static int _nextId = 0;
 
-  /// Archives that go through libarchive instead of the Dart archive package.
+  /// Archives that go through libarchive instead of the Dart archive package
+  /// (.tar.zst: reads the file's first bytes, see [isLegacyZst]).
   static bool handles(String path) {
     final lower = path.toLowerCase();
-    return lower.endsWith('.rar') || lower.endsWith('.7z') || lower.endsWith('.7z.001');
+    return lower.endsWith('.rar') ||
+        lower.endsWith('.7z') ||
+        lower.endsWith('.7z.001') ||
+        // Real zstd streams (libarchive writes them for [create]); the Dart zstd
+        // decoder only reads what its own encoder made
+        ((lower.endsWith('.tar.zst') || lower.endsWith('.tzst')) && !isLegacyZst(path));
+  }
+
+  /// Whether the file [path] is a .zst as this app wrote them before libarchive
+  /// did (the Dart encoder). Those aren't valid zstd, so only the Dart decoder
+  /// opens them (which in turn reads real zstd streams as garbage): the frame
+  /// header says 0x60 (a 2-byte content size) but a 4-byte size follows, then
+  /// raw blocks only. That layout fixes the file's length exactly, which tells
+  /// them from real zstd. False for a file that can't be read.
+  static bool isLegacyZst(String path) {
+    try {
+      final file = File(path);
+      final length = file.lengthSync();
+      if (length < 12) return false;
+      final raf = file.openSync();
+      final Uint8List h;
+      try {
+        h = raf.readSync(9);
+      } finally {
+        raf.closeSync();
+      }
+      if (h.length < 9 || h[0] != 0x28 || h[1] != 0xB5 || h[2] != 0x2F || h[3] != 0xFD || h[4] != 0x60) return false;
+      final size = h[5] | h[6] << 8 | h[7] << 16 | h[8] << 24;
+      const maxBlock = 131071;
+      final blocks = size == 0 ? 1 : (size + maxBlock - 1) ~/ maxBlock;
+      return length == 9 + size + 3 * blocks;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Folder name to extract into: "photos.part1.rar" → "photos".
@@ -68,6 +105,11 @@ class NativeArchiveService {
       name = name.substring(0, name.length - 4).replaceFirst(RegExp(r'\.part0*1$', caseSensitive: false), '');
     } else if (lower.endsWith('.7z')) {
       name = name.substring(0, name.length - 3);
+    } else if (lower.endsWith('.tzst')) {
+      name = name.substring(0, name.length - 5);
+    } else if (lower.endsWith('.tar.zst')) {
+      // "x.tar", as for the other .tar.* archives
+      name = name.substring(0, name.length - 4);
     }
     return name.isEmpty ? fileName : name;
   }
@@ -144,39 +186,6 @@ class NativeArchiveService {
         'targets': targets?.map((t) => {'index': t.$1, 'out': t.$2}).toList(),
         'opId': opId,
       });
-    } on PlatformException catch (e) {
-      throw _map(e);
-    } finally {
-      _listeners.remove(opId);
-    }
-  }
-
-  /// Creates the 7z archive [dest] from [sources] (folders with their
-  /// contents). [level] 0 = store, else LZMA2 at that level. With
-  /// [splitSizeMB], a bigger archive becomes dest.001, dest.002, ...
-  /// Returns the files written.
-  static Future<List<String>> create7z(
-    List<String> sources,
-    String dest, {
-    required int level,
-    int? splitSizeMB,
-    String? operationId,
-    void Function(int done, int total, String file)? onProgress,
-  }) async {
-    final opId = operationId ?? newOperationId();
-    if (onProgress != null) {
-      _ensureHandler();
-      _listeners[opId] = onProgress;
-    }
-    try {
-      final written = await _channel.invokeListMethod<String>('create7z', {
-        'path': dest,
-        'sources': sources,
-        'level': level,
-        'splitBytes': (splitSizeMB != null && splitSizeMB > 0) ? splitSizeMB * 1024 * 1024 : null,
-        'opId': opId,
-      });
-      return written ?? const [];
     } on PlatformException catch (e) {
       throw _map(e);
     } finally {

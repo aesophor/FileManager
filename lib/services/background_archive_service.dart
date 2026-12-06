@@ -26,16 +26,13 @@ class BackgroundOperation {
   String currentFile;
   bool isRunningInBackground;
 
-  /// RAR / 7z: the native operation to cancel (see NativeArchiveService)
+  /// Compression, RAR / 7z / TAR.ZST extraction: the native operation to cancel
+  /// (see NativeArchiveService)
   String? nativeId;
   bool cancelled = false;
 
-  /// ZIP / TAR: archives this run writes that didn't exist before it, removed
-  /// (with their split parts) if it's cancelled
-  List<String> newOutputs = const [];
-
-  /// ZIP / TAR: this job's own worker and its messages (a job started later
-  /// must not take them over)
+  /// Extraction in Dart (ZIP / TAR): this job's own worker and its messages (a
+  /// job started later must not take them over)
   Isolate? isolate;
   ReceivePort? port;
 
@@ -57,12 +54,6 @@ class BackgroundOperation {
     this.currentFile = '',
     this.isRunningInBackground = false,
   });
-}
-
-class _FileEntry {
-  final String fullPath;
-  final String relPath;
-  _FileEntry(this.fullPath, this.relPath);
 }
 
 class BackgroundArchiveService {
@@ -189,72 +180,15 @@ class BackgroundArchiveService {
     if (!await _waitTurn(operation)) return;
     operation.entry?.started.value = true;
 
-    // Every format natively (libarchive streams from disk: any size, fast, real
-    // progress); the Dart encoder below kept the whole archive in memory
-    if (NativeArchiveService.canCreate(format)) {
-      return _compressNative(context, operation, sourcePaths, destinationPath, format, level, password, deleteSource,
-          splitSizeMB, separateArchives, onComplete);
-    }
-
-    final port = ReceivePort();
-    operation.port = port;
-    operation.newOutputs = [
-      for (final (_, dest) in compressJobs(sourcePaths, destinationPath, format, separateArchives))
-        if (!File(dest).existsSync()) dest,
-    ];
-
-    try {
-      operation.isolate = await Isolate.spawn(
-      _compressIsolateTask,
-      {
-        'sendPort': port.sendPort,
-        'sourcePaths': sourcePaths,
-        'destinationPath': destinationPath,
-        'format': format,
-        'level': level,
-        'deleteSource': deleteSource,
-        'password': password,
-        'splitSizeMB': splitSizeMB,
-        'separateArchives': separateArchives,
-      },
-    );
-    } catch (e) {
+    // libarchive, natively: streamed from disk (any size), progress per file
+    if (!NativeArchiveService.canCreate(format)) {
       // ignore: use_build_context_synchronously (checks context.mounted itself)
-      _onOperationComplete(context, operation, 'Compression failed: $e', isError: true, onComplete: onComplete);
+      _onOperationComplete(context, operation, 'Compression failed: unsupported format $format',
+          isError: true, onComplete: onComplete, native: true);
       return;
     }
-    // Cancelled while the worker was starting
-    if (operation.cancelled) {
-      operation.isolate?.kill(priority: Isolate.immediate);
-      port.close();
-      _deletePartialOutputs(operation); // it may have begun writing
-      return;
-    }
-
-    port.listen((message) {
-      if (message is Map<String, dynamic>) {
-        final status = message['status'] as String;
-        if (status == 'progress') {
-          final progress = message['progress'] as double;
-          final currentFile = message['currentFile'] as String;
-
-          operation.progress = progress;
-          operation.entry?.progress.value = progress.clamp(0.0, 1.0).toDouble();
-          operation.currentFile = currentFile;
-          // Only its own dialog (another job may be on screen)
-          _notifyIfShown(operation);
-
-          if (operation.isRunningInBackground) {
-            _updateNotification(operation);
-          }
-        } else if (status == 'completed') {
-          _onOperationComplete(context, operation, 'Archive created successfully', onComplete: onComplete);
-        } else if (status == 'error') {
-          final error = message['error'] as String;
-          _onOperationComplete(context, operation, 'Compression failed: $error', isError: true, onComplete: onComplete);
-        }
-      }
-    });
+    return _compressNative(context, operation, sourcePaths, destinationPath, format, level, password, deleteSource,
+        splitSizeMB, separateArchives, onComplete);
   }
 
   Future<void> startExtraction({
@@ -339,7 +273,8 @@ class BackgroundArchiveService {
     });
   }
 
-  /// 7z: libarchive writes it natively (no isolate); progress comes over the channel.
+  /// libarchive writes the archive natively (no isolate); progress comes over the
+  /// channel. Nothing is left of an archive that fails or is cancelled.
   Future<void> _compressNative(
     BuildContext context,
     BackgroundOperation operation,
@@ -357,18 +292,30 @@ class BackgroundArchiveService {
     // One archive, or one per item next to the chosen destination
     final jobs = compressJobs(sourcePaths, destinationPath, format, separateArchives);
     String? error;
+    // Archives finished before a Cancel (several jobs): removed with it, unless
+    // they replaced an older file
+    final made = <String>[];
+    void removeMade() {
+      for (final f in made) {
+        try {
+          File(f).deleteSync();
+        } catch (_) {}
+      }
+    }
+
     try {
       for (var k = 0; k < jobs.length; k++) {
-        if (operation.cancelled) return;
+        if (operation.cancelled) return removeMade();
         final (sources, dest) = jobs[k];
         final opId = NativeArchiveService.newOperationId();
         operation.nativeId = opId;
-        await NativeArchiveService.create(
+        final isNew = !File(dest).existsSync();
+        final written = await NativeArchiveService.create(
           sources,
           dest,
           format: format,
           level: level,
-          password: password,
+          password: format == 'zip' ? password : null,
           splitSizeMB: splitSizeMB,
           operationId: opId,
           onProgress: (done, total, file) {
@@ -384,9 +331,12 @@ class BackgroundArchiveService {
             if (operation.isRunningInBackground) _updateNotification(operation);
           },
         );
+        if (isNew) made.addAll(written);
       }
+      // Cancelled as the last archive ended
+      if (operation.cancelled) return removeMade();
       // Only once every archive is complete
-      if (deleteSource && !operation.cancelled) {
+      if (deleteSource) {
         for (final path in sourcePaths) {
           final type = FileSystemEntity.typeSync(path);
           if (type == FileSystemEntityType.directory) {
@@ -397,6 +347,7 @@ class BackgroundArchiveService {
         }
       }
     } on ArchiveCancelledException {
+      removeMade();
       _cancel(operation); // (already done by Cancel: makes sure the queue moves on)
       return;
     } catch (e) {
@@ -496,26 +447,10 @@ class BackgroundArchiveService {
       operation.isolate = null;
       operation.port?.close();
       operation.port = null;
-      _deletePartialOutputs(operation);
     }
     _cancelNotification(operation);
     if (identical(activeOperation.value, operation)) activeOperation.value = null;
     operation.releaseSlot?.call(); // the next queued job may start
-  }
-
-  /// Removes what a cancelled ZIP / TAR run may have half written.
-  static void _deletePartialOutputs(BackgroundOperation operation) {
-    for (final dest in operation.newOutputs) {
-      try {
-        final file = File(dest);
-        if (file.existsSync()) file.deleteSync();
-        for (var n = 1;; n++) {
-          final part = File('$dest.${n.toString().padLeft(3, '0')}');
-          if (!part.existsSync()) break;
-          part.deleteSync();
-        }
-      } catch (_) {}
-    }
   }
 
   void runInBackground() async {
@@ -659,145 +594,6 @@ class BackgroundArchiveService {
     ];
   }
 
-  @visibleForTesting
-  static void compressIsolateTaskForTest(Map<String, dynamic> args) => _compressIsolateTask(args);
-
-  static void _compressIsolateTask(Map<String, dynamic> args) async {
-    final sendPort = args['sendPort'] as SendPort;
-    final sourcePaths = args['sourcePaths'] as List<String>;
-    final destinationPath = args['destinationPath'] as String;
-    final format = args['format'] as String;
-    final level = args['level'] as int;
-    final deleteSource = args['deleteSource'] as bool;
-    final password = args['password'] as String?;
-    final splitSizeMB = args['splitSizeMB'] as int?;
-    final separate = args['separateArchives'] as bool? ?? false;
-
-    try {
-      // One archive, or one per item next to the chosen destination
-      final jobs = compressJobs(sourcePaths, destinationPath, format, separate);
-      for (var k = 0; k < jobs.length; k++) {
-        final (sources, dest) = jobs[k];
-        _compressOne(sendPort, sources, dest, format, level, password, splitSizeMB, k / jobs.length, 1 / jobs.length);
-      }
-
-      // Only once every archive is complete
-      if (deleteSource) {
-        for (final path in sourcePaths) {
-          final type = FileSystemEntity.typeSync(path);
-          if (type == FileSystemEntityType.directory) {
-            Directory(path).deleteSync(recursive: true);
-          } else if (type == FileSystemEntityType.file) {
-            File(path).deleteSync();
-          }
-        }
-      }
-
-      sendPort.send({
-        'status': 'progress',
-        'progress': 1.0,
-        'currentFile': jobs.length > 1 ? '${jobs.length} archives created' : 'Archive created successfully',
-      });
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      sendPort.send({'status': 'completed'});
-    } catch (e) {
-      sendPort.send({'status': 'error', 'error': e.toString()});
-    }
-  }
-
-  /// Writes one archive; progress goes from [base] to [base] + [span].
-  /// [password]: ZIP only (WinZip AES). [splitSizeMB]: a bigger archive is cut
-  /// into dest.001, dest.002, ...
-  static void _compressOne(
-    SendPort sendPort,
-    List<String> sourcePaths,
-    String destinationPath,
-    String format,
-    int level,
-    String? password,
-    int? splitSizeMB,
-    double base,
-    double span,
-  ) {
-    void progress(double f, String file) => sendPort.send({'status': 'progress', 'progress': base + f * span, 'currentFile': file});
-
-    progress(0, 'Scanning files...');
-
-    final allFiles = <_FileEntry>[];
-    // Folder entries too, so empty folders survive (only empty folders used
-    // to fail with "No files found")
-    final allDirs = <String>[];
-    for (final path in sourcePaths) {
-      final entityType = FileSystemEntity.typeSync(path);
-      if (entityType == FileSystemEntityType.file) {
-        allFiles.add(_FileEntry(path, p.basename(path)));
-      } else if (entityType == FileSystemEntityType.directory) {
-        final dir = Directory(path);
-        if (dir.existsSync()) {
-          allDirs.add(p.basename(path));
-          final list = dir.listSync(recursive: true);
-          for (final sub in list) {
-            if (sub is Directory) {
-              allDirs.add(p.relative(sub.path, from: p.dirname(path)));
-            } else if (sub is File) {
-              final relPath = p.relative(sub.path, from: p.dirname(path));
-              allFiles.add(_FileEntry(sub.path, relPath));
-            }
-          }
-        }
-      }
-    }
-
-    if (allFiles.isEmpty && allDirs.isEmpty) {
-      throw 'Nothing to compress in ${sourcePaths.map(p.basename).join(', ')}';
-    }
-
-    final archive = Archive();
-    for (final dir in allDirs) {
-      archive.addFile(ArchiveFile('$dir/', 0, <int>[])
-        ..isFile = false
-        ..compress = false);
-    }
-    for (int i = 0; i < allFiles.length; i++) {
-      final entry = allFiles[i];
-      progress((i / allFiles.length) * 0.4, entry.relPath);
-      final bytes = File(entry.fullPath).readAsBytesSync();
-      archive.addFile(ArchiveFile(entry.relPath, bytes.length, bytes));
-    }
-
-    progress(0.5, 'Encoding archive structure...');
-
-    final zipPassword = (password != null && password.isNotEmpty) ? password : null;
-    List<int>? encodedBytes;
-    if (format == 'zip') {
-      encodedBytes = ZipEncoder(password: zipPassword).encode(archive, level: level);
-    } else if (format == 'tar') {
-      encodedBytes = TarEncoder().encode(archive);
-    } else if (format == 'tar.gz') {
-      final tarBytes = TarEncoder().encode(archive);
-      progress(0.7, 'Applying GZIP compression...');
-      encodedBytes = GZipEncoder().encode(tarBytes);
-    } else if (format == 'tar.bz2') {
-      final tarBytes = TarEncoder().encode(archive);
-      progress(0.7, 'Applying BZIP2 compression...');
-      encodedBytes = BZip2Encoder().encode(tarBytes);
-    } else if (format == 'tar.lz4') {
-      final tarBytes = TarEncoder().encode(archive);
-      progress(0.7, 'Applying LZ4 compression...');
-      encodedBytes = lz4FrameEncode(Uint8List.fromList(tarBytes));
-    } else if (format == 'tar.zst') {
-      final tarBytes = TarEncoder().encode(archive);
-      progress(0.7, 'Applying ZSTD compression...');
-      encodedBytes = const ZstdEncoder().encodeBytes(Uint8List.fromList(tarBytes));
-    }
-
-    if (encodedBytes == null) throw 'Unsupported format';
-
-    progress(0.9, 'Saving archive to disk...');
-    ArchiveService.writeMaybeSplit(destinationPath, encodedBytes, splitSizeMB);
-  }
-
   static void _extractIsolateTask(Map<String, dynamic> args) async {
     final sendPort = args['sendPort'] as SendPort;
     final archivePath = args['archivePath'] as String;
@@ -818,7 +614,7 @@ class BackgroundArchiveService {
       if (lowerPath.endsWith('.zip') || lowerPath.contains('.zip.')) {
         sendPort.send({'status': 'progress', 'progress': 0.1, 'currentFile': 'Opening zip...'});
         final inputStream = InputFileStream(archivePath);
-        final archive = ZipDecoder().decodeBuffer(inputStream, password: password != null && password.isNotEmpty ? password : null);
+        final archive = ArchiveService.decodeZip((d, pw) => d.decodeBuffer(inputStream..reset(), password: pw), password);
         final totalFiles = archive.length;
         
         for (int i = 0; i < totalFiles; i++) {
@@ -968,7 +764,7 @@ class BackgroundArchiveService {
         sendPort.send({'status': 'progress', 'progress': 0.1, 'currentFile': 'Opening archive...'});
         final inputStream = InputFileStream(archivePath);
         try {
-          final zipArchive = ZipDecoder().decodeBuffer(inputStream, password: password != null && password.isNotEmpty ? password : null);
+          final zipArchive = ArchiveService.decodeZip((d, pw) => d.decodeBuffer(inputStream..reset(), password: pw), password);
           final totalFiles = zipArchive.length;
           
           for (int i = 0; i < totalFiles; i++) {
@@ -995,7 +791,7 @@ class BackgroundArchiveService {
           return;
         } catch (_) {
           inputStream.closeSync();
-          archive = ZipDecoder().decodeBytes(bytes, password: password != null && password.isNotEmpty ? password : null);
+          archive = ArchiveService.decodeZip((d, pw) => d.decodeBytes(bytes, password: pw), password);
         }
       }
 

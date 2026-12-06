@@ -338,6 +338,9 @@ class BackgroundArchiveService {
       // Only once every archive is complete
       if (deleteSource) {
         for (final path in sourcePaths) {
+          // Cancel now keeps the sources not deleted yet (the archives stay:
+          // they are complete)
+          if (operation.cancelled) break;
           final type = FileSystemEntity.typeSync(path);
           if (type == FileSystemEntityType.directory) {
             await Directory(path).delete(recursive: true);

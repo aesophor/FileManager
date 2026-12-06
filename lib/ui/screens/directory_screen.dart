@@ -1320,14 +1320,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           ),
                         ),
                         title: Text(
-                          conn.displayName,
+                          conn.shortName,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
                         ),
                         subtitle: Text(
-                          '${conn.type == 'LAN/SMB' ? 'SMB' : conn.type} • ${conn.host}',
+                          conn.address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
                             color: theme.colorScheme.onSurface.withOpacity(0.6),

@@ -33,6 +33,31 @@ class NetworkConnectionModel {
     return '$label ($host)';
   }
 
+  /// Title where the host / account is shown on a second line: the user's
+  /// name, or the type ("SMB", "Google Drive").
+  String get shortName {
+    if (name.trim().isNotEmpty) return name;
+    return switch (type) {
+      'LAN/SMB' => 'SMB',
+      'saf' => 'Folder',
+      'GDrive' => 'Google Drive',
+      'WebDav' => 'WebDAV',
+      _ => type,
+    };
+  }
+
+  /// Server address, e.g. smb://192.168.1.10 (the account for Google Drive).
+  String get address {
+    final scheme = switch (type) {
+      'LAN/SMB' => 'smb',
+      'FTP' => protocol == 'ftpes' || protocol == 'ftps' ? 'ftps' : 'ftp',
+      'SFTP' => 'sftp',
+      'WebDav' => protocol == 'https' ? 'https' : 'http',
+      _ => null,
+    };
+    return scheme == null ? host : '$scheme://$host';
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,

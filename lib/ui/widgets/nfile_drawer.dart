@@ -153,7 +153,8 @@ class NFileDrawer extends StatelessWidget {
                               return _buildDrawerTile(
                                 context,
                                 icon: iconData,
-                                title: conn.displayName,
+                                title: conn.shortName,
+                                subtitle: conn.host,
                                 isSelected: !isHome && RemotePaths.connId(fileManager.rootPath) == conn.id,
                                 trailing: RemotePaths.isBrowsable(conn)
                                     ? IconButton(
@@ -391,6 +392,7 @@ class NFileDrawer extends StatelessWidget {
     required IconData icon,
     required String title,
     required VoidCallback onTap,
+    String? subtitle,
     Widget? trailing,
     bool isSelected = false,
   }) {
@@ -412,9 +414,25 @@ class NFileDrawer extends StatelessWidget {
                 NfileIcon(icon, size: 22, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.8)),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(fontSize: 15, fontWeight: isSelected ? FontWeight.bold : FontWeight.w600, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.9)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: subtitle == null ? null : 1,
+                        overflow: subtitle == null ? null : TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 15, fontWeight: isSelected ? FontWeight.bold : FontWeight.w600, color: isSelected ? theme.colorScheme.primary : theme.colorScheme.onSurface.withOpacity(0.9)),
+                      ),
+                      // Host / account, small, one line
+                      if (subtitle != null)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.55)),
+                        ),
+                    ],
                   ),
                 ),
                 // ignore: use_null_aware_elements

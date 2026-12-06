@@ -1242,9 +1242,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               color: theme.colorScheme.primary,
                             ),
                           ),
+                          // Only as tall as the title, so the gap to the items
+                          // below matches "Local Storage" (width kept: lines up with ⏏)
                           IconButton(
                             icon: const Icon(Icons.add_link_rounded, size: 20),
                             tooltip: 'Add Network Connection',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints.tightFor(width: 48, height: 20),
+                            style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                             onPressed: () async {
                               Navigator.pop(ctx);
                               final added = await Navigator.push(

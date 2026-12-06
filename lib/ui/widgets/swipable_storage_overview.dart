@@ -165,13 +165,14 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                   onTap: () => provider.toggleHomeSectionCollapsed('remote'),
                 ),
                 const Spacer(),
-                // Same Connect to Server button as the storage switcher's, only
-                // as tall as the title so the gap to the cards matches "Local Storage"
+                // Same Connect to Server button as the storage switcher's. 20px
+                // tall, under the title's 22px arrow, so the row is exactly as tall
+                // as "Local Storage"'s and the gap to the cards matches
                 IconButton(
                   icon: const Icon(Icons.add_link_rounded, size: 20),
                   tooltip: 'Connect to Server',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(width: 44, height: 24),
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 20),
                   style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   onPressed: () => Navigator.push(
                     context,

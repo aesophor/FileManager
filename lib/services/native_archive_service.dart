@@ -184,6 +184,49 @@ class NativeArchiveService {
     }
   }
 
+  /// Formats [create] writes (libarchive, natively: streamed from disk, so
+  /// any size, and fast).
+  static const createFormats = {'zip', '7z', 'tar', 'tar.gz', 'tar.bz2', 'tar.lz4', 'tar.zst'};
+
+  static bool canCreate(String format) => createFormats.contains(format);
+
+  /// Creates [dest] in [format] (see [createFormats]) from [sources]. [level]
+  /// 0 / 3 / 6 / 9 (store / fast / standard / best). [password]: ZIP only
+  /// (WinZip AES-256). With [splitSizeMB], a bigger archive becomes dest.001,
+  /// dest.002, ... Returns the files written.
+  static Future<List<String>> create(
+    List<String> sources,
+    String dest, {
+    required String format,
+    required int level,
+    String? password,
+    int? splitSizeMB,
+    String? operationId,
+    void Function(int done, int total, String file)? onProgress,
+  }) async {
+    final opId = operationId ?? newOperationId();
+    if (onProgress != null) {
+      _ensureHandler();
+      _listeners[opId] = onProgress;
+    }
+    try {
+      final written = await _channel.invokeListMethod<String>('create', {
+        'path': dest,
+        'sources': sources,
+        'format': format,
+        'level': level,
+        'password': (password != null && password.isNotEmpty) ? password : null,
+        'splitBytes': (splitSizeMB != null && splitSizeMB > 0) ? splitSizeMB * 1024 * 1024 : null,
+        'opId': opId,
+      });
+      return written ?? const [];
+    } on PlatformException catch (e) {
+      throw _map(e);
+    } finally {
+      _listeners.remove(opId);
+    }
+  }
+
   static Future<void> cancel(String operationId) async {
     try {
       await _channel.invokeMethod('cancel', {'opId': operationId});

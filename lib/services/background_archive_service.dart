@@ -189,8 +189,11 @@ class BackgroundArchiveService {
     if (!await _waitTurn(operation)) return;
     operation.entry?.started.value = true;
 
-    if (format == '7z') {
-      return _compressNative(context, operation, sourcePaths, destinationPath, level, deleteSource, splitSizeMB, separateArchives, onComplete);
+    // Every format natively (libarchive streams from disk: any size, fast, real
+    // progress); the Dart encoder below kept the whole archive in memory
+    if (NativeArchiveService.canCreate(format)) {
+      return _compressNative(context, operation, sourcePaths, destinationPath, format, level, password, deleteSource,
+          splitSizeMB, separateArchives, onComplete);
     }
 
     final port = ReceivePort();
@@ -342,7 +345,9 @@ class BackgroundArchiveService {
     BackgroundOperation operation,
     List<String> sourcePaths,
     String destinationPath,
+    String format,
     int level,
+    String? password,
     bool deleteSource,
     int? splitSizeMB,
     bool separateArchives,
@@ -350,7 +355,7 @@ class BackgroundArchiveService {
   ) async {
     operation.currentFile = 'Scanning files...';
     // One archive, or one per item next to the chosen destination
-    final jobs = compressJobs(sourcePaths, destinationPath, '7z', separateArchives);
+    final jobs = compressJobs(sourcePaths, destinationPath, format, separateArchives);
     String? error;
     try {
       for (var k = 0; k < jobs.length; k++) {
@@ -358,10 +363,12 @@ class BackgroundArchiveService {
         final (sources, dest) = jobs[k];
         final opId = NativeArchiveService.newOperationId();
         operation.nativeId = opId;
-        await NativeArchiveService.create7z(
+        await NativeArchiveService.create(
           sources,
           dest,
+          format: format,
           level: level,
+          password: password,
           splitSizeMB: splitSizeMB,
           operationId: opId,
           onProgress: (done, total, file) {

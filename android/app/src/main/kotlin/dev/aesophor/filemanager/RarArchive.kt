@@ -35,8 +35,10 @@ interface LibArchiveApi {
     fun mtimeSeconds(entry: Long): Long?
     fun isEncrypted(entry: Long): Boolean
 
-    // Writing (7z only). [level] 0 = store, else LZMA2 at that level (1-9).
-    fun writeOpen7z(dest: File, level: Int): Long
+    // Writing. [format]: 7z, zip, tar, tar.gz, tar.bz2, tar.lz4, tar.zst.
+    // [level] 0 / 3 / 6 / 9 (store, fast, standard, best). [password]: ZIP only
+    // (WinZip AES-256).
+    fun writeOpen(dest: File, format: String, level: Int, password: String?): Long
     fun writeHeader(archive: Long, path: ByteArray, isDir: Boolean, size: Long, mtimeSeconds: Long)
     fun writeData(archive: Long, buffer: ByteArray, length: Int)
     fun writeFinishEntry(archive: Long)
@@ -488,7 +490,19 @@ class RarArchive(private val lib: LibArchiveApi) {
      * (what 7-Zip calls volumes). Returns the files written. Nothing is left
      * behind on failure or cancel.
      */
-    fun create7z(sources: List<File>, dest: File, level: Int, splitBytes: Long?, listener: Listener): List<File> {
+    fun create7z(sources: List<File>, dest: File, level: Int, splitBytes: Long?, listener: Listener): List<File> =
+        create(sources, dest, "7z", level, null, splitBytes, listener)
+
+    /** [create7z] for any format [LibArchiveApi.writeOpen] takes. */
+    fun create(
+        sources: List<File>,
+        dest: File,
+        format: String,
+        level: Int,
+        password: String?,
+        splitBytes: Long?,
+        listener: Listener,
+    ): List<File> {
         // (file on disk, path inside the archive)
         val items = mutableListOf<Pair<File, String>>()
         fun add(f: File, name: String) {
@@ -516,7 +530,7 @@ class RarArchive(private val lib: LibArchiveApi) {
         var ok = false
         try {
             val a = try {
-                lib.writeOpen7z(part, level)
+                lib.writeOpen(part, format, level, password)
             } catch (e: IOException) {
                 throw ArchiveError("WRITE_FAILED", "Can't create ${dest.name}: ${e.message}")
             }

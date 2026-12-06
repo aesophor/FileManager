@@ -53,9 +53,11 @@ class ArchiveService {
     String? password,
     int? splitSizeMB,
   ) async {
-    if (format == '7z') {
-      // libarchive, natively (no password support for 7z)
-      await NativeArchiveService.create7z(sourcePaths, destinationPath, level: level, splitSizeMB: splitSizeMB);
+    if (NativeArchiveService.canCreate(format)) {
+      // libarchive, natively: streamed from disk (the Dart encoder below kept the
+      // whole archive in memory); password for ZIP only
+      await NativeArchiveService.create(sourcePaths, destinationPath,
+          format: format, level: level, password: format == 'zip' ? password : null, splitSizeMB: splitSizeMB);
       return;
     }
     return compute(_encodeArchiveTask, {

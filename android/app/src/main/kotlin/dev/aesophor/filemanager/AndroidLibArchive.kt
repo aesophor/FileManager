@@ -65,24 +65,78 @@ class AndroidLibArchive : LibArchiveApi {
     override fun mtimeSeconds(entry: Long): Long? = if (ArchiveEntry.mtimeIsSet(entry)) ArchiveEntry.mtime(entry) else null
     override fun isEncrypted(entry: Long): Boolean = ArchiveEntry.isDataEncrypted(entry)
 
-    override fun writeOpen7z(dest: File, level: Int): Long {
+    override fun writeOpen(dest: File, format: String, level: Int, password: String?): Long {
         val a = Archive.writeNew()
         try {
-            Archive.writeSetFormat7zip(a)
-            val module = "7zip".toByteArray()
-            if (level <= 0) {
-                Archive.writeSetFormatOption(a, module, "compression".toByteArray(), "store".toByteArray())
-            } else {
-                Archive.writeSetFormatOption(a, module, "compression".toByteArray(), "lzma2".toByteArray())
-                Archive.writeSetFormatOption(a, module, "compression-level".toByteArray(), level.coerceIn(1, 9).toString().toByteArray())
+            fun formatOption(module: String, key: String, value: String) =
+                Archive.writeSetFormatOption(a, module.toByteArray(), key.toByteArray(), value.toByteArray())
+            fun filterOption(module: String, key: String, value: String) =
+                Archive.writeSetFilterOption(a, module.toByteArray(), key.toByteArray(), value.toByteArray())
+            // Filters have no "store": level 0 is their fastest
+            val filterLevel = level.coerceIn(1, 9).toString()
+            when (format) {
+                "7z" -> {
+                    Archive.writeSetFormat7zip(a)
+                    if (level <= 0) {
+                        formatOption("7zip", "compression", "store")
+                    } else {
+                        formatOption("7zip", "compression", "lzma2")
+                        formatOption("7zip", "compression-level", level.coerceIn(1, 9).toString())
+                    }
+                }
+                "zip" -> {
+                    Archive.writeSetFormatZip(a)
+                    if (level <= 0) {
+                        formatOption("zip", "compression", "store")
+                    } else {
+                        formatOption("zip", "compression", "deflate")
+                        formatOption("zip", "compression-level", level.coerceIn(1, 9).toString())
+                    }
+                    if (!password.isNullOrEmpty()) {
+                        // WinZip AES-256, as the old (Dart) encoder wrote
+                        formatOption("zip", "encryption", "aes256")
+                        Archive.writeSetPassphrase(a, password.toByteArray())
+                    }
+                }
+                "tar", "tar.gz", "tar.bz2", "tar.lz4", "tar.zst" -> {
+                    // POSIX pax: long names and UTF-8 kept, readable by every tar
+                    Archive.writeSetFormatPaxRestricted(a)
+                    when (format) {
+                        "tar.gz" -> {
+                            Archive.writeAddFilterGzip(a)
+                            filterOption("gzip", "compression-level", filterLevel)
+                        }
+                        "tar.bz2" -> {
+                            Archive.writeAddFilterBzip2(a)
+                            filterOption("bzip2", "compression-level", filterLevel)
+                        }
+                        "tar.lz4" -> {
+                            Archive.writeAddFilterLz4(a)
+                            filterOption("lz4", "compression-level", filterLevel)
+                        }
+                        "tar.zst" -> {
+                            Archive.writeAddFilterZstd(a)
+                            // zstd goes to 22: fast 3 / standard 9 / best 19
+                            val zl = when {
+                                level <= 0 -> 1
+                                level <= 3 -> 3
+                                level <= 6 -> 9
+                                else -> 19
+                            }
+                            filterOption("zstd", "compression-level", zl.toString())
+                        }
+                    }
+                }
+                else -> throw IOException("Unsupported format $format")
             }
             // Our own output instead of writeOpenFileName: the binding's free() always
             // finishes the archive (even after a failure) and, if that fails, reads
             // the freed archive. Writing through this callback, an abandoned or
             // failed write just discards the rest, so finishing is quick and can't fail.
             // Callbacks get the default 10 KB block padding (only open-by-name detects
-            // a regular file); 7z must end where its data ends
-            Archive.writeSetBytesInLastBlock(a, 1)
+            // a regular file); 7z / ZIP must end where their data ends (tar keeps
+            // its standard padding)
+            if (format == "7z" || format == "zip") Archive.writeSetBytesInLastBlock(a, 1)
             val state = WriteState(FileOutputStream(dest).channel)
             writes[a] = state
             Archive.writeOpen(a, state, null, writeCallback, null)

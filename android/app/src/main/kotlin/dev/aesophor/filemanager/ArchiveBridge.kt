@@ -15,6 +15,7 @@ import java.util.concurrent.Executors
  * - extract(path, dest?, targets?: [{index, out}], opId) → null;
  *   progress arrives as "progress" calls {opId, done, total, file}
  * - create7z(path = new archive, sources, level, splitBytes?, opId) → [written files]
+ * - create(path, sources, format, level, password?, splitBytes?, opId) → [written files] (any format)
  * - cancel(opId)
  * Errors carry RarArchive.ArchiveError codes.
  */
@@ -43,7 +44,7 @@ class ArchiveBridge(messenger: BinaryMessenger, cacheDir: File) {
                     }
                     result.success(null)
                 }
-                "list", "extract", "create7z" -> {
+                "list", "extract", "create7z", "create" -> {
                     val opId = call.argument<String>("opId")
                     opId?.let { running.add(it) } // before the cancel handler can see it
                     executor.execute {
@@ -61,11 +62,13 @@ class ArchiveBridge(messenger: BinaryMessenger, cacheDir: File) {
                         }
                         try {
                             val path = call.argument<String>("path")!!
-                            val value: Any? = if (call.method == "create7z") {
-                                archives.create7z(
+                            val value: Any? = if (call.method == "create7z" || call.method == "create") {
+                                archives.create(
                                     call.argument<List<String>>("sources")!!.map { File(it) },
                                     File(path),
+                                    call.argument<String>("format") ?: "7z",
                                     call.argument<Int>("level") ?: 5,
+                                    call.argument<String>("password"),
                                     call.argument<Number>("splitBytes")?.toLong(),
                                     listener,
                                 ).map { it.path }

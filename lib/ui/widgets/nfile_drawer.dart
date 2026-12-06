@@ -136,6 +136,8 @@ class NFileDrawer extends StatelessWidget {
                     ),
                     // Folders picked with Android's folder picker (Home's Local
                     // Storage (SAF) section), shown even when empty like Home's
+                    // (unless turned off in Settings > Customize Drawer)
+                    if (fileManager.isDrawerItemVisible('saf'))
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                       child: _expansionRow(theme, ExpansionTile(
@@ -185,6 +187,7 @@ class NFileDrawer extends StatelessWidget {
                     ),
                     // Saved network connections (SMB / FTP / SFTP / WebDAV, Google Drive), shown
                     // even when empty. StatefulBuilder so unmounting refreshes in place.
+                    if (fileManager.isDrawerItemVisible('remote'))
                     StatefulBuilder(
                       builder: (context, setConnState) {
                         final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
@@ -267,6 +270,7 @@ class NFileDrawer extends StatelessWidget {
                         );
                       },
                     ),
+                    if (fileManager.isDrawerItemVisible('vault'))
                     _buildDrawerTile(
                       context,
                       icon: Icons.lock_outline,
@@ -276,6 +280,7 @@ class NFileDrawer extends StatelessWidget {
                         Navigator.push(context, MaterialPageRoute(builder: (_) => const VaultLockScreen()));
                       },
                     ),
+                    if (fileManager.isDrawerItemVisible('recycle'))
                     _buildDrawerTile(
                       context,
                       icon: Icons.delete_outline,

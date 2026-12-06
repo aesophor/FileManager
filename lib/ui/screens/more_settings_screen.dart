@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../widgets/home_sections_sheet.dart';
+import '../widgets/drawer_items_sheet.dart';
 import 'package:provider/provider.dart';
 import '../widgets/storage_card_colors.dart';
 import '../../core/catppuccin.dart';
@@ -193,8 +194,9 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final appearanceList = [themeModeVis, amoledVis, accentColorVis, cardColorsVis, folderIconVis, typographyVis];
 
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
-    final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder, show or hide Local Storage, Local Storage (SAF), Remote Storage, Recents and Categories on Home');
-    final homeScreenList = [sectionOrderVis, customizeShortcutsVis];
+    final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder and toggle visibility of home sections');
+    final drawerItemsVis = _shouldShow('Customize Drawer', 'Toggle visibility of drawer items');
+    final homeScreenList = [drawerItemsVis, sectionOrderVis, customizeShortcutsVis];
 
     final backupSettingsVis = _shouldShow('Backup Settings', 'Save all your current settings to NFile/Backups/Settings/');
     final restoreSettingsVis = _shouldShow('Restore Settings', 'Select and restore settings from a JSON backup file');
@@ -497,14 +499,18 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         ),
                         onTap: () => fileManager.toggleHideActionText(),
                       ),
+                    if (drawerItemsVis)
+                      SettingsTile(
+                        icon: Icons.menu_rounded,
+                        title: 'Customize Drawer',
+                        subtitle: 'Toggle visibility of drawer items',
+                        onTap: () => DrawerItemsSheet.show(context, fileManager),
+                      ),
                     if (sectionOrderVis)
                       SettingsTile(
-                        icon: Icons.reorder_rounded,
+                        icon: Icons.home_outlined,
                         title: 'Customize Home Sections',
-                        subtitle: fileManager.homeSectionOrder
-                            .where(fileManager.isHomeSectionVisible)
-                            .map((s) => FileManagerProvider.homeSectionLabels[s] ?? s)
-                            .join(' · '),
+                        subtitle: 'Reorder and toggle visibility of home sections',
                         onTap: () => HomeSectionsSheet.show(context, fileManager),
                       ),
                     if (customizeShortcutsVis)
@@ -1178,12 +1184,15 @@ class GeneralSettingsScreen extends StatelessWidget {
               onTap: () => fileManager.toggleHideActionText(),
             ),
             SettingsTile(
-              icon: Icons.reorder_rounded,
+              icon: Icons.menu_rounded,
+              title: 'Customize Drawer',
+              subtitle: 'Toggle visibility of drawer items',
+              onTap: () => DrawerItemsSheet.show(context, fileManager),
+            ),
+            SettingsTile(
+              icon: Icons.home_outlined,
               title: 'Customize Home Sections',
-              subtitle: fileManager.homeSectionOrder
-                  .where(fileManager.isHomeSectionVisible)
-                  .map((s) => FileManagerProvider.homeSectionLabels[s] ?? s)
-                  .join(' · '),
+              subtitle: 'Reorder and toggle visibility of home sections',
               onTap: () => HomeSectionsSheet.show(context, fileManager),
             ),
             SettingsTile(

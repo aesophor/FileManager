@@ -91,6 +91,13 @@ class PreferencesService {
     await _prefs?.setStringList('home_hidden_sections', hidden);
   }
 
+  /// Settings > Customize Drawer: drawer entries turned off.
+  static List<String> getHiddenDrawerItems() => _prefs?.getStringList('drawer_hidden_items') ?? const [];
+
+  static Future<void> saveHiddenDrawerItems(List<String> hidden) async {
+    await _prefs?.setStringList('drawer_hidden_items', hidden);
+  }
+
   static Future<void> saveHomeSectionOrder(List<String> order) async {
     await _prefs?.setStringList('home_section_order', order);
   }

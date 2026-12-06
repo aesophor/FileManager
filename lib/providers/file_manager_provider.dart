@@ -635,6 +635,28 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drawer entries (Settings > Customize Drawer), in drawer order. Local
+  /// Storage can't be hidden.
+  static const drawerItems = ['local', 'saf', 'remote', 'vault', 'recycle'];
+  static const drawerItemLabels = {
+    'local': 'Local Storage',
+    'saf': 'Local Storage (SAF)',
+    'remote': 'Remote Storage',
+    'vault': 'Secure Vault',
+    'recycle': 'Recycle Bin',
+  };
+
+  Set<String> _hiddenDrawerItems = PreferencesService.getHiddenDrawerItems().toSet();
+
+  bool isDrawerItemVisible(String item) => item == 'local' || !_hiddenDrawerItems.contains(item);
+
+  void setDrawerItemVisible(String item, bool visible) {
+    if (item == 'local') return;
+    visible ? _hiddenDrawerItems.remove(item) : _hiddenDrawerItems.add(item);
+    PreferencesService.saveHiddenDrawerItems(_hiddenDrawerItems.toList());
+    notifyListeners();
+  }
+
   /// Default order and visibility.
   void resetHomeSections() {
     _hiddenHomeSections = defaultHiddenHomeSections.toSet();

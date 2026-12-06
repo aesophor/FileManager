@@ -48,8 +48,8 @@ Future<void> saveGoogleDriveConnection(
   }
 }
 
-/// Google Drive with the user's own Google Cloud OAuth client: a setup guide,
-/// the client ID / secret, then a browser sign-in. Pops true once saved.
+/// Google Drive with the user's own Google Cloud OAuth client: the client ID /
+/// secret and a browser sign-in, with the setup guide below. Pops true once saved.
 class GoogleDriveSetupScreen extends StatefulWidget {
   const GoogleDriveSetupScreen({super.key});
 
@@ -85,12 +85,12 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
     ),
     (
       'Create a "Desktop app" client',
-      'Left sidebar > Clients > + Create client > Application type: Desktop app > any name > Create. Copy the Client ID and Client secret into the fields below.',
+      'Left sidebar > Clients > + Create client > Application type: Desktop app > any name > Create. Copy the Client ID and Client secret into the fields above.',
       'https://console.cloud.google.com/auth/clients',
     ),
     (
       'Sign in',
-      'Tap Sign in with Google below. Your browser opens; pick your account. "Google hasn\'t verified this app" is expected (it is your own app): tap Continue, allow Drive access, then come back here.',
+      'Tap Sign in above. Your browser opens; pick your account. "Google hasn\'t verified this app" is expected (it is your own app): tap Continue, allow Drive access, then come back here.',
       null,
     ),
   ];
@@ -129,7 +129,11 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
     setState(() => _busy = true);
     try {
       final tokens = await GoogleByoAuth.signIn(id, secret);
-      if (my != _attempt || !mounted) return;
+      if (my != _attempt || !mounted) {
+        // Cancelled after Google issued it: don't leave that sign-in valid
+        unawaited(GoogleByoAuth.revoke(tokens.refreshToken));
+        return;
+      }
       if (tokens.email.isEmpty) throw const ByoAuthException('Google did not say which account signed in');
       await saveGoogleDriveConnection(provider, tokens.email,
           clientId: id, byo: ByoCredentials(secret, tokens.refreshToken));
@@ -139,10 +143,38 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
     } on ByoAuthCancelled {
       // Cancel tapped: nothing to report
     } catch (e) {
-      if (mounted) _snack('$e', error: true);
+      if (mounted && my == _attempt) _snack('$e', error: true);
     } finally {
       if (mounted && my == _attempt) setState(() => _busy = false);
     }
+  }
+
+  /// Field label and field look of the other Connect to Server forms (SMB, FTP...).
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6.0, left: 4.0),
+        child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.2)),
+      );
+
+  InputDecoration _fieldDecoration(ThemeData theme, {required String hint, required IconData icon, Widget? suffix}) {
+    final isDark = theme.brightness == Brightness.dark;
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.35)),
+      prefixIcon: Icon(icon, size: 18, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: isDark ? const Color(0xFF1E293B) : theme.colorScheme.primary.withOpacity(0.04),
+      contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: theme.colorScheme.outline.withOpacity(0.1)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: theme.colorScheme.primary.withOpacity(0.8), width: 1.5),
+      ),
+    );
   }
 
   void _snack(String text, {bool error = false}) {
@@ -160,19 +192,129 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Google Drive: Own Client'),
+        title: const Text('Connect to Google Drive'),
         leading: IconButton(icon: const NfileIcon(Icons.arrow_back), onPressed: () => Navigator.pop(context)),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          // Same layout as the SMB / FTP / SFTP settings step
+          padding: const EdgeInsets.all(24.0),
           children: [
+            Row(
+              children: [
+                const Icon(Icons.cloud_rounded, size: 30, color: Color(0xFF1A73E8)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Google Drive Settings', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                      Text(
+                        'Enter your Google Cloud client to link your Drive.',
+                        style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
+            _label('Client ID'),
+            TextField(
+              controller: _idController,
+              style: const TextStyle(fontSize: 14),
+              decoration: _fieldDecoration(theme, hint: '…apps.googleusercontent.com', icon: Icons.badge_outlined),
+            ),
+            const SizedBox(height: 18),
+            _label('Client Secret'),
+            TextField(
+              controller: _secretController,
+              obscureText: !_showSecret,
+              style: const TextStyle(fontSize: 14),
+              decoration: _fieldDecoration(
+                theme,
+                hint: 'GOCSPX-…',
+                icon: Icons.lock_outline_rounded,
+                suffix: IconButton(
+                  icon: Icon(_showSecret ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 20),
+                  onPressed: () => setState(() => _showSecret = !_showSecret),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                'Stored encrypted on this phone. A Desktop app client secret is not a real secret '
+                '(Google treats it as public), but keep it to yourself anyway.',
+                style: TextStyle(fontSize: 11, color: muted),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: theme.colorScheme.outline.withOpacity(0.3)),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    // While waiting for the browser this cancels the sign-in
+                    onPressed: _busy
+                        ? () {
+                            _attempt++;
+                            GoogleByoAuth.cancel();
+                            setState(() => _busy = false);
+                          }
+                        : () => Navigator.pop(context),
+                    child: Text(_busy ? 'Cancel' : 'Back'),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: theme.colorScheme.primary,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      elevation: 4,
+                    ),
+                    onPressed: _busy ? null : _signIn,
+                    child: _busy
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Text('Sign in'),
+                              const SizedBox(width: 6),
+                              Icon(Icons.arrow_forward_rounded, size: 16, color: Colors.white.withOpacity(0.9)),
+                            ],
+                          ),
+                  ),
+                ),
+              ],
+            ),
+            if (_busy)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Waiting for the browser. Sign in there, then come back here.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: muted),
+                ),
+              ),
+
+            // How to get the client ID / secret
+            const SizedBox(height: 32),
+            Text('How to get a Client ID', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
             Text(
               'Use your own Google Cloud project, so Google Drive works for any account without this app '
               'being approved by Google. About 10 minutes, once.',
-              style: TextStyle(fontSize: 13, color: muted),
+              style: TextStyle(fontSize: 12.5, color: muted),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             for (var i = 0; i < _steps.length; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -204,51 +346,6 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
                     ),
                   ],
                 ),
-              ),
-            const SizedBox(height: 4),
-            TextField(
-              controller: _idController,
-              decoration: const InputDecoration(
-                labelText: 'Client ID',
-                hintText: '…apps.googleusercontent.com',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _secretController,
-              obscureText: !_showSecret,
-              decoration: InputDecoration(
-                labelText: 'Client secret',
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  icon: Icon(_showSecret ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => _showSecret = !_showSecret),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Stored encrypted on this phone. A Desktop app client secret is not a real secret '
-              '(Google treats it as public), but keep it to yourself anyway.',
-              style: TextStyle(fontSize: 11, color: muted),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _busy ? null : _signIn,
-              icon: _busy
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.login),
-              label: Text(_busy ? 'Waiting for the browser…' : 'Sign in with Google'),
-            ),
-            if (_busy)
-              TextButton(
-                onPressed: () {
-                  _attempt++;
-                  GoogleByoAuth.cancel();
-                  setState(() => _busy = false);
-                },
-                child: const Text('Cancel sign-in'),
               ),
           ],
         ),

@@ -1,7 +1,6 @@
 # Google Drive (experimental)
 
-File Manager can open My Drive in the normal folder view. To turn it on, go to
-**Settings → Remote Storage → Google Drive (Experimental)**, then open
+File Manager can open My Drive in the normal folder view. To add it, open
 **Connect to Server → Google Drive**.
 
 ## Your own Google Cloud client

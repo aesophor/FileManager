@@ -33,6 +33,8 @@ class PreferencesService {
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    // The Google Drive (Experimental) toggle is gone; drop its stored value
+    await _prefs?.remove('experimental_google_drive');
   }
 
   // --- Theme Mode ---
@@ -363,15 +365,6 @@ class PreferencesService {
 
   static Future<void> saveRemoteCacheLimitMB(int mb) async {
     await _prefs?.setInt(_keyRemoteCacheLimitMB, mb);
-  }
-
-  static const String _keyGoogleDriveEnabled = 'experimental_google_drive';
-
-  /// Settings > Remote Storage > Google Drive (Experimental): offer Google Drive in Connect to Server.
-  static bool getGoogleDriveEnabled() => _prefs?.getBool(_keyGoogleDriveEnabled) ?? false;
-
-  static Future<void> saveGoogleDriveEnabled(bool val) async {
-    await _prefs?.setBool(_keyGoogleDriveEnabled, val);
   }
 
   static bool getPreferFoldersInMedia() {

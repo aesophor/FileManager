@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/network_connection_model.dart';
 import '../../services/network_connections_service.dart';
-import '../../services/preferences_service.dart';
 import '../../services/remote/remote_client.dart';
 import '../../services/remote/ftp_client.dart';
 import '../../services/remote/sftp_client.dart';
@@ -476,8 +475,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
       {'name': 'FTP', 'desc': 'Standard File Transfer Protocol', 'color': const Color(0xFFF97316)},
       {'name': 'SFTP', 'desc': 'SSH Secure File Transfer Server', 'color': const Color(0xFF0D9488)},
       {'name': 'WebDav', 'desc': 'HTTP Web Distributed Authoring', 'color': const Color(0xFFE11D48)},
-      if (PreferencesService.getGoogleDriveEnabled())
-        {'name': 'GDrive', 'desc': 'Your Google Drive (sign in with Google)', 'color': const Color(0xFF1A73E8)},
+      {'name': 'GDrive', 'desc': 'Your Google Drive (sign in with Google)', 'color': const Color(0xFF1A73E8)},
       {'name': 'SAF Folder', 'desc': 'Android Storage Access Framework (SD Card / External)', 'color': const Color(0xFF0284C7)},
     ];
 

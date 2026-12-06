@@ -354,7 +354,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   theme,
                   icon: Icons.cloud_outlined,
                   title: 'Remote Storage',
-                  subtitle: 'Network file cache and Google Drive',
+                  subtitle: 'Network file cache',
                   targetScreen: const RemoteStorageSettingsScreen(),
                 ),
                 _buildCategoryCard(
@@ -1857,6 +1857,16 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
     return '$mb MB';
   }
 
+  /// Same look as the Rename field: 12 px corners, accent border when focused.
+  static InputDecoration _fieldDecoration(BuildContext context, {String? hint}) => InputDecoration(
+        hintText: hint,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 2),
+        ),
+      );
+
   /// Size typed in, unit (MB / GB) from the dropdown.
   void _editCacheLimit() {
     final current = PreferencesService.getRemoteCacheLimitMB();
@@ -1886,6 +1896,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
             subtitle: 'Opened network files are kept so they reopen without downloading. Past this size the least recently opened are deleted (0 keeps only the last one).',
             subtitleMaxLines: null,
           ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           content: Row(
             children: [
               Expanded(
@@ -1894,18 +1905,24 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                   autofocus: true,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
-                  decoration: const InputDecoration(labelText: 'Size', border: OutlineInputBorder(), hintText: '500'),
+                  decoration: _fieldDecoration(ctx, hint: '500'),
                   onSubmitted: (_) => save(ctx),
                 ),
               ),
-              const SizedBox(width: 12),
-              DropdownButton<String>(
-                value: unit,
-                items: const [
-                  DropdownMenuItem(value: 'MB', child: Text('MB')),
-                  DropdownMenuItem(value: 'GB', child: Text('GB')),
-                ],
-                onChanged: (v) => setDialogState(() => unit = v ?? unit),
+              const SizedBox(width: 10),
+              // Outlined like the field (as in Create Archive), same height
+              SizedBox(
+                width: 96,
+                child: DropdownButtonFormField<String>(
+                  initialValue: unit,
+                  decoration: _fieldDecoration(ctx),
+                  borderRadius: BorderRadius.circular(12),
+                  items: const [
+                    DropdownMenuItem(value: 'MB', child: Text('MB')),
+                    DropdownMenuItem(value: 'GB', child: Text('GB')),
+                  ],
+                  onChanged: (v) => setDialogState(() => unit = v ?? unit),
+                ),
               ),
             ],
           ),
@@ -1928,16 +1945,8 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
     ));
   }
 
-  void _setGoogleDrive(bool val) async {
-    await PreferencesService.saveGoogleDriveEnabled(val);
-    if (mounted) setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final googleDrive = PreferencesService.getGoogleDriveEnabled();
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Remote Storage'),
@@ -1972,20 +1981,6 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                   ),
                 ],
               ),
-            ),
-            SettingsTile(
-              icon: Icons.cloud_rounded,
-              title: 'Google Drive (Experimental)',
-              subtitle: 'Show Google Drive in Connect to Server',
-              trailing: Transform.scale(
-                scale: 0.85,
-                child: Switch(
-                  value: googleDrive,
-                  activeColor: theme.colorScheme.primary,
-                  onChanged: _setGoogleDrive,
-                ),
-              ),
-              onTap: () => _setGoogleDrive(!googleDrive),
             ),
           ],
         ),

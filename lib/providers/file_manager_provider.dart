@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import 'package:permission_handler/permission_handler.dart';
 import '../models/file_item_model.dart';
 import '../models/folder_tab_model.dart';
 import '../models/file_filter_type.dart';
@@ -55,6 +56,10 @@ class StorageVolume {
   final bool isInternal;
   /// USB drive (OTG) rather than an SD card
   final bool isUsb;
+  /// A folder picked with Android's folder picker (SAF), listed with the
+  /// local storage. [path] is its real folder when it has one, else its
+  /// /@remote path.
+  final NetworkConnectionModel? safConn;
   int totalBytes;
   int usedBytes;
 
@@ -63,6 +68,7 @@ class StorageVolume {
     required this.path,
     required this.isInternal,
     this.isUsb = false,
+    this.safConn,
     this.totalBytes = 0,
     this.usedBytes = 0,
   });
@@ -1018,9 +1024,21 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> loadDirectoryForTab(int tabIndex, String path, {bool showLoading = true, bool clearCache = false}) async {
     if (tabIndex >= 0 && tabIndex < _tabs.length) {
       final oldIndex = _activeTabIndex;
+      // The tab itself: tabs can be closed or added during the load
+      final oldTab = _tabs[oldIndex.clamp(0, _tabs.length - 1)];
+      final loadingTab = _tabs[tabIndex];
+      final oldRoot = _rootPathValue;
       _activeTabIndex = tabIndex;
+      // That tab's own root while loading it; the active tab's after
+      _rootPathValue = _tabs[tabIndex].rootPath ?? oldRoot;
       await loadDirectory(path, showLoading: showLoading, clearCache: clearCache);
-      _activeTabIndex = oldIndex;
+      if (_tabs.isEmpty) return;
+      final back = _tabs.indexOf(oldTab);
+      _activeTabIndex = back >= 0 ? back : _activeTabIndex.clamp(0, _tabs.length - 1);
+      // Root from the tab: it may have changed meanwhile (a removed folder)
+      if (!identical(_tabs[_activeTabIndex], loadingTab)) {
+        _rootPathValue = _tabs[_activeTabIndex].rootPath ?? oldRoot;
+      }
     }
   }
 
@@ -1044,8 +1062,12 @@ class FileManagerProvider extends ChangeNotifier {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       currentPath: path,
     );
+    // Same root as the tab it was opened from, when the folder is inside it
+    if (_rootPathValue.isNotEmpty && (path == _rootPathValue || path.startsWith('$_rootPathValue/'))) newTab.rootPath = _rootPathValue;
+    _stampActiveRoot();
     _tabs.add(newTab);
     _activeTabIndex = _tabs.length - 1;
+    _syncRootToActiveTab();
     _persistTabs();
     notifyListeners();
     loadDirectory(path);
@@ -1098,9 +1120,11 @@ class FileManagerProvider extends ChangeNotifier {
       isRootAvailable: active.isRootAvailable,
       scrollPositions: Map.from(active.scrollPositions),
       isPinned: active.isPinned,
-    );
+    )..rootPath = active.rootPath ?? _rootPathValue;
+    _stampActiveRoot();
     _tabs.add(dup);
     _activeTabIndex = _tabs.length - 1;
+    _syncRootToActiveTab();
     _persistTabs();
     notifyListeners();
   }
@@ -1127,21 +1151,46 @@ class FileManagerProvider extends ChangeNotifier {
         isRootAvailable: tab.isRootAvailable,
         scrollPositions: Map.from(tab.scrollPositions),
         isPinned: tab.isPinned,
-      );
+      )..rootPath = tab.rootPath;
+      _stampActiveRoot();
       _tabs.insert(index + 1, dup);
       _activeTabIndex = index + 1;
+      _syncRootToActiveTab();
       _persistTabs();
       notifyListeners();
     }
   }
 
-  /// The browsing root (where Back stops) is shared by all tabs: re-derive it from
-  /// the active tab's folder after switching tabs.
+  /// The browsing root (where Back stops) of the active tab: the one it had
+  /// ([FolderTab.rootPath]) while its folder is inside it, else re-derived from
+  /// its folder.
   void _syncRootToActiveTab() {
     if (_tabs.isEmpty) return;
+    _deriveRootForActiveTab();
+    // The tab and the provider agree on it from here on
+    activeTab.rootPath = _rootPathValue;
+  }
+
+  /// Records the active tab's root on it before another tab becomes active.
+  void _stampActiveRoot() {
+    if (_rootPathValue.isNotEmpty && _activeTabIndex >= 0 && _activeTabIndex < _tabs.length) {
+      _tabs[_activeTabIndex].rootPath ??= _rootPathValue;
+    }
+  }
+
+  void _deriveRootForActiveTab() {
     final path = activeTab.currentPath;
     bool within(String root) => path == root || path.startsWith('$root/');
-    if (_rootPath.isNotEmpty && within(_rootPath)) return;
+    // The root this tab had (e.g. a picked folder opened from the drawer)
+    final saved = activeTab.rootPath;
+    if (saved != null && saved.isNotEmpty && within(saved)) {
+      _rootPathValue = saved;
+      return;
+    }
+    if (_rootPath.isNotEmpty && within(_rootPath)) {
+      activeTab.rootPath = _rootPath;
+      return;
+    }
     final conn = RemotePaths.connectionFor(path);
     if (conn != null) {
       final root = RemotePaths.rootFor(conn);
@@ -1152,11 +1201,18 @@ class FileManagerProvider extends ChangeNotifier {
     for (final v in _storageVolumes) {
       if (within(v.path) && (owner == null || v.path.length > owner.path.length)) owner = v;
     }
-    if (owner != null) _rootPath = owner.path;
+    if (owner != null) {
+      _rootPath = owner.path;
+    } else if (saved != null && saved.isNotEmpty) {
+      // Outside every volume (e.g. /system): keep this tab's own root, not
+      // the previous tab's
+      _rootPathValue = saved;
+    }
   }
 
   void setActiveTab(int index) {
     if (index >= 0 && index < _tabs.length) {
+      _stampActiveRoot();
       _activeTabIndex = index;
       _syncRootToActiveTab();
       _persistTabs();
@@ -1455,8 +1511,15 @@ class FileManagerProvider extends ChangeNotifier {
     });
   }
 
-  String _rootPath = '';
-  String get rootPath => _rootPath;
+  String _rootPathValue = '';
+  String get rootPath => _rootPathValue;
+
+  /// The active tab's browsing root; also kept on the tab ([FolderTab.rootPath]).
+  String get _rootPath => _rootPathValue;
+  set _rootPath(String value) {
+    _rootPathValue = value;
+    if (_activeTabIndex >= 0 && _activeTabIndex < _tabs.length) _tabs[_activeTabIndex].rootPath = value;
+  }
 
   bool get canGoBack {
     final path = currentPath;
@@ -1526,6 +1589,7 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
+      await _refreshFolderSpace();
       notifyListeners();
     }
   }
@@ -1604,6 +1668,9 @@ class FileManagerProvider extends ChangeNotifier {
       if (native != null) {
         _storageVolumes = native;
         await updateStorageSpace();
+        // SAF folders on a volume that came or went (awaited: the folders
+        // are known before the first folder loads)
+        await _refreshFolderVolumes();
         return;
       }
     }
@@ -1652,6 +1719,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
     _storageVolumes = volumes;
     await updateStorageSpace();
+    await _refreshFolderVolumes();
   }
 
   Future<void> init() async {
@@ -1798,6 +1866,16 @@ class FileManagerProvider extends ChangeNotifier {
     }
     path = resolvedPath;
 
+    // A SAF folder that is a real folder on this phone (a tab restored from
+    // before, a typed address): browse it as a local folder
+    final safId = RemotePaths.connId(path);
+    final safVol = safId == null ? null : _folderVolumes.where((v) => v.safConn?.id == safId && !RemotePaths.isRemote(v.path)).firstOrNull;
+    if (safVol != null) {
+      final rel = RemotePaths.remotePath(path);
+      path = p.normalize(p.join(safVol.path, rel.startsWith('/') ? rel.substring(1) : rel));
+      if (RemotePaths.connId(_rootPath) == safId) _rootPath = safVol.path;
+    }
+
     final loadToken = ++activeTab.loadToken;
     if (RemotePaths.isRemote(path)) {
       if (currentPath != path) _highlightedPaths.clear();
@@ -1827,6 +1905,8 @@ class FileManagerProvider extends ChangeNotifier {
       }
       if (owner != null) _rootPath = owner.path;
     }
+    // Every loaded tab records its root (tabs made before any root was set too)
+    if (_rootPathValue.isNotEmpty) activeTab.rootPath = _rootPathValue;
 
     if (showLoading) {
       activeTab.isLoading = true;
@@ -3085,8 +3165,137 @@ class FileManagerProvider extends ChangeNotifier {
     await Future.wait(NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').map(remoteSpace));
   }
 
-  /// Opens a saved network connection in the active folder tab.
+  // ─── SAF folders, listed with the local storage ───────────────────────────
+
+  List<StorageVolume> _folderVolumes = [];
+
+  /// Folders picked with Android's folder picker, after [storageVolumes].
+  List<StorageVolume> get folderVolumes => _folderVolumes;
+
+  /// A picked folder that is a whole drive (e.g. the SD card's top level):
+  /// the drive's own entry stands for it (not highlighted, no Home card).
+  bool isDriveFolder(StorageVolume v) => _storageVolumes.any((s) => s.path == v.path);
+
+  /// The real folder of a SAF folder on the phone's own storage (internal,
+  /// SD card, USB drive): browsed as a normal local folder (all-files access
+  /// covers it). null for other apps' storage, which only SAF can reach.
+  Future<String?> safLocalPath(String treeUri) async {
+    try {
+      final uri = Uri.parse(treeUri);
+      if (uri.authority != 'com.android.externalstorage.documents') return null;
+      // Without all-files access a listing hides other apps' files: keep SAF
+      if (!await Permission.manageExternalStorage.isGranted) return null;
+      final seg = uri.pathSegments;
+      if (seg.length < 2 || seg[0] != 'tree') return null;
+      final docId = seg[1];
+      final colon = docId.indexOf(':');
+      if (colon < 0) return null;
+      final volume = docId.substring(0, colon);
+      final rel = docId.substring(colon + 1);
+      final String base;
+      if (volume == 'primary') {
+        base = p.join('/storage/emulated/0', rel);
+      } else if (volume == 'home') {
+        base = p.join('/storage/emulated/0/Documents', rel);
+      } else {
+        // SD card / USB drive by its id: where it's mounted (a USB drive may be
+        // only under /mnt/media_rw)
+        final mount = _storageVolumes.where((v) => !v.isInternal && p.basename(v.path) == volume).firstOrNull?.path;
+        base = p.join(mount ?? p.join('/storage', volume), rel);
+      }
+      final path = p.normalize(base);
+      // Android/data, Android/obb: only SAF (or root) can open them
+      if (isRestrictedPath(path)) return null;
+      final dir = Directory(path);
+      if (!await dir.exists()) return null;
+      // Readable as files (not e.g. Android/data, which only SAF can open)
+      await dir.list().take(1).drain<void>();
+      return path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Runs one after another, so each sees the list the previous one left and
+  /// a caller awaiting one gets a list that includes its change.
+  Future<void> _folderVolumesChain = Future.value();
+
+  /// Re-reads the SAF folders now (after one was added or removed), so a list
+  /// opened right after shows the change.
+  Future<void> refreshFolderVolumes() => _refreshFolderVolumes();
+
+  Future<void> _refreshFolderVolumes() {
+    final run = _folderVolumesChain.then((_) => _refreshFolderVolumesNow()).catchError((_) {});
+    _folderVolumesChain = run;
+    return run;
+  }
+
+  Future<void> _refreshFolderVolumesNow() async {
+    final conns = NetworkConnectionsService.getConnections().where((c) => c.type == 'saf').toList();
+    final list = <StorageVolume>[];
+    for (final c in conns) {
+      final local = await safLocalPath(c.rootPath);
+      list.add(StorageVolume(name: c.shortName, path: local ?? RemotePaths.rootFor(c), isInternal: false, safConn: c));
+    }
+    final before = _folderVolumes;
+    _folderVolumes = list;
+    await _refreshFolderSpace();
+    // A removed folder that was a tab's root (as a local folder): that tab's
+    // drive becomes its root, as loadDirectory would pick
+    String? driveRootOf(String path) {
+      StorageVolume? owner;
+      for (final s in _storageVolumes) {
+        if ((path == s.path || path.startsWith('${s.path}/')) && (owner == null || s.path.length > owner.path.length)) owner = s;
+      }
+      return owner?.path;
+    }
+    for (final v in before) {
+      if (RemotePaths.isRemote(v.path) || list.any((n) => n.path == v.path)) continue;
+      // Still a root for another reason (a drive, a pinned shortcut)
+      if (_storageVolumes.any((s) => s.path == v.path) || _pinnedFolderShortcuts.any((s) => s.path == v.path)) continue;
+      for (final t in _tabs) {
+        if (t.rootPath == v.path) t.rootPath = driveRootOf(t.currentPath) ?? t.rootPath;
+      }
+      if (_rootPathValue == v.path) {
+        final active = _activeTabIndex >= 0 && _activeTabIndex < _tabs.length ? _tabs[_activeTabIndex] : null;
+        final root = active?.rootPath ?? driveRootOf(currentPath);
+        if (root != null) _rootPath = root;
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Usage of the storage each local SAF folder is on.
+  Future<void> _refreshFolderSpace() async {
+    for (final v in _folderVolumes) {
+      if (RemotePaths.isRemote(v.path)) continue;
+      try {
+        final space = await RootShizukuService.getStorageSpace(path: v.path);
+        if (space != null) {
+          v.totalBytes = space['totalBytes'] ?? 0;
+          v.usedBytes = space['usedBytes'] ?? 0;
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Opens a saved connection in the active folder tab (a SAF folder with a
+  /// real folder: that folder, browsed locally).
   Future<void> openConnection(NetworkConnectionModel conn) async {
+    if (conn.type == 'saf') {
+      // Resolved again: its SD card / USB drive may be gone since
+      final local = await safLocalPath(conn.rootPath);
+      if (local != null) {
+        setRootPath(local);
+        await loadDirectory(local);
+        return;
+      }
+      // No longer a local folder (SD card / USB drive removed): update the
+      // list first, so the load below doesn't redirect to the dead folder
+      if (_folderVolumes.any((v) => v.safConn?.id == conn.id && !RemotePaths.isRemote(v.path))) {
+        await _refreshFolderVolumes();
+      }
+    }
     final root = RemotePaths.rootFor(conn);
     _rootPath = root;
     await loadDirectory(root);
@@ -3094,6 +3303,8 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// A connection was removed: close its session and move tabs showing it home.
   Future<void> _onConnectionsChanged() async {
+    // Before the tab loads below: they swap the active tab while loading
+    await _refreshFolderVolumes();
     final ids = NetworkConnectionsService.getConnections().map((c) => c.id).toSet();
     final fallback = _storageVolumes.isNotEmpty ? _storageVolumes.first.path : '/storage/emulated/0';
     final affected = <FolderTab>[];

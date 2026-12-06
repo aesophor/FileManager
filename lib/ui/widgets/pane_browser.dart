@@ -270,7 +270,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                           tooltip: tab.isSearchActive ? 'Close Search' : 'Search in Pane',
                         ),
                         // UP button for parent directory
-                        if (tab.currentPath != '/' && tab.currentPath != provider.rootPath)
+                        if (tab.currentPath != '/' && tab.currentPath != (tab.rootPath ?? provider.rootPath))
                           IconButton(
                             icon: const Icon(Icons.arrow_upward, size: 18),
                             padding: EdgeInsets.zero,

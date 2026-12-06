@@ -38,7 +38,7 @@ class TabOptionsSheet extends StatelessWidget {
     }
 
     final tab = tabs[tabIndex];
-    final isRoot = tab.currentPath == provider.rootPath;
+    final isRoot = tab.currentPath == (tab.rootPath ?? provider.rootPath);
     final displayTitle = isRoot ? 'Home' : p.basename(tab.currentPath);
     final displayPath = tab.currentPath.isEmpty ? '/' : tab.currentPath;
 

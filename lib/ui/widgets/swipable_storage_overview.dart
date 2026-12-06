@@ -104,7 +104,9 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
 
   Widget _buildCards(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
-    final volumes = provider.storageVolumes;
+    // Local storage, then folders picked with Android's folder picker
+    // (not a whole drive picked as a folder: that drive has its card)
+    final volumes = [...provider.storageVolumes, ...provider.folderVolumes.where((v) => !provider.isDriveFolder(v))];
     // Saved network storage (SMB / FTP / SFTP / WebDAV) after the local volumes.
     final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
 
@@ -394,11 +396,24 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     Color accentColor;
 
     // Colors: Settings > Appearance > Storage Card Colors, else the built-in look
-    final kind = vol.isInternal ? 'internal' : (vol.isUsb ? 'usb' : 'sd');
+    final folder = vol.safConn;
+    // A picked folder takes the colors of the storage it's on
+    final home = folder == null
+        ? vol
+        : provider.storageVolumes
+            .where((s) => vol.path == s.path || vol.path.startsWith('${s.path}/'))
+            .firstOrNull;
+    final kind = home == null
+        ? 'sd'
+        : home.isInternal ? 'internal' : (home.isUsb ? 'usb' : 'sd');
+    // No usage known (another app's storage)
+    final noUsage = folder != null && totalBytes <= 0;
     final cardStyle = StorageCardStyle.forKind(kind, provider, theme);
     gradientColors = cardStyle.gradient;
     accentColor = cardStyle.accent;
-    iconData = vol.isInternal
+    iconData = folder != null
+        ? Icons.folder_outlined
+        : vol.isInternal
         ? Icons.phone_android_outlined // same glyph as Files by Google
         : (vol.isUsb ? Icons.usb_rounded : Icons.sd_card_outlined);
 
@@ -431,8 +446,9 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
           borderRadius: BorderRadius.circular(24),
           child: InkWell(
             onTap: () => widget.onBrowseVolume(vol.path),
-            // Long press: Storage Analysis of this volume (internal, SD, USB)
-            onLongPress: () {
+            // Long press: Storage Analysis of this volume (internal, SD, USB);
+            // a picked folder: Unmount, like the remote cards
+            onLongPress: folder != null ? () => confirmUnmount(context, folder) : () {
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -482,7 +498,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                             const SizedBox(height: 2),
                             // Mount path, e.g. /storage/emulated/0 or /storage/F929-FA97
                             Text(
-                              vol.path,
+                              RemotePaths.isRemote(vol.path) ? 'Android folder' : vol.path,
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.8),
                                 fontSize: compact ? 10.5 : 11.5,
@@ -497,6 +513,22 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                     ],
                   ),
                   SizedBox(height: compact ? 14.0 : 12.0),
+                  if (noUsage)
+                    Row(
+                      children: [
+                        Icon(Icons.folder_open_rounded, size: 14, color: Colors.white.withOpacity(0.82)),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            RemotePaths.isRemote(vol.path) ? 'Android folder (SAF)' : 'Folder',
+                            style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
@@ -533,6 +565,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                       ),
                     ],
                   ),
+                  ],
                 ],
               ),
             ),

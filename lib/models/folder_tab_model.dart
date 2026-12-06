@@ -16,6 +16,9 @@ class FolderTab {
   bool isPinned;
   /// Why the folder couldn't be listed (network folders), shown instead of the list.
   String? loadError;
+  /// This tab's browsing root (where Back stops), kept while another tab is
+  /// active so switching back doesn't re-derive it (not saved).
+  String? rootPath;
   /// Bumped by every folder load; a load that finishes after a newer one started
   /// is dropped (a slow network listing must not replace a later folder).
   int loadToken = 0;

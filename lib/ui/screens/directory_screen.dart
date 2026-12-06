@@ -1012,7 +1012,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        final connections = NetworkConnectionsService.getConnections();
+        final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
         return SafeArea(
           child: SingleChildScrollView(
             child: Padding(
@@ -1145,6 +1145,82 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         Navigator.pop(ctx);
                         provider.setRootPath(vol.path);
                         provider.loadDirectory(vol.path);
+                      },
+                    );
+                  }),
+                  // Folders picked with Android's folder picker: ⏏ left of ✓
+                  ...provider.folderVolumes.map((vol) {
+                    // A whole drive picked as a folder: the drive's row has the ✓
+                    final isSelected = !provider.isDriveFolder(vol) &&
+                        (provider.rootPath == vol.path ||
+                            RemotePaths.connId(provider.rootPath) == vol.safConn!.id);
+                    final local = !RemotePaths.isRemote(vol.path);
+                    return ListTile(
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      leading: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? theme.colorScheme.primary.withOpacity(0.2)
+                              : theme.colorScheme.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.folder_outlined,
+                          color: isSelected
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurface,
+                          size: 22,
+                        ),
+                      ),
+                      title: Text(
+                        vol.name,
+                        style: TextStyle(
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w600,
+                          fontSize: 15,
+                        ),
+                      ),
+                      subtitle: Text(
+                        local ? vol.path : 'Android folder',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: theme.colorScheme.onSurface.withOpacity(0.6),
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          InkResponse(
+                            radius: 20,
+                            child: Tooltip(
+                              message: 'Remove',
+                              child: Icon(
+                                Icons.eject_rounded,
+                                size: 24,
+                                color: theme.colorScheme.onSurface.withOpacity(0.7),
+                              ),
+                            ),
+                            onTap: () async {
+                              if (!await confirmUnmount(ctx, vol.safConn!) || !ctx.mounted) return;
+                              Navigator.pop(ctx);
+                              _showStorageVolumeModal(context, provider);
+                            },
+                          ),
+                          if (isSelected) ...[
+                            const SizedBox(width: 12),
+                            Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                          ],
+                        ],
+                      ),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        provider.openConnection(vol.safConn!);
                       },
                     );
                   }),
@@ -1283,9 +1359,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           break;
                         case 'GDrive':
                           iconData = Icons.add_to_drive_rounded;
-                          break;
-                        case 'saf':
-                          iconData = Icons.sd_card_rounded;
                           break;
                         default:
                           iconData = Icons.wifi;

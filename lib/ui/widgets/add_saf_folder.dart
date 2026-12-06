@@ -1,0 +1,103 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/network_connection_model.dart';
+import '../../providers/file_manager_provider.dart';
+import '../../services/network_connections_service.dart';
+
+/// Picks a folder with Android's folder picker (SAF) and saves it; it's then
+/// listed under Local Storage. Used by the Home "Local Storage" title's
+/// Add Folder button. Returns whether a folder was added.
+Future<bool> addSafFolder(BuildContext context) async {
+  try {
+    const safChannel = MethodChannel('dev.aesophor.filemanager/saf');
+    final result = await safChannel.invokeMethod('requestSafDirectory');
+    if (result == null) {
+      // User cancelled picker
+      return false;
+    }
+    final map = Map<String, dynamic>.from(result);
+    final String uri = map['uri'] as String;
+    final String name = map['name'] as String;
+
+    final connection = NetworkConnectionModel(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: name,
+      type: 'saf',
+      host: '',
+      port: 0,
+      username: '',
+      password: '',
+      rootPath: uri,
+      protocol: 'saf',
+    );
+
+    await NetworkConnectionsService.saveConnection(connection);
+    // Listed under Local Storage from the provider: ready before the
+    // storage list reopens
+    if (context.mounted) await context.read<FileManagerProvider>().refreshFolderVolumes();
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.check_circle, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '"$name" added successfully!',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Theme.of(context).colorScheme.primary,
+        ),
+      );
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      if (e is PlatformException && e.code == 'ACTIVITY_NOT_FOUND') {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.orange),
+                SizedBox(width: 8),
+                Text('System App Disabled', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            content: const Text(
+              'Your device does not have a default System Files/Documents app (DocumentsUI) enabled, '
+              'which is required by Android to select and mount directories.\n\n'
+              'Please check if the "Files" or "Documents" system app is disabled in your device Settings, '
+              'or enable it to use SAF directory features.',
+              style: TextStyle(fontSize: 14),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to request SAF folder: $e', style: const TextStyle(color: Colors.white)),
+            backgroundColor: Colors.redAccent,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+    return false;
+  }
+}

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/add_saf_folder.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -239,11 +240,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         return [
           // Section title, same style as "Recents" / "Categories"
           Padding(
-            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 2.0),
-            child: CollapsibleSectionTitle(
-              title: 'Local Storage',
-              collapsed: fileManager.isHomeSectionCollapsed('local'),
-              onTap: () => fileManager.toggleHomeSectionCollapsed('local'),
+            // Same layout as the "Remote Storage" title and its add button
+            padding: const EdgeInsets.fromLTRB(16.0, 4.0, 4.0, 2.0),
+            child: Row(
+              children: [
+                CollapsibleSectionTitle(
+                  title: 'Local Storage',
+                  collapsed: fileManager.isHomeSectionCollapsed('local'),
+                  onTap: () => fileManager.toggleHomeSectionCollapsed('local'),
+                ),
+                const Spacer(),
+                // Add a folder with Android's folder picker (SAF)
+                IconButton(
+                  icon: const Icon(Icons.create_new_folder_outlined, size: 20),
+                  tooltip: 'Add Folder',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 20),
+                  style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  onPressed: () => addSafFolder(context),
+                ),
+              ],
             ),
           ),
           CollapsibleSectionBody(

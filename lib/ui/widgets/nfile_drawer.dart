@@ -54,6 +54,12 @@ class NFileDrawer extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final fileManager = context.watch<FileManagerProvider>();
+    // Browsing a SAF folder (listed under Local Storage)
+    // (a whole drive picked as a folder: the drive's row is highlighted instead)
+    bool onFolder(StorageVolume v) =>
+        !fileManager.isDriveFolder(v) &&
+        (fileManager.rootPath == v.path || RemotePaths.connId(fileManager.rootPath) == v.safConn?.id);
+    final inFolder = fileManager.folderVolumes.any(onFolder);
     final mediaProvider = context.watch<MediaProvider>();
     final allCategoriesMap = QuickCategoriesGrid.getAllCategoriesMap(context, isDark, onNavigateTab ?? (index) {});
     final activeList = mediaProvider.categoryOrder
@@ -99,8 +105,8 @@ class NFileDrawer extends StatelessWidget {
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
-                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath),
-                          leading: NfileIcon(Icons.storage_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath) || inFolder,
+                          leading: NfileIcon(Icons.storage_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Local Storage',
                             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
@@ -123,15 +129,34 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
+                    // Folders picked with Android's folder picker
+                    for (final vol in fileManager.folderVolumes)
+                      _buildDrawerTile(
+                        context,
+                        icon: Icons.folder_outlined,
+                        title: vol.name,
+                        isSelected: !isHome && onFolder(vol),
+                        trailing: IconButton(
+                          icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),
+                          tooltip: 'Remove',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => confirmUnmount(context, vol.safConn!),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          fileManager.openConnection(vol.safConn!);
+                          onNavigateTab?.call(1);
+                        },
+                      ),
                           ],
                         ),
                       ),
                     ),
-                    // Saved network connections (SMB / FTP / SFTP / WebDAV), shown only
+                    // Saved network connections (SMB / FTP / SFTP / WebDAV, Google Drive), shown only
                     // when there is at least one. StatefulBuilder so unmounting refreshes in place.
                     StatefulBuilder(
                       builder: (context, setConnState) {
-                        final connections = NetworkConnectionsService.getConnections();
+                        final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
                         if (connections.isEmpty) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
@@ -139,7 +164,7 @@ class NFileDrawer extends StatelessWidget {
                               minTileHeight: _rowHeight,
                               shape: _rowShape,
                               collapsedShape: _rowShape,
-                              initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath),
+                              initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath) && !inFolder,
                               leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                               title: Text(
                                 'Remote Storage',
@@ -167,9 +192,6 @@ class NFileDrawer extends StatelessWidget {
                                   break;
                                 case 'GDrive':
                                   iconData = Icons.add_to_drive_rounded;
-                                  break;
-                                case 'saf':
-                                  iconData = Icons.sd_card_rounded;
                                   break;
                                 default:
                                   iconData = Icons.wifi;

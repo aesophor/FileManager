@@ -39,7 +39,7 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
               itemBuilder: (context, index) {
                 final tab = tabs[index];
                 final isSelected = index == activeIndex;
-                final isRoot = tab.currentPath == provider.rootPath;
+                final isRoot = tab.currentPath == (tab.rootPath ?? provider.rootPath);
                 // Network folder top: the connection's name, not its id
                 final conn = RemotePaths.connectionFor(tab.currentPath);
                 final title = conn != null && RemotePaths.remotePath(tab.currentPath) == conn.rootPath

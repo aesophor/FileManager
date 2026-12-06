@@ -4466,7 +4466,14 @@ class FileManagerProvider extends ChangeNotifier {
     if (conn == null) return;
     final local = _cachePathFor((await _remoteCacheRoot()).path, conn.id, path);
     // Edited copy: its changes go to the server first, or it stays
-    if (await _isEditedCopy(local) && !await _uploadEdit(local)) return;
+    if (await _isEditedCopy(local)) {
+      if (!await _uploadEdit(local)) return;
+      // Saved again while that upload ran: the newer edit isn't on the server
+      if (await _isEditedCopy(local)) {
+        _notifyRemote('"${p.basename(path)}" has changes not uploaded yet. Try Evict again');
+        return;
+      }
+    }
     _deleteQuietly(local);
     await _forgetBase(local);
     _remoteCacheOrigins.remove(local);

@@ -153,8 +153,29 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         behavior: SnackBarBehavior.floating,
       ));
       Navigator.pop(context, true);
+    } on GoogleDriveAccessDenied catch (e) {
+      if (!mounted) return;
+      _showGoogleDriveHelp(
+        'Access not granted',
+        'Google Drive access was not allowed for ${e.email}.\n\n'
+            'Google Drive support is experimental: Google only lets in the accounts the '
+            "developer added as test users of this build. If Google showed \"Access blocked\", "
+            'this account is not one of them.',
+      );
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled || !mounted) return;
+      final config = e.code == GoogleSignInExceptionCode.clientConfigurationError ||
+          e.code == GoogleSignInExceptionCode.providerConfigurationError;
+      if (config) {
+        _showGoogleDriveHelp(
+          "This build can't use Google Drive",
+          "Google didn't recognize this copy of File Manager: its package name or signing key "
+              "isn't registered for Google sign-in. Builds signed with another key need their own "
+              'Google Cloud OAuth clients (see docs/google-drive.md in the source).\n\n'
+              'Details: ${e.description ?? e.code.name}',
+        );
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Google sign-in failed: ${e.description ?? e.code.name}'),
         backgroundColor: Colors.redAccent,
@@ -168,6 +189,17 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         behavior: SnackBarBehavior.floating,
       ));
     }
+  }
+
+  void _showGoogleDriveHelp(String title, String message) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Text(message)),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
   }
 
   Future<void> _requestSafAndSave() async {

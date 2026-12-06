@@ -24,7 +24,14 @@ class GoogleDriveAuth {
   static Future<GoogleSignInAccount> signIn() async {
     await _ensureInit();
     final account = await GoogleSignIn.instance.authenticate(scopeHint: scopes);
-    await account.authorizationClient.authorizeScopes(scopes);
+    try {
+      await account.authorizationClient.authorizeScopes(scopes);
+    } on GoogleSignInException catch (e) {
+      // Closing Google's "Access blocked" page (account not a test user of this
+      // app) also ends here as canceled
+      if (e.code == GoogleSignInExceptionCode.canceled) throw GoogleDriveAccessDenied(account.email);
+      rethrow;
+    }
     return account;
   }
 
@@ -55,6 +62,15 @@ class GoogleDriveAuth {
       await GoogleSignInPlatform.instance.clearAuthorizationToken(ClearAuthorizationTokenParams(accessToken: token));
     } catch (_) {}
   }
+}
+
+/// Drive access wasn't granted after picking [email]: refused on the consent
+/// screen, or Google blocked the account (not a test user of this build).
+class GoogleDriveAccessDenied implements Exception {
+  final String email;
+  const GoogleDriveAccessDenied(this.email);
+  @override
+  String toString() => 'Google Drive access was not granted for $email';
 }
 
 class _DriveNode {

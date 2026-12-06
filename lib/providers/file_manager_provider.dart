@@ -3240,17 +3240,29 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Used / total space of a connection's start folder, for Home's Remote Storage
   /// cards. Cached for 5 minutes; null when unknown (FTP, the SMB share list,
-  /// server unreachable). Never waits longer than 20 s.
+  /// server unreachable). Never waits longer than 20 s. A failure (offline) is
+  /// not kept, so the next build / pull-to-refresh asks again.
   Future<RemoteSpace?> remoteSpace(NetworkConnectionModel conn) {
     final cached = _remoteSpaceCache[conn.id];
     if (cached != null && DateTime.now().difference(cached.at) < const Duration(minutes: 5)) {
       return cached.space;
     }
-    final future = RemoteSessions.run(conn, (c) => c.getSpace(conn.rootPath))
+    late final Future<RemoteSpace?> future;
+    future = RemoteSessions.run(conn, (c) => c.getSpace(conn.rootPath))
         .timeout(const Duration(seconds: 20))
-        .then<RemoteSpace?>((v) => v, onError: (_) => null);
+        .then<RemoteSpace?>((v) => v, onError: (_) {
+      if (identical(_remoteSpaceCache[conn.id]?.space, future)) _remoteSpaceCache.remove(conn.id);
+      return null;
+    });
     _remoteSpaceCache[conn.id] = (at: DateTime.now(), space: future);
     return future;
+  }
+
+  /// Home pull-to-refresh: asks every Remote Storage card's server again.
+  Future<void> refreshRemoteSpaces() async {
+    _remoteSpaceCache.clear();
+    notifyListeners();
+    await Future.wait(NetworkConnectionsService.getConnections().where(RemotePaths.isBrowsable).map(remoteSpace));
   }
 
   /// Opens a saved network connection in the active folder tab.

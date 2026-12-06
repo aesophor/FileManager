@@ -64,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await Future.wait([
         files.updateStorageSpace(),
         files.refreshStorageVolumes(),
+        files.refreshRemoteSpaces(),
         media.refreshRecents(),
       ]).timeout(const Duration(seconds: 6));
     } catch (_) {}

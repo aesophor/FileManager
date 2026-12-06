@@ -4558,13 +4558,22 @@ class FileManagerProvider extends ChangeNotifier {
   /// Folders are copied recursively; name clashes get a "(1)" suffix.
   /// [hideable]: the dialog offers Hide; [startHidden]: no dialog at all, a
   /// notification (the upload after a hidden Compress / Extract). [use]: the
-  /// caller's run, to see afterwards whether it was hidden.
+  /// caller's run, to see afterwards whether it was hidden. [dialog]: false
+  /// when nobody shows a progress dialog for it (drag and drop): it then
+  /// leaves the dialog state alone (a download dialog opened meanwhile shows
+  /// its own progress, and its Cancel stops only that download).
   Future<bool> _transferRemote(List<String> sources, String destDir,
-      {required bool isCut, bool quiet = false, bool? hideable, bool startHidden = false, _TransferRun? use}) async {
+      {required bool isCut,
+      bool quiet = false,
+      bool? hideable,
+      bool startHidden = false,
+      bool dialog = true,
+      _TransferRun? use}) async {
+    final visible = !startHidden && dialog;
     // (Started hidden: Cancel just pressed in another operation's dialog stays)
-    if (!startHidden) _isOperationCancelled = false;
+    if (visible) _isOperationCancelled = false;
     final run = (use ?? _TransferRun(hideable: hideable ?? !quiet, isCut: isCut))..hidden = startHidden;
-    if (!startHidden) _visibleTransfer = run;
+    if (visible) _visibleTransfer = run;
     if (startHidden) run.holdWork(); // runs in the background from the start
     void show(FileOperationProgress? v) => _reportRun(run, v);
 
@@ -5001,7 +5010,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> moveItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
     if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
       // (No progress dialog here, so nothing to hide)
-      await _transferRemote([sourcePath], destFolderPath, isCut: true, hideable: false);
+      await _transferRemote([sourcePath], destFolderPath, isCut: true, hideable: false, dialog: false);
       await loadDirectory(currentPath, showLoading: false);
       return;
     }
@@ -5097,7 +5106,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   Future<void> copyItem(BuildContext context, String sourcePath, String destFolderPath, {bool showToast = true}) async {
     if (RemotePaths.isRemote(sourcePath) || RemotePaths.isRemote(destFolderPath)) {
-      await _transferRemote([sourcePath], destFolderPath, isCut: false, hideable: false);
+      await _transferRemote([sourcePath], destFolderPath, isCut: false, hideable: false, dialog: false);
       await loadDirectory(currentPath, showLoading: false);
       return;
     }

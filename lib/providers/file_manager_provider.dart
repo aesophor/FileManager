@@ -3415,6 +3415,7 @@ class FileManagerProvider extends ChangeNotifier {
       tab.currentPath = path;
       tab.currentFiles = [...filteredFolders, ...filteredFiles];
       _remoteInfo[path] = (isDir: true, size: 0, modified: null);
+      unawaited(_scanRemoteCache(path, items));
     } catch (e) {
       if (tab.loadToken != token) return;
       debugPrint('Error loading remote directory: $e');
@@ -3519,27 +3520,22 @@ class FileManagerProvider extends ChangeNotifier {
       return null;
     }
     final cacheRoot = await _remoteCacheRoot();
-    final folderKey = RemotePaths.remotePath(p.dirname(path)).hashCode.toUnsigned(32).toRadixString(16);
-    final dir = Directory(p.join(cacheRoot.path, conn.id, folderKey));
-    await dir.create(recursive: true);
-    final local = p.join(dir.path, p.basename(path));
+    final local = _cachePathFor(cacheRoot.path, conn.id, path);
+    await Directory(p.dirname(local)).create(recursive: true);
     final size = _knownRemoteSize(path);
 
     // Cached copy of the same version (size and server time match): no download
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
     final cached = File(local);
-    try {
-      if (known && size > 0 && cached.existsSync() && cached.lengthSync() == size &&
-          cached.lastModifiedSync().difference(modified).inSeconds.abs() < 2) {
-        try {
-          cached.setLastAccessedSync(DateTime.now());
-        } catch (_) {}
-        _remoteCacheOrigins[local] = path;
-        _trimRemoteCache(cacheRoot, keep: local);
-        return local;
-      }
-    } catch (_) {}
+    if (_isFreshCopy(cached, size, modified)) {
+      try {
+        cached.setLastAccessedSync(DateTime.now());
+      } catch (_) {}
+      _markCached(local, path);
+      _trimRemoteCache(cacheRoot, keep: local);
+      return local;
+    }
 
     _isOperationCancelled = false;
     final sw = Stopwatch()..start();
@@ -3573,7 +3569,7 @@ class FileManagerProvider extends ChangeNotifier {
         if (known) cached.setLastModifiedSync(modified);
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
-      _remoteCacheOrigins[local] = path;
+      _markCached(local, path);
       _trimRemoteCache(cacheRoot, keep: local);
       return local;
     } catch (e) {
@@ -3613,6 +3609,56 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Where the cached copy of network file [path] lives.
+  static String _cachePathFor(String cacheRoot, String connId, String path) {
+    final folderKey = RemotePaths.remotePath(p.dirname(path)).hashCode.toUnsigned(32).toRadixString(16);
+    return p.join(cacheRoot, connId, folderKey, p.basename(path));
+  }
+
+  /// Whether [copy] is the current version of a network file of [size] bytes
+  /// last changed at [modified] on the server.
+  static bool _isFreshCopy(File copy, int size, DateTime? modified) {
+    if (modified == null || modified.millisecondsSinceEpoch <= 0 || size <= 0) return false;
+    try {
+      return copy.existsSync() &&
+          copy.lengthSync() == size &&
+          copy.lastModifiedSync().difference(modified).inSeconds.abs() < 2;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Network files with a current copy in the cache (the list shows a mark).
+  final Set<String> _cachedRemote = {};
+  bool isRemoteCached(String path) => _cachedRemote.contains(path);
+
+  void _markCached(String local, String path) {
+    _remoteCacheOrigins[local] = path;
+    if (_cachedRemote.add(path)) notifyListeners();
+  }
+
+  /// Finds which files of a just-listed network folder have a cached copy.
+  Future<void> _scanRemoteCache(String folder, List<FileItemModel> files) async {
+    final conn = RemotePaths.connectionFor(folder);
+    if (conn == null) return;
+    final root = (await _remoteCacheRoot()).path;
+    final found = <String>{};
+    for (final f in files) {
+      if (f.isDirectory) continue;
+      final local = _cachePathFor(root, conn.id, f.path);
+      if (_isFreshCopy(File(local), f.size, f.modified)) {
+        found.add(f.path);
+        _remoteCacheOrigins[local] = f.path;
+      }
+    }
+    final before = _cachedRemote.where((e) => p.dirname(e) == folder).toSet();
+    if (before.length == found.length && before.containsAll(found)) return;
+    _cachedRemote
+      ..removeAll(before)
+      ..addAll(found);
+    notifyListeners();
+  }
+
   Future<Directory> _remoteCacheRoot() async =>
       Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache'));
 
@@ -3629,11 +3675,48 @@ class FileManagerProvider extends ChangeNotifier {
     return total;
   }
 
+  /// Settings > Remote Storage > Clear Cached Files: deletes every cached
+  /// network file (not copy / move staging). Returns the bytes freed.
+  Future<int> clearRemoteCache() async {
+    var freed = 0;
+    try {
+      final root = await _remoteCacheRoot();
+      if (await root.exists()) {
+        final stage = '${p.join(root.path, 'stage')}/';
+        await for (final e in root.list(recursive: true, followLinks: false)) {
+          if (e is! File || e.path.startsWith(stage)) continue;
+          try {
+            final size = await e.length();
+            await e.delete();
+            freed += size;
+          } catch (_) {}
+          _remoteCacheOrigins.remove(e.path);
+        }
+      }
+    } catch (_) {}
+    if (_cachedRemote.isNotEmpty) {
+      _cachedRemote.clear();
+      notifyListeners();
+    }
+    return freed;
+  }
+
+  /// Context menu > Evict: deletes the cached copy of network file [path]; the
+  /// file stays on the server and downloads again when opened.
+  Future<void> evictRemoteCache(String path) async {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null) return;
+    final local = _cachePathFor((await _remoteCacheRoot()).path, conn.id, path);
+    _deleteQuietly(local);
+    _remoteCacheOrigins.remove(local);
+    if (_cachedRemote.remove(path)) notifyListeners();
+  }
+
   /// Applies the cache limit now (after it was changed in Settings).
   Future<void> trimRemoteCacheNow() async => _trimRemoteCache(await _remoteCacheRoot());
 
   /// LRU cache of downloaded network files: past the size limit (Settings >
-  /// Advanced > Network File Cache) the least recently opened go first; [keep]
+  /// Remote Storage > Network File Cache) the least recently opened go first; [keep]
   /// (the file being opened) stays. Copy / move staging folders go after a day.
   void _trimRemoteCache(Directory cacheRoot, {String? keep}) {
     final limit = PreferencesService.getRemoteCacheLimitMB() * 1024 * 1024;
@@ -3656,11 +3739,15 @@ class FileManagerProvider extends ChangeNotifier {
           files.add((file: e, size: st.size, used: st.accessed.isAfter(st.modified) ? st.accessed : st.modified));
         }
         files.sort((a, b) => a.used.compareTo(b.used));
+        var unmarked = false;
         for (final f in files) {
           if (total <= limit) break;
           _deleteQuietly(f.file.path);
           total -= f.size;
+          final origin = _remoteCacheOrigins.remove(f.file.path);
+          if (origin != null && _cachedRemote.remove(origin)) unmarked = true;
         }
+        if (unmarked) notifyListeners();
       } catch (_) {}
     });
   }

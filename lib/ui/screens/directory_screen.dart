@@ -1621,6 +1621,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               onSelected: (action) async {
                                 if (action == 'select_all') {
                                   provider.selectAll();
+                                } else if (action == 'evict') {
+                                  // Drop the cached copies; the files stay on the server
+                                  for (final path in provider.selectedPaths.toList()) {
+                                    await provider.evictRemoteCache(path);
+                                  }
+                                  provider.clearSelection();
                                 } else if (action == 'share') {
                                   final selectedPaths = provider.selectedPaths
                                       .toList();
@@ -1712,6 +1718,23 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                       ],
                                     ),
                                   ),
+                                  // Any selected network file with a cached copy
+                                  if (selected.any(provider.isRemoteCached))
+                                    const PopupMenuItem<String>(
+                                      value: 'evict',
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.cloud_rounded, size: 20),
+                                          SizedBox(width: 12),
+                                          Text(
+                                            'Evict',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   const PopupMenuItem<String>(
                                     value: 'archive',
                                     child: Row(

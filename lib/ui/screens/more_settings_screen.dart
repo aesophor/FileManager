@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/home_sections_sheet.dart';
 import 'package:provider/provider.dart';
 import '../widgets/storage_card_colors.dart';
@@ -351,6 +352,14 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                 _buildCategoryCard(
                   context,
                   theme,
+                  icon: Icons.cloud_outlined,
+                  title: 'Remote Storage',
+                  subtitle: 'Network file cache and Google Drive',
+                  targetScreen: const RemoteStorageSettingsScreen(),
+                ),
+                _buildCategoryCard(
+                  context,
+                  theme,
                   icon: Icons.delete_outline,
                   title: 'Recycle Bin',
                   subtitle: 'Recycle bin toggles and auto-delete duration',
@@ -363,14 +372,6 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   title: 'Backup & Restore',
                   subtitle: 'Backup your settings to a JSON file or restore them',
                   targetScreen: const BackupSettingsScreen(),
-                ),
-                _buildCategoryCard(
-                  context,
-                  theme,
-                  icon: Icons.science_outlined,
-                  title: 'Advanced',
-                  subtitle: 'Network file cache and experimental features',
-                  targetScreen: const AdvancedSettingsScreen(),
                 ),
               ] else ...[
                 if (!hasAnyMatch) ...[
@@ -1842,70 +1843,89 @@ class _TrashSettingsScreenState extends State<TrashSettingsScreen> {
   }
 }
 
-class AdvancedSettingsScreen extends StatefulWidget {
-  const AdvancedSettingsScreen({super.key});
+class RemoteStorageSettingsScreen extends StatefulWidget {
+  const RemoteStorageSettingsScreen({super.key});
 
   @override
-  State<AdvancedSettingsScreen> createState() => _AdvancedSettingsScreenState();
+  State<RemoteStorageSettingsScreen> createState() => _RemoteStorageSettingsScreenState();
 }
 
-class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
-  static String _cacheLabel(int mb) => switch (mb) {
-        0 => 'Only the last opened file',
-        >= 1024 => '${mb ~/ 1024} GB',
-        _ => '$mb MB',
-      };
+class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScreen> {
+  static String _cacheLabel(int mb) {
+    if (mb == 0) return 'Only the last opened file';
+    if (mb >= 1024 && mb % 1024 == 0) return '${mb ~/ 1024} GB';
+    return '$mb MB';
+  }
 
-  void _pickCacheLimit(ThemeData theme) {
+  /// Size typed in, unit (MB / GB) from the dropdown.
+  void _editCacheLimit() {
     final current = PreferencesService.getRemoteCacheLimitMB();
-    showModalBottomSheet(
+    var unit = current >= 1024 && current % 1024 == 0 ? 'GB' : 'MB';
+    final controller = TextEditingController(text: '${unit == 'GB' ? current ~/ 1024 : current}');
+    controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+
+    Future<void> save(BuildContext ctx) async {
+      final n = int.tryParse(controller.text.trim());
+      if (n == null || n < 0) return;
+      final mb = unit == 'GB' ? n * 1024 : n;
+      Navigator.pop(ctx);
+      await PreferencesService.saveRemoteCacheLimitMB(mb);
+      if (!mounted) return;
+      await context.read<FileManagerProvider>().trimRemoteCacheNow();
+      // The trim runs in the background; show the new size once done
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (mounted) setState(() {});
+    }
+
+    showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: theme.scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const DialogHeader(
+            title: 'Network File Cache',
+            subtitle: 'Opened network files are kept so they reopen without downloading. Past this size the least recently opened are deleted (0 keeps only the last one).',
+            subtitleMaxLines: null,
+          ),
+          content: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                child: Text('Network File Cache', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18)),
-              ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                child: Text(
-                  'Opened network files are kept so they reopen without downloading; past this size the least recently opened are deleted.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.5)),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)],
+                  decoration: const InputDecoration(labelText: 'Size', border: OutlineInputBorder(), hintText: '500'),
+                  onSubmitted: (_) => save(ctx),
                 ),
               ),
-              const SizedBox(height: 8),
-              for (final mb in const [0, 100, 250, 500, 1024, 2048])
-                ListTile(
-                  dense: true,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  selected: mb == current,
-                  selectedTileColor: theme.colorScheme.primary.withOpacity(0.12),
-                  title: Text('${_cacheLabel(mb)}${mb == 500 ? ' (Default)' : ''}', style: const TextStyle(fontSize: 15)),
-                  trailing: mb == current ? Icon(Icons.check_circle, color: theme.colorScheme.primary) : null,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await PreferencesService.saveRemoteCacheLimitMB(mb);
-                    if (!mounted) return;
-                    await context.read<FileManagerProvider>().trimRemoteCacheNow();
-                    // The trim runs in the background; show the new size once done
-                    await Future.delayed(const Duration(milliseconds: 500));
-                    if (mounted) setState(() {});
-                  },
-                ),
+              const SizedBox(width: 12),
+              DropdownButton<String>(
+                value: unit,
+                items: const [
+                  DropdownMenuItem(value: 'MB', child: Text('MB')),
+                  DropdownMenuItem(value: 'GB', child: Text('GB')),
+                ],
+                onChanged: (v) => setDialogState(() => unit = v ?? unit),
+              ),
             ],
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: () => save(ctx), child: const Text('Save')),
+          ],
         ),
       ),
     );
+  }
+
+  Future<void> _clearCache() async {
+    final freed = await context.read<FileManagerProvider>().clearRemoteCache();
+    if (!mounted) return;
+    setState(() {});
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(freed > 0 ? 'Cleared ${FileUtils.formatBytes(freed, 1)} of cached files' : 'No cached files'),
+      behavior: SnackBarBehavior.floating,
+    ));
   }
 
   void _setGoogleDrive(bool val) async {
@@ -1920,7 +1940,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Advanced'),
+        title: const Text('Remote Storage'),
         leading: IconButton(
           icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -1933,13 +1953,24 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           children: [
             FutureBuilder<int>(
               future: context.read<FileManagerProvider>().remoteCacheBytes(),
-              builder: (context, snap) => SettingsTile(
-                icon: Icons.cached_rounded,
-                title: 'Network File Cache',
-                subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
-                    '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}'
-                    ' · opened network files kept for reopening',
-                onTap: () => _pickCacheLimit(theme),
+              builder: (context, snap) => Column(
+                children: [
+                  SettingsTile(
+                    icon: Icons.cached_rounded,
+                    title: 'Network File Cache',
+                    subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
+                        '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}'
+                        ' · opened network files kept for reopening',
+                    onTap: _editCacheLimit,
+                  ),
+                  SettingsTile(
+                    icon: Icons.delete_sweep_outlined,
+                    title: 'Clear Cached Files',
+                    subtitle: 'Delete every downloaded network file now'
+                        '${snap.hasData && snap.data! > 0 ? ' (${FileUtils.formatBytes(snap.data!, 1)})' : ''}',
+                    onTap: _clearCache,
+                  ),
+                ],
               ),
             ),
             SettingsTile(

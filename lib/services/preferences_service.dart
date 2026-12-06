@@ -357,7 +357,7 @@ class PreferencesService {
 
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
-  /// Settings > Advanced > Network File Cache: MB of downloaded network files
+  /// Settings > Remote Storage > Network File Cache: MB of downloaded network files
   /// kept for reopening (least recently used go first). 0 keeps only the last one.
   static int getRemoteCacheLimitMB() => _prefs?.getInt(_keyRemoteCacheLimitMB) ?? 500;
 
@@ -367,7 +367,7 @@ class PreferencesService {
 
   static const String _keyGoogleDriveEnabled = 'experimental_google_drive';
 
-  /// Settings > Advanced > Google Drive (Experimental): offer Google Drive in Connect to Server.
+  /// Settings > Remote Storage > Google Drive (Experimental): offer Google Drive in Connect to Server.
   static bool getGoogleDriveEnabled() => _prefs?.getBool(_keyGoogleDriveEnabled) ?? false;
 
   static Future<void> saveGoogleDriveEnabled(bool val) async {

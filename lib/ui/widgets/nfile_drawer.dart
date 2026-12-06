@@ -92,6 +92,24 @@ class NFileDrawer extends StatelessWidget {
                         onNavigateTab?.call(0);
                       },
                     ),
+                    // Storage on this phone (internal, SD card, USB drives)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+                      child: _expansionRow(theme, ExpansionTile(
+                          minTileHeight: _rowHeight,
+                          shape: _rowShape,
+                          collapsedShape: _rowShape,
+                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath),
+                          leading: NfileIcon(Icons.storage_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                          title: Text(
+                            'Local Storage',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
+                          ),
+                          iconColor: theme.colorScheme.primary,
+                          textColor: theme.colorScheme.primary,
+                          collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
+                          tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          children: [
                     for (final vol in fileManager.storageVolumes)
                       _buildDrawerTile(
                         context,
@@ -105,6 +123,10 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
+                          ],
+                        ),
+                      ),
+                    ),
                     // Saved network connections (SMB / FTP / SFTP / WebDAV), shown only
                     // when there is at least one. StatefulBuilder so unmounting refreshes in place.
                     StatefulBuilder(
@@ -120,7 +142,7 @@ class NFileDrawer extends StatelessWidget {
                               initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath),
                               leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                               title: Text(
-                                'Network Storage',
+                                'Remote Storage',
                                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
                               ),
                               iconColor: theme.colorScheme.primary,
@@ -357,7 +379,7 @@ class NFileDrawer extends StatelessWidget {
     );
   }
 
-  /// Expandable rows (Network Storage, Categories) sized like [_buildDrawerTile]:
+  /// Expandable rows (Remote Storage, Categories) sized like [_buildDrawerTile]:
   /// 22 px icon slot, 16 px gap, ~46 px tall, rounded ink.
   static const double _rowHeight = 46;
   static final _rowShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));

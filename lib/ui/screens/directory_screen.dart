@@ -1300,7 +1300,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                   }),
 
                   // Network Connections Section
-                  if (connections.isNotEmpty) ...[
+                  ...[ // shown even with no connections: its title has the add button
                     const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.symmetric(

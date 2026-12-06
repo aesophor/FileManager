@@ -1,4 +1,5 @@
 import '../../core/app_version.dart';
+import 'add_saf_folder.dart';
 import 'package:flutter/material.dart';
 import 'unmount_dialog.dart';
 import 'package:provider/provider.dart';
@@ -105,7 +106,7 @@ class NFileDrawer extends StatelessWidget {
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
-                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath) || inFolder,
+                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath) && !inFolder,
                           leading: NfileIcon(Icons.storage_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Local Storage',
@@ -129,7 +130,29 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
-                    // Folders picked with Android's folder picker
+                          ],
+                        ),
+                      ),
+                    ),
+                    // Folders picked with Android's folder picker (Home's Local
+                    // Storage (SAF) section), shown even when empty like Home's
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
+                      child: _expansionRow(theme, ExpansionTile(
+                          minTileHeight: _rowHeight,
+                          shape: _rowShape,
+                          collapsedShape: _rowShape,
+                          initiallyExpanded: inFolder,
+                          leading: NfileIcon(Icons.folder_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
+                          title: Text(
+                            'Local Storage (SAF)',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
+                          ),
+                          iconColor: theme.colorScheme.primary,
+                          textColor: theme.colorScheme.primary,
+                          collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
+                          tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
+                          children: [
                     for (final vol in fileManager.folderVolumes)
                       _buildDrawerTile(
                         context,
@@ -148,16 +171,23 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
+                    // Last row: add another folder (the drawer stays open and
+                    // lists it once picked)
+                    _buildDrawerTile(
+                      context,
+                      icon: Icons.create_new_folder_outlined,
+                      title: 'Add Folder',
+                      onTap: () => addSafFolder(context),
+                    ),
                           ],
                         ),
                       ),
                     ),
-                    // Saved network connections (SMB / FTP / SFTP / WebDAV, Google Drive), shown only
-                    // when there is at least one. StatefulBuilder so unmounting refreshes in place.
+                    // Saved network connections (SMB / FTP / SFTP / WebDAV, Google Drive), shown
+                    // even when empty. StatefulBuilder so unmounting refreshes in place.
                     StatefulBuilder(
                       builder: (context, setConnState) {
                         final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
-                        if (connections.isEmpty) return const SizedBox.shrink();
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                           child: _expansionRow(theme, ExpansionTile(
@@ -218,6 +248,19 @@ class NFileDrawer extends StatelessWidget {
                                 },
                               );
                             }),
+                            // Last row: add a server (was under Navigation)
+                            _buildDrawerTile(
+                              context,
+                              icon: Icons.add_link_rounded,
+                              title: 'Connect to Server',
+                              onTap: () {
+                                Navigator.pop(context);
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const NetworkConnectionWizardScreen()),
+                                );
+                              },
+                            ),
                               ],
                             ),
                           ),
@@ -297,20 +340,6 @@ class NFileDrawer extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                    _buildDrawerTile(
-                      context,
-                      icon: Icons.add_link_rounded,
-                      title: 'Connect to Server',
-                      onTap: () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const NetworkConnectionWizardScreen(),
-                          ),
-                        );
-                      },
                     ),
                     _buildDrawerTile(
                       context,

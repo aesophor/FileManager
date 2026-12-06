@@ -10,7 +10,7 @@ import '../../core/utils.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/intent_handler_service.dart';
@@ -26,6 +26,11 @@ class DocumentViewerScreen extends StatefulWidget {
   @override
   State<DocumentViewerScreen> createState() => _DocumentViewerScreenState();
 }
+
+/// PDF display settings (Display settings sheet).
+enum PdfPageLayoutMode { continuous, single }
+
+enum PdfScrollDirection { vertical, horizontal }
 
 class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   String get _fileName => widget.filePath.split('/').last;
@@ -60,12 +65,16 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   PdfScrollDirection _pdfScrollDirection = PdfScrollDirection.vertical;
   bool _pdfEnableTextSelection = true;
 
-  // PDF viewer state (search + page indicator, modelled on Files by Google)
+  // PDF viewer state (search + page indicator, modelled on Files by Google).
+  // pdfrx: PDFium, the engine of Chrome and Google Drive's viewer
   final PdfViewerController _pdfController = PdfViewerController();
+  /// Made in onViewerReady: PdfTextSearcher's constructor reads the
+  /// controller's document, and throws before the viewer has loaded it.
+  PdfTextSearcher? _searcher;
   final TextEditingController _searchController = TextEditingController();
-  PdfTextSearchResult? _searchResult;
   bool _isSearching = false;
-  int _pdfPage = 1;
+  /// Current page: updates only the page pill, not the whole screen
+  final ValueNotifier<int> _pdfPage = ValueNotifier(1);
   int _pdfPageCount = 0;
 
   @override
@@ -88,9 +97,9 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   @override
   void dispose() {
     _textController.dispose();
-    _searchResult?.removeListener(_onSearchUpdate);
+    _searcher?.dispose();
     _searchController.dispose();
-    _pdfController.dispose();
+    _pdfPage.dispose();
     super.dispose();
   }
 
@@ -655,26 +664,26 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 
   void _startSearch() => setState(() => _isSearching = true);
 
+  /// A search was run (the bar shows its count from then on).
+  bool _searched = false;
+
   void _closeSearch() {
-    _searchResult?.removeListener(_onSearchUpdate);
-    _searchResult?.clear();
+    _searcher?.resetTextSearch();
     _searchController.clear();
     setState(() {
-      _searchResult = null;
+      _searched = false;
       _isSearching = false;
     });
   }
 
   void _runSearch(String query) {
-    _searchResult?.removeListener(_onSearchUpdate);
-    _searchResult?.clear();
     if (query.trim().isEmpty) {
-      setState(() => _searchResult = null);
+      _searcher?.resetTextSearch();
+      setState(() => _searched = false);
       return;
     }
-    final result = _pdfController.searchText(query.trim());
-    result.addListener(_onSearchUpdate);
-    setState(() => _searchResult = result);
+    _searcher?.startTextSearch(query.trim(), searchImmediately: true);
+    setState(() => _searched = true);
   }
 
   void _onSearchUpdate() {
@@ -693,11 +702,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   }
 
   PreferredSizeWidget _buildPdfSearchBar() {
-    final result = _searchResult;
-    final count = result?.totalInstanceCount ?? 0;
-    final label = result == null
+    final count = _searcher?.matches.length ?? 0;
+    final label = !_searched
         ? ''
-        : (count == 0 && result.isSearchCompleted ? '0/0' : '${result.currentInstanceIndex}/$count');
+        : count == 0
+            ? ((_searcher?.isSearching ?? true) ? '' : '0/0')
+            : '${(_searcher?.currentIndex ?? 0) + 1}/$count';
     return AppBar(
       leading: IconButton(icon: const Icon(Icons.arrow_back), tooltip: 'Close search', onPressed: _closeSearch),
       title: TextField(
@@ -713,12 +723,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
         IconButton(
           icon: const Icon(Icons.keyboard_arrow_up),
           tooltip: 'Previous match',
-          onPressed: count > 0 ? () => result!.previousInstance() : null,
+          onPressed: count > 0 ? () => _searcher?.goToPrevMatch() : null,
         ),
         IconButton(
           icon: const Icon(Icons.keyboard_arrow_down),
           tooltip: 'Next match',
-          onPressed: count > 0 ? () => result!.nextInstance() : null,
+          onPressed: count > 0 ? () => _searcher?.goToNextMatch() : null,
         ),
       ],
     );
@@ -834,17 +844,53 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
       color: isDark ? const Color(0xFF0D0D1A) : const Color(0xFFF9F9FF),
       child: Stack(
         children: [
-          SfPdfViewer.file(
-            File(widget.filePath),
+          PdfViewer.file(
+            widget.filePath,
+            // New layout or selection setting: lay the document out again
+            key: ValueKey('$_pdfScrollDirection/$_pdfEnableTextSelection'),
             controller: _pdfController,
-            canShowScrollHead: true,
-            canShowScrollStatus: true,
-            canShowPaginationDialog: true,
-            pageLayoutMode: _pdfLayoutMode,
-            scrollDirection: _pdfScrollDirection,
-            enableTextSelection: _pdfEnableTextSelection,
-            onDocumentLoaded: (details) => setState(() => _pdfPageCount = details.document.pages.count),
-            onPageChanged: (details) => setState(() => _pdfPage = details.newPageNumber),
+            params: PdfViewerParams(
+              backgroundColor: isDark ? const Color(0xFF0D0D1A) : const Color(0xFFF9F9FF),
+              layoutPages: _pdfScrollDirection == PdfScrollDirection.horizontal ? _layoutPagesHorizontally : null,
+              textSelectionParams: PdfTextSelectionParams(enabled: _pdfEnableTextSelection),
+              pagePaintCallbacks: [
+                (canvas, pageRect, page) => _searcher?.pageTextMatchPaintCallback(canvas, pageRect, page),
+              ],
+              onViewerReady: (document, controller) {
+                if (!mounted) return;
+                // A searcher is tied to the loaded document: make a new one
+                // (also after a layout/selection change reloads the viewer)
+                _searcher?.dispose();
+                _searcher = PdfTextSearcher(controller)..addListener(_onSearchUpdate);
+                final query = _searchController.text.trim();
+                if (_searched && query.isNotEmpty) _searcher!.startTextSearch(query, searchImmediately: true);
+                setState(() => _pdfPageCount = document.pages.length);
+              },
+              onPageChanged: (page) {
+                if (page != null) _pdfPage.value = page;
+              },
+              // Draggable page thumb on the edge, like the old scroll head
+              viewerOverlayBuilder: (context, size, handleLinkTap) => [
+                PdfViewerScrollThumb(
+                  controller: _pdfController,
+                  orientation: _pdfScrollDirection == PdfScrollDirection.horizontal
+                      ? ScrollbarOrientation.bottom
+                      : ScrollbarOrientation.right,
+                  thumbSize: const Size(44, 26),
+                  thumbBuilder: (context, thumbSize, pageNumber, controller) => Container(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '${pageNumber ?? ''}',
+                      style: TextStyle(color: theme.colorScheme.onPrimary, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           // "current / total" page pill, like Files by Google
           if (_pdfPageCount > 0)
@@ -858,9 +904,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                     color: Colors.black.withValues(alpha: 0.7),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(
-                    '$_pdfPage / $_pdfPageCount',
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _pdfPage,
+                    builder: (_, page, __) => Text(
+                      '$page / $_pdfPageCount',
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
               ),
@@ -868,6 +917,18 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
         ],
       ),
     );
+  }
+
+  /// Pages side by side (Horizontal scroll / Single Page), centered vertically.
+  static PdfPageLayout _layoutPagesHorizontally(List<PdfPage> pages, PdfViewerParams params) {
+    final height = pages.fold<double>(0, (h, page) => h > page.height ? h : page.height) + params.margin * 2;
+    final layouts = <Rect>[];
+    var x = params.margin;
+    for (final page in pages) {
+      layouts.add(Rect.fromLTWH(x, (height - page.height) / 2, page.width, page.height));
+      x += page.width + params.margin;
+    }
+    return PdfPageLayout(pageLayouts: layouts, documentSize: Size(x, height));
   }
 
   Widget _buildWordViewer(ThemeData theme, bool isDark) {

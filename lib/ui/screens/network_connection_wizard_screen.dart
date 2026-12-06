@@ -1087,7 +1087,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
         color = const Color(0xFFE11D48);
         break;
       case 'GDrive':
-        iconData = Icons.add_to_drive_rounded;
+        iconData = Icons.cloud_rounded;
         color = const Color(0xFF1A73E8);
         break;
       case 'SAF Folder':

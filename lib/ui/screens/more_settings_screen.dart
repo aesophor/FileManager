@@ -1874,7 +1874,7 @@ class _AdvancedSettingsScreenState extends State<AdvancedSettingsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
           children: [
             SettingsTile(
-              icon: Icons.add_to_drive_rounded,
+              icon: Icons.cloud_rounded,
               title: 'Google Drive (Experimental)',
               subtitle: 'Show Google Drive in Connect to Server',
               trailing: Transform.scale(

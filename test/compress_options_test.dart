@@ -182,6 +182,22 @@ void main() {
         ['a.tar.gz', 'b.tar.gz']);
   });
 
+  test('Compress never writes onto an existing file (it may be a source)', () {
+    final dir = Directory.systemTemp.createTempSync('jobs_exist');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final backup = File(p.join(dir.path, 'backup.zip'))..writeAsStringSync('x');
+    // backup.zip compressed as "backup" ZIP: not backup.zip itself
+    expect(BackgroundArchiveService.compressJobs([backup.path], p.join(dir.path, 'backup.zip'), 'zip', false).single.$2,
+        p.join(dir.path, 'backup (2).zip'));
+    // Separate archives: x.zip among the sources, and two clashing names
+    final y = File(p.join(dir.path, 'y.txt'))..writeAsStringSync('y');
+    final yDir = Directory(p.join(dir.path, 'y'))..createSync();
+    expect(
+        BackgroundArchiveService.compressJobs([backup.path, y.path, yDir.path], p.join(dir.path, 'A.zip'), 'zip', true)
+            .map((j) => p.basename(j.$2)),
+        ['backup (2).zip', 'y.zip', 'y (2).zip']);
+  });
+
   test('TAR.ZST is read natively', () {
     expect(NativeArchiveService.handles('/x/Logs.TAR.ZST'), isTrue);
     expect(NativeArchiveService.handles('/x/logs.tzst'), isTrue);

@@ -2783,13 +2783,11 @@ class FileManagerProvider extends ChangeNotifier {
       }
 
       if (cut) {
+        // The files were moved one by one: remove the folders they leave empty.
+        // Anything still inside (skipped on a conflict, links) stays where it was
         for (final srcPath in clip) {
-          final type = FileSystemEntity.typeSync(srcPath);
-          if (type == FileSystemEntityType.directory) {
-            final dir = Directory(srcPath);
-            if (dir.existsSync()) {
-              await dir.delete(recursive: true);
-            }
+          if (FileSystemEntity.typeSync(srcPath, followLinks: false) == FileSystemEntityType.directory) {
+            _removeEmptyFolders(Directory(srcPath));
           }
         }
       }
@@ -2910,6 +2908,23 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Deletes [dir] and the folders under it that are empty, deepest first;
+  /// folders that still hold something are kept.
+  void _removeEmptyFolders(Directory dir) {
+    List<Directory> subs;
+    try {
+      subs = dir.listSync(recursive: true, followLinks: false).whereType<Directory>().toList()
+        ..sort((a, b) => b.path.length.compareTo(a.path.length));
+    } catch (_) {
+      return;
+    }
+    for (final d in [...subs, dir]) {
+      try {
+        d.deleteSync(); // not recursive: fails when not empty
+      } catch (_) {}
+    }
+  }
+
   Future<void> _copyFileWithProgress(
     File source,
     File destination, {
@@ -2917,16 +2932,16 @@ class FileManagerProvider extends ChangeNotifier {
     bool Function()? isCancelled,
   }) async {
     final reader = source.openRead();
-    final writer = destination.openWrite();
+    // Into a part file, renamed when complete: a failed or cancelled copy
+    // leaves no truncated file under the real name (nor replaces an old one)
+    final part = _partFile(destination.path);
+    final writer = part.openWrite();
     var unflushed = 0;
+    var done = false;
 
     try {
       await for (final chunk in reader) {
         if (isCancelled?.call() ?? _isOperationCancelled) {
-          await writer.close();
-          if (await destination.exists()) {
-            await destination.delete();
-          }
           throw Exception('Cancelled');
         }
         writer.add(chunk);
@@ -2938,10 +2953,23 @@ class FileManagerProvider extends ChangeNotifier {
         }
         onChunkCopied(chunk.length);
       }
-    } finally {
       await writer.close();
+      done = true;
+    } finally {
+      if (!done) {
+        try {
+          await writer.close();
+        } catch (_) {}
+        try {
+          await part.delete();
+        } catch (_) {}
+      }
     }
+    await part.rename(destination.path);
   }
+
+  /// Hidden temporary file next to [path] that a copy writes before it's renamed.
+  File _partFile(String path) => File(p.join(p.dirname(path), '.${p.basename(path)}.nfpart'));
 
   Future<void> deleteFile(String path) async {
     if (RemotePaths.isRemote(path)) {
@@ -4801,7 +4829,11 @@ class FileManagerProvider extends ChangeNotifier {
     final ok = await _withProgress(context, () => _transferRemote(paths, stage.path, isCut: false, quiet: true));
     if (!ok || !context.mounted) return;
     final staged = paths.map((x) => p.join(stage.path, p.basename(x))).toList();
-    final archive = p.join(stage.path, '$archiveName.$format');
+    // Archives in a folder of their own: next to the staged copies, one named
+    // like the archive (backup.zip) would make it "backup (2).zip"
+    final out = await _newStageDir('archive_out');
+    if (!context.mounted) return;
+    final archive = p.join(out.path, '$archiveName.$format');
     await BackgroundArchiveService.instance.startCompression(
       context: context,
       sourcePaths: staged,
@@ -4820,7 +4852,7 @@ class FileManagerProvider extends ChangeNotifier {
         // from another one: the upload still has to happen, without a dialog)
         if (!context.mounted) hidden = true;
         // Everything the job wrote: one archive, split parts or one per item
-        final made = stage.listSync().whereType<File>().map((f) => f.path).where((x) => !staged.contains(x)).toList();
+        final made = out.listSync().whereType<File>().map((f) => f.path).toList();
         if (made.isEmpty) return;
         final up = await _withProgress(
             context, () => _transferRemote(made, destFolder, isCut: false, quiet: true, hideable: true, startHidden: hidden),
@@ -4934,7 +4966,19 @@ class FileManagerProvider extends ChangeNotifier {
     final srcRemote = RemotePaths.isRemote(src);
     final destRemote = RemotePaths.isRemote(dest);
     if (srcRemote && !destRemote) {
-      await _remote(src, (c, rp) => c.downloadFile(rp, dest, onProgress), lane: RemoteLane.download, abort: abort);
+      // Into a part file, renamed when complete: a failed or cancelled download
+      // leaves no truncated file under the real name (nor replaces an old one)
+      final part = _partFile(dest);
+      try {
+        await _remote(src, (c, rp) => c.downloadFile(rp, part.path, onProgress),
+            lane: RemoteLane.download, abort: abort);
+      } catch (_) {
+        try {
+          await part.delete();
+        } catch (_) {}
+        rethrow;
+      }
+      await part.rename(dest);
     } else if (!srcRemote && destRemote) {
       await _upload(src, dest, onProgress: onProgress, abort: abort);
     } else if (srcRemote && destRemote) {

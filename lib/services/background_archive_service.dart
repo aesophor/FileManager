@@ -578,20 +578,28 @@ class BackgroundArchiveService {
   /// One archive per source, or all in [destinationPath]. Separate names that
   /// would clash ("a" folder and "a.txt") get " (2)", " (3)", ...
   static List<(List<String>, String)> compressJobs(List<String> sources, String destinationPath, String ext, bool separate) {
-    if (!separate || sources.length < 2) return [(sources, destinationPath)];
+    // Never onto an existing file: it may be one of the sources (backup.zip
+    // compressed to backup.zip), which "Delete source" would then delete
     final used = <String>{};
-    return [
-      for (final s in sources)
-        () {
-          final base = separateArchiveName(s);
-          var name = '$base.$ext';
-          for (var i = 2; used.contains(name.toLowerCase()); i++) {
-            name = '$base ($i).$ext';
-          }
-          used.add(name.toLowerCase());
-          return ([s], p.join(p.dirname(destinationPath), name));
-        }(),
-    ];
+    String free(String dir, String base) {
+      var name = '$base.$ext';
+      for (var i = 2;
+          used.contains(name.toLowerCase()) ||
+              FileSystemEntity.typeSync(p.join(dir, name), followLinks: false) != FileSystemEntityType.notFound;
+          i++) {
+        name = '$base ($i).$ext';
+      }
+      used.add(name.toLowerCase());
+      return p.join(dir, name);
+    }
+
+    final dir = p.dirname(destinationPath);
+    if (!separate || sources.length < 2) {
+      final name = p.basename(destinationPath);
+      final base = name.toLowerCase().endsWith('.${ext.toLowerCase()}') ? name.substring(0, name.length - ext.length - 1) : name;
+      return [(sources, free(dir, base))];
+    }
+    return [for (final s in sources) ([s], free(dir, separateArchiveName(s)))];
   }
 
   static void _extractIsolateTask(Map<String, dynamic> args) async {

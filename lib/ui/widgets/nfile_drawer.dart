@@ -145,7 +145,7 @@ class NFileDrawer extends StatelessWidget {
                                   iconData = Icons.web_rounded;
                                   break;
                                 case 'GDrive':
-                                  iconData = Icons.cloud_rounded;
+                                  iconData = Icons.add_to_drive_rounded;
                                   break;
                                 default:
                                   iconData = Icons.wifi;

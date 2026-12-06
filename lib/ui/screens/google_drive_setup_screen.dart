@@ -202,7 +202,7 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
           children: [
             Row(
               children: [
-                const Icon(Icons.cloud_rounded, size: 30, color: Color(0xFF1A73E8)),
+                const Icon(Icons.add_to_drive_rounded, size: 30, color: Color(0xFF1A73E8)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

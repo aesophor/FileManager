@@ -202,7 +202,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       'FTP' => Icons.swap_horizontal_circle_rounded,
       'SFTP' => Icons.vpn_lock_rounded,
       'WebDav' => Icons.web_rounded,
-      'GDrive' => Icons.cloud_rounded,
+      'GDrive' => Icons.add_to_drive_rounded,
       _ => Icons.wifi,
     };
     final scheme = switch (conn.type) {

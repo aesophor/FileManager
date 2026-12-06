@@ -27,6 +27,10 @@ class BackgroundOperation {
   String? nativeId;
   bool cancelled = false;
 
+  /// ZIP / TAR: archives this run writes that didn't exist before it, removed
+  /// (with their split parts) if it's cancelled
+  List<String> newOutputs = const [];
+
   BackgroundOperation({
     required this.id,
     required this.title,
@@ -93,6 +97,10 @@ class BackgroundArchiveService {
     }
 
     _receivePort = ReceivePort();
+    operation.newOutputs = [
+      for (final (_, dest) in compressJobs(sourcePaths, destinationPath, format, separateArchives))
+        if (!File(dest).existsSync()) dest,
+    ];
 
     _activeIsolate = await Isolate.spawn(
       _compressIsolateTask,
@@ -325,15 +333,33 @@ class BackgroundArchiveService {
         return;
       }
     }
-    _activeIsolate?.kill(priority: Isolate.beforeNextEvent);
+    // immediate: the work runs synchronously, so a beforeNextEvent kill only
+    // landed after the archive was written (and the sources deleted)
+    _activeIsolate?.kill(priority: Isolate.immediate);
     _activeIsolate = null;
     _receivePort?.close();
     _receivePort = null;
 
     final operation = activeOperation.value;
     if (operation != null) {
+      _deletePartialOutputs(operation);
       _cancelNotification(operation);
       activeOperation.value = null;
+    }
+  }
+
+  /// Removes what a cancelled ZIP / TAR run may have half written.
+  static void _deletePartialOutputs(BackgroundOperation operation) {
+    for (final dest in operation.newOutputs) {
+      try {
+        final file = File(dest);
+        if (file.existsSync()) file.deleteSync();
+        for (var n = 1;; n++) {
+          final part = File('$dest.${n.toString().padLeft(3, '0')}');
+          if (!part.existsSync()) break;
+          part.deleteSync();
+        }
+      } catch (_) {}
     }
   }
 
@@ -420,7 +446,8 @@ class BackgroundArchiveService {
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
-          content: Text(message),
+          // White: the default dark-mode toast text is dark
+          content: Text(message, style: const TextStyle(color: Colors.white)),
           backgroundColor: isError ? Colors.redAccent : Colors.green,
         ),
       );
@@ -526,6 +553,9 @@ class BackgroundArchiveService {
     progress(0, 'Scanning files...');
 
     final allFiles = <_FileEntry>[];
+    // Folder entries too, so empty folders survive (only empty folders used
+    // to fail with "No files found")
+    final allDirs = <String>[];
     for (final path in sourcePaths) {
       final entityType = FileSystemEntity.typeSync(path);
       if (entityType == FileSystemEntityType.file) {
@@ -533,9 +563,12 @@ class BackgroundArchiveService {
       } else if (entityType == FileSystemEntityType.directory) {
         final dir = Directory(path);
         if (dir.existsSync()) {
+          allDirs.add(p.basename(path));
           final list = dir.listSync(recursive: true);
           for (final sub in list) {
-            if (sub is File) {
+            if (sub is Directory) {
+              allDirs.add(p.relative(sub.path, from: p.dirname(path)));
+            } else if (sub is File) {
               final relPath = p.relative(sub.path, from: p.dirname(path));
               allFiles.add(_FileEntry(sub.path, relPath));
             }
@@ -544,11 +577,16 @@ class BackgroundArchiveService {
       }
     }
 
-    if (allFiles.isEmpty) {
-      throw 'No files found to compress in ${sourcePaths.map(p.basename).join(', ')}';
+    if (allFiles.isEmpty && allDirs.isEmpty) {
+      throw 'Nothing to compress in ${sourcePaths.map(p.basename).join(', ')}';
     }
 
     final archive = Archive();
+    for (final dir in allDirs) {
+      archive.addFile(ArchiveFile('$dir/', 0, <int>[])
+        ..isFile = false
+        ..compress = false);
+    }
     for (int i = 0; i < allFiles.length; i++) {
       final entry = allFiles[i];
       progress((i / allFiles.length) * 0.4, entry.relPath);

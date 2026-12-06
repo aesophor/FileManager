@@ -17,7 +17,11 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
       barrierDismissible: false,
       barrierColor: Colors.black.withOpacity(0.4),
       builder: (context) => PopScope(
-        canPop: false, // Prevent dismissing via standard back button
+        canPop: false,
+        // Back cancels, like the Cancel button
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) service.cancelOperation();
+        },
         child: BackgroundOperationProgressDialog(service: service),
       ),
     );

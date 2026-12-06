@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
+import 'dart:ui' show ImageFilter;
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/material.dart';
@@ -11,14 +12,16 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../providers/file_manager_provider.dart';
-import '../ui/widgets/progress_dialog.dart';
+import '../core/utils.dart';
+import '../ui/widgets/progress_panel.dart';
 import '../ui/widgets/dialog_header.dart';
 import 'remote/remote_paths.dart';
 
 /// Zips one folder (args: source, destination, reply port) in its own
 /// isolate, so sharing can stop it at once. Files are streamed one at a
-/// time, not the whole folder held in memory. Replies null when done, or
-/// the error text.
+/// time, not the whole folder held in memory. Sends progress as
+/// [bytes done, bytes total, file being added], then null when done or the
+/// error text.
 @pragma('vm:entry-point')
 Future<void> _zipFolderIsolate(List<Object> args) async {
   final src = args[0] as String;
@@ -26,24 +29,53 @@ Future<void> _zipFolderIsolate(List<Object> args) async {
   final reply = args[2] as SendPort;
   try {
     final base = p.dirname(src);
+    final entries = Directory(src).listSync(recursive: true, followLinks: false);
+    var total = 0;
+    for (final e in entries) {
+      if (e is File) {
+        try {
+          total += e.lengthSync();
+        } catch (_) {}
+      }
+    }
+    var done = 0;
+    final clock = Stopwatch()..start();
+    var lastSent = -1000;
     final encoder = ZipFileEncoder()..create(dest);
     // Folder entries too, so empty folders survive
-    void addDir(String dir) => encoder.addArchiveFile(
-          ArchiveFile('${p.relative(dir, from: base)}/', 0, null)..isFile = false,
-        );
+    void addDir(String dir) => encoder.addArchiveFile(ArchiveFile('${p.relative(dir, from: base)}/', 0, null)..isFile = false);
     addDir(src);
-    for (final e in Directory(src).listSync(recursive: true, followLinks: false)) {
+    for (final e in entries) {
       if (e is Directory) {
         addDir(e.path);
       } else if (e is File) {
-        await encoder.addFile(e, p.relative(e.path, from: base));
+        final name = p.relative(e.path, from: base);
+        // A few updates a second is enough for the bar
+        if (clock.elapsedMilliseconds - lastSent >= 150) {
+          lastSent = clock.elapsedMilliseconds;
+          reply.send([done, total, name]);
+        }
+        await encoder.addFile(e, name);
+        try {
+          done += e.lengthSync();
+        } catch (_) {}
       }
     }
+    reply.send([total, total, '']);
     await encoder.close();
     reply.send(null);
   } catch (e) {
     reply.send('$e');
   }
+}
+
+/// What the share compression window shows.
+class _ZipProgress {
+  final String title;
+  final String file;
+  final double percent;
+  final String detail;
+  const _ZipProgress(this.title, this.file, this.percent, this.detail);
 }
 
 class FolderShareService {
@@ -83,10 +115,12 @@ class FolderShareService {
   /// may still be reading them while it's open.
   static void _deleteWhenBack(List<FileSystemEntity> files) {
     late final AppLifecycleListener listener;
-    listener = AppLifecycleListener(onResume: () {
-      listener.dispose();
-      _deleteAll(files);
-    });
+    listener = AppLifecycleListener(
+      onResume: () {
+        listener.dispose();
+        _deleteAll(files);
+      },
+    );
   }
 
   /// Shares files as they are and folders as ZIPs (after asking).
@@ -116,8 +150,13 @@ class FolderShareService {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: DialogHeader(title: 'Compress before sharing?', subtitle: 'Folders can only be shared as ZIP files. '
-              'Compress $what${folders.length < paths.length ? ' (files are shared as they are)' : ''}?', subtitleMaxLines: null),
+          title: DialogHeader(
+            title: 'Compress before sharing?',
+            subtitle:
+                'Folders can only be shared as ZIP files. '
+                'Compress $what${folders.length < paths.length ? ' (files are shared as they are)' : ''}?',
+            subtitleMaxLines: null,
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Compress & Share')),
@@ -174,6 +213,7 @@ class FolderShareService {
   /// abandoned at once.
   static Future<bool> _zipFolders(BuildContext context, List<String> folders, List<File> zips) async {
     final stop = Completer<void>();
+    final progress = ValueNotifier(_ZipProgress('Compressing ${p.basename(folders.first)}.zip', '', 0, ''));
     BuildContext? dialogContext;
     void closeDialog() {
       final ctx = dialogContext;
@@ -189,6 +229,7 @@ class FolderShareService {
     showDialog(
       context: context,
       barrierDismissible: false,
+      barrierColor: Colors.black.withOpacity(0.4),
       builder: (ctx) {
         dialogContext = ctx;
         return PopScope(
@@ -196,9 +237,21 @@ class FolderShareService {
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) cancel(); // Back stops it
           },
-          child: ProgressDialog(
-            message: 'Compressing folders for sharing...',
-            actions: [TextButton(onPressed: cancel, child: const Text('Cancel'))],
+          // Same window as Compress, without Run in background
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Center(
+              child: ValueListenableBuilder<_ZipProgress>(
+                valueListenable: progress,
+                builder: (_, s, __) => ProgressPanel(
+                  title: s.title,
+                  subtitle: s.file.isEmpty ? 'Preparing...' : s.file,
+                  percent: s.percent,
+                  detail: s.detail,
+                  onCancel: cancel,
+                ),
+              ),
+            ),
           ),
         );
       },
@@ -207,13 +260,30 @@ class FolderShareService {
     String? error;
     try {
       final dir = await _shareDir();
-      for (final folder in folders) {
+      for (var i = 0; i < folders.length; i++) {
+        final folder = folders[i];
         final zip = _zipFileFor(dir, folder);
         zips.add(zip);
+        final title = 'Compressing ${p.basename(folder)}.zip';
+        final which = folders.length > 1 ? 'Folder ${i + 1} of ${folders.length}' : '';
+        progress.value = _ZipProgress(title, '', 0, which);
         final port = ReceivePort();
         final isolate = await Isolate.spawn(_zipFolderIsolate, [folder, zip.path, port.sendPort]);
         final done = Completer<Object?>();
-        final sub = port.listen(done.complete);
+        final sub = port.listen((msg) {
+          if (msg is List) {
+            final total = msg[1] as int;
+            final sizes = '${FileUtils.formatBytes(msg[0] as int, 1)} of ${FileUtils.formatBytes(total, 1)}';
+            progress.value = _ZipProgress(
+              title,
+              msg[2] as String,
+              total == 0 ? 1 : (msg[0] as int) / total,
+              which.isEmpty ? sizes : '$which · $sizes',
+            );
+          } else if (!done.isCompleted) {
+            done.complete(msg);
+          }
+        });
         await Future.any([done.future, stop.future]);
         sub.cancel();
         port.close();

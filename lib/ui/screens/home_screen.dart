@@ -182,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   children: [
                     IconButton(
                       onPressed: () => openGlobalSearch(context, _switchTab),
-                      tooltip: 'Global Search',
+                      tooltip: 'Search',
                       icon: const Icon(Icons.search),
                     ),
                   ],

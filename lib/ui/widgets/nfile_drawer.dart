@@ -349,7 +349,7 @@ class NFileDrawer extends StatelessWidget {
                     _buildDrawerTile(
                       context,
                       icon: Icons.search,
-                      title: 'Global Search',
+                      title: 'Search',
                       onTap: () {
                         Navigator.pop(context);
                         openGlobalSearch(context, onNavigateTab);

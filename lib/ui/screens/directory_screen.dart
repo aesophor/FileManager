@@ -1927,7 +1927,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       OperationsButton(provider: provider),
                       IconButton(
                         icon: const Icon(Icons.search),
-                        tooltip: 'Global Search',
+                        tooltip: 'Search',
                         onPressed: () {
                           provider.toggleSearchForActiveTab();
                         },
@@ -2792,7 +2792,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.search),
-                          tooltip: 'Global Search',
+                          tooltip: 'Search',
                           onPressed: () {
                             provider.toggleSearchForActiveTab();
                           },

@@ -355,7 +355,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                   context,
                   theme,
                   icon: Icons.cloud_outlined,
-                  title: 'Hybrid Cloud Storage',
+                  title: 'Remote Storage Cache',
                   subtitle: 'Cache frequently used remote files for low-latency access',
                   targetScreen: const RemoteStorageSettingsScreen(),
                 ),
@@ -2003,7 +2003,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: DialogHeader(
-          title: 'Clear local cache?',
+          title: 'Clear cache?',
           subtitle: '${size > 0 ? 'All downloaded remote files (${FileUtils.formatBytes(size, 1)}) will be deleted from this phone. ' : 'All downloaded remote files will be deleted from this phone. '}'
               'The files on the servers stay; they download again when opened.',
           subtitleMaxLines: null,
@@ -2032,7 +2032,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Hybrid Cloud Storage'),
+        title: const Text('Remote Storage Cache'),
         leading: IconButton(
           icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),
@@ -2063,7 +2063,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                   ),
                   SettingsTile(
                     icon: Icons.delete_sweep_outlined,
-                    title: 'Clear Local Cache Now',
+                    title: 'Clear Cache Now',
                     subtitle: 'Delete all downloaded remote files now'
                         '${snap.hasData && snap.data! > 0 ? ' (${FileUtils.formatBytes(snap.data!, 1)})' : ''}',
                     onTap: _clearCache,

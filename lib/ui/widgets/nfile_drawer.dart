@@ -1,3 +1,4 @@
+import '../../core/app_version.dart';
 import 'package:flutter/material.dart';
 import 'unmount_dialog.dart';
 import 'package:provider/provider.dart';
@@ -314,9 +315,12 @@ class NFileDrawer extends StatelessWidget {
             // Footer Version Info
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12.0),
-              child: Text(
-                'File Manager v1.3.1',
-                style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurface.withOpacity(0.4), fontWeight: FontWeight.w600),
+              child: FutureBuilder<String>(
+                future: AppVersion.label,
+                builder: (_, snap) => Text(
+                  'File Manager ${snap.data ?? ''}',
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurface.withOpacity(0.4), fontWeight: FontWeight.w600),
+                ),
               ),
             ),
           ],

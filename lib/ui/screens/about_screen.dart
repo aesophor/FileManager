@@ -1,3 +1,4 @@
+import '../../core/app_version.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
@@ -146,13 +147,16 @@ class AboutNFileScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(color: theme.colorScheme.primary.withOpacity(0.2)),
                     ),
-                    child: Text(
-                      'v1.3.1 (Stable)',
+                    child: FutureBuilder<String>(
+                      future: AppVersion.label,
+                      builder: (_, snap) => Text(
+                      snap.data ?? '',
                       style: TextStyle(
                         color: theme.colorScheme.primary,
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
                       ),
+                    ),
                     ),
                   ),
                   const SizedBox(height: 24),

@@ -344,11 +344,13 @@ class GoogleDriveClient implements RemoteClient {
     final res = await _send('PUT', Uri.parse(location), body: (req) async {
       req.contentLength = size;
       var sent = 0;
-      await for (final chunk in file.openRead()) {
-        req.add(chunk);
+      // addStream waits for the socket to take each chunk; req.add in a loop
+      // queued the whole file in memory (big uploads ran the app out of memory)
+      await req.addStream(file.openRead().map((chunk) {
         sent += chunk.length;
         if (size > 0) onProgress(sent / size);
-      }
+        return chunk;
+      }));
     });
     final created = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
     _nodes[remotePath] = _DriveNode(created['id'] as String, '${created['mimeType']}');

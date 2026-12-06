@@ -61,7 +61,6 @@ class FileOperationProgressDialog extends StatelessWidget {
               ProgressPanel.eta(progress.eta),
             ].where((e) => e.isNotEmpty).join(' · ');
             return ProgressPanel(
-              icon: provider.isCut ? Icons.drive_file_move_outline : Icons.content_copy,
               title: '$verb $n item${n == 1 ? '' : 's'}',
               subtitle: n > 1
                   ? '${progress.currentFileIndex} of $n · ${progress.currentFileName}'

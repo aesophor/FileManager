@@ -117,6 +117,8 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: _buttonShape)),
       elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(shape: _buttonShape)),
       outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: _buttonShape)),
+      // Text buttons (Cancel, Skip, ...) too: their press highlight was a pill
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: _buttonShape)),
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
 import 'archive_service.dart';
+import '../ui/widgets/progress_dialog.dart';
 import 'app_manager_service.dart';
 
 class ApkInstallerService {
@@ -26,15 +27,7 @@ class ApkInstallerService {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        content: Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text("Extracting package bundle for installation...")),
-          ],
-        ),
-      ),
+      builder: (_) => const ProgressDialog(message: 'Extracting package bundle for installation...'),
     );
 
     try {

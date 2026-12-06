@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Compact progress card in the spirit of macOS's copy window: a title, the item
-/// being worked on, a thin bar with a cancel button beside it, and one line of
-/// details (size / speed / time left) under it.
+import 'dialog_header.dart';
+
+/// Progress card: title and the item being worked on, a thin bar, one line of
+/// details (size / speed / time left), then Cancel (and an optional action).
 class ProgressPanel extends StatelessWidget {
-  final IconData icon;
   final String title;
   final String subtitle;
   final double percent;
@@ -16,7 +16,6 @@ class ProgressPanel extends StatelessWidget {
 
   const ProgressPanel({
     super.key,
-    required this.icon,
     required this.title,
     required this.subtitle,
     required this.percent,
@@ -50,67 +49,28 @@ class ProgressPanel extends StatelessWidget {
       color: theme.colorScheme.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Row(
-                children: [
-                  Icon(icon, size: 22, color: theme.colorScheme.primary),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+            // Same header as the other dialogs
+            DialogHeader(title: title, subtitle: subtitle.isEmpty ? null : subtitle),
+            const SizedBox(height: 16),
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: p),
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, _) => LinearProgressIndicator(
+                value: v,
+                minHeight: 6,
+                borderRadius: BorderRadius.circular(3),
+                backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
               ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: p),
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, v, _) => LinearProgressIndicator(
-                      value: v,
-                      minHeight: 6,
-                      borderRadius: BorderRadius.circular(3),
-                      backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
-                    ),
-                  ),
-                ),
-                // macOS-style stop button next to the bar
-                IconButton(
-                  onPressed: onCancel,
-                  tooltip: 'Cancel',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.cancel, color: muted, size: 22),
-                ),
-              ],
-            ),
+            const SizedBox(height: 6),
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: EdgeInsets.zero, // details line
               child: Row(
                 children: [
                   Expanded(
@@ -132,15 +92,15 @@ class ProgressPanel extends StatelessWidget {
                 ],
               ),
             ),
-            if (actionLabel != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: onAction,
-                  style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                  child: Text(actionLabel!),
-                ),
-              ),
+            const SizedBox(height: 8),
+            // Cancel as a button, like the other dialogs (was an ✕ beside the bar)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: onCancel, child: const Text('Cancel')),
+                if (actionLabel != null) TextButton(onPressed: onAction, child: Text(actionLabel!)),
+              ],
+            ),
           ],
         ),
       ),

@@ -52,7 +52,6 @@ class BackgroundOperationProgressDialog extends StatelessWidget {
             final percent = operation.progress.clamp(0.0, 1.0);
 
             return ProgressPanel(
-              icon: operation.isCompression ? Icons.folder_zip_outlined : Icons.archive_outlined,
               title: '${operation.isCompression ? 'Compressing' : 'Extracting'} ${operation.archiveName}',
               subtitle: operation.currentFile.isEmpty ? 'Preparing...' : operation.currentFile,
               percent: percent,

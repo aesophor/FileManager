@@ -2918,6 +2918,7 @@ class FileManagerProvider extends ChangeNotifier {
   }) async {
     final reader = source.openRead();
     final writer = destination.openWrite();
+    var unflushed = 0;
 
     try {
       await for (final chunk in reader) {
@@ -2929,6 +2930,12 @@ class FileManagerProvider extends ChangeNotifier {
           throw Exception('Cancelled');
         }
         writer.add(chunk);
+        // Wait for the disk every 4 MB: internal storage reads far faster than
+        // an SD card / USB drive writes, so the whole file queued in memory
+        if ((unflushed += chunk.length) >= 4 << 20) {
+          await writer.flush();
+          unflushed = 0;
+        }
         onChunkCopied(chunk.length);
       }
     } finally {

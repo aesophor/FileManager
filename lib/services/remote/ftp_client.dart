@@ -569,9 +569,16 @@ class FtpRemoteClient implements RemoteClient {
     final data = await _openData('RETR $remotePath');
     final sink = file.openWrite();
     var got = 0;
+    var unflushed = 0;
     try {
       await for (final chunk in data) {
         sink.add(chunk);
+        // Wait for the disk every 4 MB: a slow SD card / USB drive behind a fast
+        // network would otherwise queue the whole file in memory
+        if ((unflushed += chunk.length) >= 4 << 20) {
+          await sink.flush();
+          unflushed = 0;
+        }
         got += chunk.length;
         if (total > 0) onProgress((got / total).clamp(0.0, 1.0));
       }

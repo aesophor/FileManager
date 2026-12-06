@@ -298,9 +298,16 @@ class GoogleDriveClient implements RemoteClient {
     final file = File(localPath);
     final sink = file.openWrite();
     var done = 0;
+    var unflushed = 0;
     try {
       await for (final chunk in res) {
         sink.add(chunk);
+        // Wait for the disk every 4 MB: a slow SD card / USB drive behind a fast
+        // network would otherwise queue the whole file in memory
+        if ((unflushed += chunk.length) >= 4 << 20) {
+          await sink.flush();
+          unflushed = 0;
+        }
         done += chunk.length;
         if (total > 0) onProgress(done / total);
       }

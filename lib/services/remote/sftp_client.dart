@@ -246,10 +246,17 @@ class SftpRemoteClient implements RemoteClient {
     final sink = localFile.openWrite();
     
     int downloaded = 0;
+    var unflushed = 0;
     try {
       final stream = file.read();
       await for (final chunk in stream) {
         sink.add(chunk);
+        // Wait for the disk every 4 MB: a slow SD card / USB drive behind a fast
+        // network would otherwise queue the whole file in memory
+        if ((unflushed += chunk.length) >= 4 << 20) {
+          await sink.flush();
+          unflushed = 0;
+        }
         downloaded += chunk.length;
         if (totalSize > 0) {
           onProgress(downloaded / totalSize);

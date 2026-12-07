@@ -201,7 +201,12 @@ class _ConflictDialogState extends State<ConflictDialog> {
                               _keepBothName(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(color: DefaultTextStyle.of(context).style.color),
+                              // Readable on the filled (light blue in dark mode) button too
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: _choice == ConflictResult.keepBoth
+                                    ? theme.colorScheme.onPrimary.withOpacity(0.75)
+                                    : theme.colorScheme.onSurface.withOpacity(0.6),
+                              ),
                             ),
                         ],
                       ),

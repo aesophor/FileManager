@@ -2422,7 +2422,9 @@ class FileManagerProvider extends ChangeNotifier {
             throw Exception('Cannot ${_isCut ? 'move' : 'copy'} "$name" into itself');
           }
           // Moving into the folder it is in: nothing to do
-          if (_isCut && _canonical(p.dirname(srcPath)) == _canonical(currentPath)) continue;
+          if (_isCut && _canonical(p.dirname(srcPath)) == _canonical(currentPath)) {
+            throw Exception('"$name" is already in this folder');
+          }
           // Name taken: keep both (mv / cp replaced or nested into it)
           final destPath = await RootShizukuService.uniquePath(p.join(currentPath, name), srcIsDir, useRoot: useRootMode);
           if (_isCut) {

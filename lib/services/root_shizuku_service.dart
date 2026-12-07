@@ -75,6 +75,46 @@ class RootShizukuService {
     return normalized;
   }
 
+  /// [s] as one shell word: single-quoted, so no name can expand ($, `, ")
+  /// or run anything.
+  static String _q(String s) => "'${s.replaceAll("'", "'\\''")}'";
+
+  /// "Already there" guard for [dest] (also a dangling link), then [cmd].
+  /// [same]: no error when [dest] is that very file (a case-only rename on
+  /// storage that ignores case).
+  static String _noClobber(String dest, String cmd, {String? same}) {
+    final taken = '{ [ -e ${_q(dest)} ] || [ -L ${_q(dest)} ]; }';
+    final cond = same == null ? taken : '$taken && ! [ ${_q(same)} -ef ${_q(dest)} ]';
+    return 'if $cond; then echo ${_q('"${dest.split('/').last}" already exists')} >&2; exit 1; fi; $cmd';
+  }
+
+  static Future<bool> isDirectory(String path, {required bool useRoot}) async {
+    final p = _q(_normalize(path));
+    final out = await runCommand('if [ -d $p ]; then echo y; else echo n; fi', useRoot: useRoot);
+    return out?.trim() == 'y';
+  }
+
+  static Future<bool> exists(String path, {required bool useRoot}) async {
+    final p = _q(_normalize(path));
+    final out = await runCommand('if [ -e $p ] || [ -L $p ]; then echo y; else echo n; fi', useRoot: useRoot);
+    return out?.trim() == 'y';
+  }
+
+  /// [destPath], or "name (1)", "name (2)", ... if taken.
+  static Future<String> uniquePath(String destPath, bool isDir, {required bool useRoot}) async {
+    if (!await exists(destPath, useRoot: useRoot)) return destPath;
+    final slash = destPath.lastIndexOf('/');
+    final parent = destPath.substring(0, slash);
+    final name = destPath.substring(slash + 1);
+    final dot = isDir ? -1 : name.lastIndexOf('.');
+    final base = dot > 0 ? name.substring(0, dot) : name;
+    final ext = dot > 0 ? name.substring(dot) : '';
+    for (var i = 1;; i++) {
+      final candidate = '$parent/$base ($i)$ext';
+      if (!await exists(candidate, useRoot: useRoot)) return candidate;
+    }
+  }
+
   static Future<String?> runCommand(String command, {required bool useRoot}) async {
     if (!Platform.isAndroid) return null;
     try {
@@ -97,7 +137,8 @@ class RootShizukuService {
     
     // If cleanPath is "/", use empty string prefix to prevent search pattern from becoming //* and //.*
     final searchPrefix = cleanPath == '/' ? '' : cleanPath;
-    final cmd = 'for f in "$searchPrefix"/* "$searchPrefix"/.*; do [ -e "\$f" ] && [ "\${f##*/}" != "." ] && [ "\${f##*/}" != ".." ] && (stat -L -c "%F|%s|%Y|%n" "\$f" 2>/dev/null || stat -c "%F|%s|%Y|%n" "\$f"); done';
+    final q = _q(searchPrefix);
+    final cmd = 'for f in $q/* $q/.*; do [ -e "\$f" ] && [ "\${f##*/}" != "." ] && [ "\${f##*/}" != ".." ] && (stat -L -c "%F|%s|%Y|%n" "\$f" 2>/dev/null || stat -c "%F|%s|%Y|%n" "\$f"); done';
     
     final output = await runCommand(cmd, useRoot: useRoot);
     if (output == null || output.trim().isEmpty) return [];
@@ -138,42 +179,48 @@ class RootShizukuService {
 
   static Future<void> deleteItem(String path, {required bool useRoot}) async {
     final clean = _normalize(path);
-    final cmd = 'rm -rf "$clean"';
+    final cmd = 'rm -rf ${_q(clean)}';
     await runCommand(cmd, useRoot: useRoot);
   }
 
   static Future<void> renameItem(String oldPath, String newName, {required bool useRoot}) async {
     final cleanOld = _normalize(oldPath);
     final cleanNew = _normalize(p.join(p.dirname(oldPath), newName));
-    final cmd = 'mv "$cleanOld" "$cleanNew"';
+    // (Only the case changes, on storage that ignores case: the "other" name
+    // is the file itself, not in the way)
+    final cmd = _noClobber(cleanNew, 'mv -T ${_q(cleanOld)} ${_q(cleanNew)}', same: cleanOld);
     await runCommand(cmd, useRoot: useRoot);
   }
 
   static Future<void> createFolder(String parentPath, String name, {required bool useRoot}) async {
     final cleanParent = _normalize(parentPath);
     final cleanPath = p.join(cleanParent, name);
-    final cmd = 'mkdir -p "$cleanPath"';
+    final cmd = 'mkdir -p ${_q(cleanPath)}';
     await runCommand(cmd, useRoot: useRoot);
   }
 
   static Future<void> createFile(String parentPath, String name, {required bool useRoot}) async {
     final cleanParent = _normalize(parentPath);
     final cleanPath = p.join(cleanParent, name);
-    final cmd = 'touch "$cleanPath"';
+    final cmd = _noClobber(cleanPath, 'touch ${_q(cleanPath)}');
     await runCommand(cmd, useRoot: useRoot);
   }
 
-  static Future<void> copyItem(String srcPath, String destPath, {required bool useRoot}) async {
+  /// [overwrite]: replace [destPath] (saving an edited copy back); otherwise
+  /// an existing one is an error.
+  static Future<void> copyItem(String srcPath, String destPath, {required bool useRoot, bool overwrite = false}) async {
     final cleanSrc = _normalize(srcPath);
     final cleanDest = _normalize(destPath);
-    final cmd = 'cp -r "$cleanSrc" "$cleanDest"';
+    // Never into or over something there; modification times kept
+    final cp = 'cp -r -T --preserve=t ${_q(cleanSrc)} ${_q(cleanDest)}';
+    final cmd = overwrite ? cp : _noClobber(cleanDest, cp);
     await runCommand(cmd, useRoot: useRoot);
   }
 
   static Future<void> moveItem(String srcPath, String destPath, {required bool useRoot}) async {
     final cleanSrc = _normalize(srcPath);
     final cleanDest = _normalize(destPath);
-    final cmd = 'mv "$cleanSrc" "$cleanDest"';
+    final cmd = _noClobber(cleanDest, 'mv -T ${_q(cleanSrc)} ${_q(cleanDest)}');
     await runCommand(cmd, useRoot: useRoot);
   }
 }

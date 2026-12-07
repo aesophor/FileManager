@@ -371,7 +371,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         }
         final tempFile = File(p.join(tempDir.path, 'temp_save_${DateTime.now().millisecondsSinceEpoch}.txt'));
         await tempFile.writeAsString(_controller.text);
-        await RootShizukuService.copyItem(tempFile.path, _normalizedPath, useRoot: provider.useRootMode);
+        await RootShizukuService.copyItem(tempFile.path, _normalizedPath, useRoot: provider.useRootMode, overwrite: true);
         try {
           await tempFile.delete();
         } catch (_) {}

@@ -520,6 +520,9 @@ class SmbBridge(private val context: Context, messenger: BinaryMessenger) {
                     reporter.update(done)
                 }
             }
+            // Ended early (the file shrank, or the server stopped answering
+            // reads): not a complete copy
+            if (done < total) throw java.io.IOException("${inner.substringAfterLast('\\')} ended after $done of $total bytes")
             reporter.finish(done)
         }
     }

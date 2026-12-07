@@ -264,13 +264,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                           ),
                         ),
                         const Spacer(),
-                        IconButton(
-                          icon: Icon(tab.isSearchActive ? Icons.search_off_rounded : Icons.search, size: 18),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          constraints: const BoxConstraints(),
-                          onPressed: () => provider.toggleSearchForTab(widget.tabIndex),
-                          tooltip: tab.isSearchActive ? 'Close Search' : 'Search in Pane',
-                        ),
                         // UP button for parent directory
                         if (tab.currentPath != '/' && tab.currentPath != (tab.rootPath ?? provider.rootPath))
                           IconButton(

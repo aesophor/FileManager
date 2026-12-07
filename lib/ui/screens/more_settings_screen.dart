@@ -144,7 +144,7 @@ List<SettingsTile> _generalTiles(BuildContext context, FileManagerProvider fm, V
     SettingsTile(
       icon: Icons.unfold_more_rounded,
       title: 'Expand Storage in Drawer',
-      subtitle: 'Open Local Storage, Local Storage (SAF) and Remote Storage every time',
+      subtitle: 'Expand all storages in the drawer by default',
       value: fm.expandDrawerStorage,
       onTap: fm.toggleExpandDrawerStorage,
     ),

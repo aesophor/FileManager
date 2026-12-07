@@ -47,7 +47,8 @@ class OperationsButton extends StatelessWidget {
 
     showMenu<void>(
       context: context,
-      position: RelativeRect.fromLTRB(origin.dx, origin.dy, overlay.size.width - origin.dx - button.size.width, 0),
+      // At the right edge of the screen (left > right: the menu is right-aligned)
+      position: RelativeRect.fromLTRB(overlay.size.width - 8, origin.dy, 8, 0),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       constraints: const BoxConstraints(minWidth: 260, maxWidth: 320),
       items: [

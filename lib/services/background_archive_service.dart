@@ -29,6 +29,10 @@ class BackgroundOperation {
   /// Last progress notification: percent and time (Android drops updates past
   /// a few per second, which could be the final result).
   int notifiedPct = -1;
+
+  /// Extraction in Dart of a .tar.gz: the decompressed tar it writes first
+  /// (deleted here too: Cancel kills the worker before it can clean up).
+  String? tempPath;
   DateTime notifiedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   /// Compression, RAR / 7z / TAR.ZST extraction: the native operation to cancel
@@ -230,6 +234,8 @@ class BackgroundArchiveService {
 
     final port = ReceivePort();
     operation.port = port;
+    final tempTar = operation.tempPath =
+        p.join(Directory.systemTemp.path, 'extract_${DateTime.now().microsecondsSinceEpoch}.tar');
 
     try {
       operation.isolate = await Isolate.spawn(
@@ -239,6 +245,7 @@ class BackgroundArchiveService {
           'archivePath': archivePath,
           'destinationDir': destinationDir,
           'password': password,
+          'tempTar': tempTar,
         },
       );
     } catch (e) {
@@ -456,9 +463,26 @@ class BackgroundArchiveService {
       operation.port?.close();
       operation.port = null;
     }
+    _deleteTemp(operation);
     _cancelNotification(operation);
     if (identical(activeOperation.value, operation)) activeOperation.value = null;
     operation.releaseSlot?.call(); // the next queued job may start
+  }
+
+  /// Removes [operation]'s temporary file (now, and once more in case the
+  /// killed worker was still writing it).
+  void _deleteTemp(BackgroundOperation operation) {
+    final path = operation.tempPath;
+    if (path == null) return;
+    operation.tempPath = null;
+    void delete() {
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+    }
+
+    delete();
+    Future.delayed(const Duration(seconds: 2), delete);
   }
 
   void runInBackground() async {
@@ -523,6 +547,7 @@ class BackgroundArchiveService {
       operation.port?.close();
       operation.port = null;
       operation.isolate = null;
+      _deleteTemp(operation);
       _running.remove(operation);
       OperationsTracker.instance.remove(operation.entry);
       // The work is done: the next queued archive job can start (this one's
@@ -672,41 +697,45 @@ class BackgroundArchiveService {
       // stream tar.gz files
       if (lowerPath.endsWith('.tar.gz') || lowerPath.endsWith('.tgz')) {
         sendPort.send({'status': 'progress', 'progress': 0.1, 'currentFile': 'Decompressing gzip...'});
-        final tempTarFile = File(p.join(Directory.systemTemp.path, 'temp_${DateTime.now().millisecondsSinceEpoch}.tar'));
-        final inputStream = InputFileStream(archivePath);
-        final outputStream = OutputFileStream(tempTarFile.path);
-        GZipDecoder().decodeStream(inputStream, outputStream);
-        inputStream.closeSync();
-        outputStream.closeSync();
-
-        sendPort.send({'status': 'progress', 'progress': 0.3, 'currentFile': 'Extracting tar...'});
-        final tarInputStream = InputFileStream(tempTarFile.path);
-        final archive = TarDecoder().decodeBuffer(tarInputStream);
-        final totalFiles = archive.length;
-        
-        for (int i = 0; i < totalFiles; i++) {
-          final fileEntry = archive[i];
-          final progress = 0.3 + (i / totalFiles) * 0.7;
-          sendPort.send({
-            'status': 'progress',
-            'progress': progress,
-            'currentFile': fileEntry.name,
-          });
-
-          final filename = fileEntry.name;
-          final destPath = p.join(destinationDir, filename);
-          if (fileEntry.isFile) {
-            final outputStream = OutputFileStream(destPath);
-            fileEntry.writeContent(outputStream);
-            outputStream.closeSync();
-          } else {
-            Directory(destPath).createSync(recursive: true);
-          }
-        }
-        tarInputStream.closeSync();
+        final tempTarFile = File(args['tempTar'] as String);
         try {
-          tempTarFile.deleteSync();
-        } catch (_) {}
+          final inputStream = InputFileStream(archivePath);
+          final outputStream = OutputFileStream(tempTarFile.path);
+          GZipDecoder().decodeStream(inputStream, outputStream);
+          inputStream.closeSync();
+          outputStream.closeSync();
+
+          sendPort.send({'status': 'progress', 'progress': 0.3, 'currentFile': 'Extracting tar...'});
+          final tarInputStream = InputFileStream(tempTarFile.path);
+          final archive = TarDecoder().decodeBuffer(tarInputStream);
+          final totalFiles = archive.length;
+        
+          for (int i = 0; i < totalFiles; i++) {
+            final fileEntry = archive[i];
+            final progress = 0.3 + (i / totalFiles) * 0.7;
+            sendPort.send({
+              'status': 'progress',
+              'progress': progress,
+              'currentFile': fileEntry.name,
+            });
+
+            final filename = fileEntry.name;
+            final destPath = p.join(destinationDir, filename);
+            if (fileEntry.isFile) {
+              final outputStream = OutputFileStream(destPath);
+              fileEntry.writeContent(outputStream);
+              outputStream.closeSync();
+            } else {
+              Directory(destPath).createSync(recursive: true);
+            }
+          }
+          tarInputStream.closeSync();
+        } finally {
+          // (Also on an error; after Cancel the main isolate deletes it)
+          try {
+            tempTarFile.deleteSync();
+          } catch (_) {}
+        }
         sendPort.send({'status': 'completed'});
         return;
       }

@@ -5301,11 +5301,20 @@ class FileManagerProvider extends ChangeNotifier {
             // Another volume: copy, and delete the original only if all of it
             // arrived (same files, same sizes)
             await destDir.create(recursive: true);
-            await _copyDirectory(sourceDir, destDir);
-            final have = await _treeSizes(sourcePath, true);
-            final got = await _treeSizes(destPath, true);
-            if (have.entries.any((e) => got[e.key] != e.value)) {
-              throw Exception('the copy differs from the original; the original was kept');
+            try {
+              final linksLeft = await _copyDirectory(sourceDir, destDir);
+              if (linksLeft > 0) {
+                throw Exception('$linksLeft link${linksLeft == 1 ? '' : 's'} to folders inside can\'t be '
+                    'made there; the original was kept');
+              }
+              final have = await _treeSizes(sourcePath, true);
+              final got = await _treeSizes(destPath, true);
+              if (have.entries.any((e) => got[e.key] != e.value)) {
+                throw Exception('the copy differs from the original; the original was kept');
+              }
+            } catch (_) {
+              await _dropPartialCopy(destDir);
+              rethrow;
             }
             await sourceDir.delete(recursive: true);
           }
@@ -5339,14 +5348,17 @@ class FileManagerProvider extends ChangeNotifier {
     await loadDirectory(currentPath, showLoading: false, clearCache: true);
   }
 
-  Future<void> _copyDirectory(Directory source, Directory destination) async {
+  /// Returns how many links inside were left out (links to folders where no
+  /// links can be made).
+  Future<int> _copyDirectory(Directory source, Directory destination) async {
+    var linksLeft = 0;
     // (Links not followed: copied as links, so a link to a parent can't loop)
     await for (var entity in source.list(recursive: false, followLinks: false)) {
       final target = p.join(destination.absolute.path, p.basename(entity.path));
       if (entity is Directory) {
         final newDirectory = Directory(target);
         await newDirectory.create();
-        await _copyDirectory(entity.absolute, newDirectory);
+        linksLeft += await _copyDirectory(entity.absolute, newDirectory);
       } else if (entity is File) {
         await _copyPlain(entity, target);
       } else if (entity is Link) {
@@ -5355,10 +5367,22 @@ class FileManagerProvider extends ChangeNotifier {
         } catch (_) {
           // No links there (shared storage, SD cards): a link to a file is
           // copied as that file; one to a folder is left out
-          if (await FileSystemEntity.isFile(entity.path)) await _copyPlain(File(entity.path), target);
+          if (await FileSystemEntity.isFile(entity.path)) {
+            await _copyPlain(File(entity.path), target);
+          } else {
+            linksLeft++;
+          }
         }
       }
     }
+    return linksLeft;
+  }
+
+  /// Removes a folder copy that failed midway (always a new, unique name).
+  Future<void> _dropPartialCopy(Directory dir) async {
+    try {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
   }
 
   /// Copies [src] to [dest] through a part file (no half-written file under the
@@ -5427,7 +5451,17 @@ class FileManagerProvider extends ChangeNotifier {
           final sourceDir = Directory(sourcePath);
           final destDir = Directory(destPath);
           await destDir.create(recursive: true);
-          await _copyDirectory(sourceDir, destDir);
+          try {
+            final linksLeft = await _copyDirectory(sourceDir, destDir);
+            if (linksLeft > 0) {
+              _notifyRemote('$linksLeft link${linksLeft == 1 ? '' : 's'} to folders inside "$name" '
+                  '${linksLeft == 1 ? 'was' : 'were'} not copied: links can\'t be made there');
+              showToast = false;
+            }
+          } catch (_) {
+            await _dropPartialCopy(destDir);
+            rethrow;
+          }
         } else {
           await _copyPlain(File(sourcePath), destPath);
         }

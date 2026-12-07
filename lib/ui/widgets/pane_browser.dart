@@ -230,24 +230,14 @@ class _PaneBrowserState extends State<PaneBrowser> {
             children: [
               Column(
                 children: [
-                  // --- Pane Custom Header ---
+                  // --- Location bar: active dot + path ---
                   Container(
-                    // Same height as the path row below (23 + its 1 px border)
-                    height: 24,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: isActive 
-                          ? theme.colorScheme.primary.withOpacity(0.06) 
-                          : theme.colorScheme.surfaceVariant.withOpacity(0.3),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: theme.colorScheme.outline.withOpacity(0.1),
-                        ),
-                      ),
-                    ),
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    color: theme.colorScheme.surfaceVariant.withOpacity(0.15),
                     child: Row(
                       children: [
-                        // Glow/Active indicator dot or icon
+                        // Active pane indicator
                         Container(
                           width: 8,
                           height: 8,
@@ -263,16 +253,28 @@ class _PaneBrowserState extends State<PaneBrowser> {
                             ] : null,
                           ),
                         ),
-                        const Spacer(),
-                        // UP button for parent directory
-                        if (tab.currentPath != '/' && tab.currentPath != (tab.rootPath ?? provider.rootPath))
-                          IconButton(
-                            icon: const Icon(Icons.arrow_upward, size: 18),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            onPressed: () => _goBack(provider),
-                            tooltip: 'Go to Parent Directory',
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            physics: const BouncingScrollPhysics(),
+                            child: Row(
+                              children: [
+                                Icon(Icons.folder, size: 14, color: theme.colorScheme.primary.withOpacity(0.7)),
+                                const SizedBox(width: 4),
+                                Text(
+                                  tab.currentPath,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    fontFamily: 'monospace',
+                                    color: theme.colorScheme.onSurface.withOpacity(0.7),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -282,32 +284,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                       backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
                       valueColor: AlwaysStoppedAnimation<Color>(theme.colorScheme.primary),
                     ),
-                  
-                  // --- Scrollable Breadcrumbs Path ---
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                    color: theme.colorScheme.surfaceVariant.withOpacity(0.15),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      child: Row(
-                        children: [
-                          Icon(Icons.folder, size: 14, color: theme.colorScheme.primary.withOpacity(0.7)),
-                          const SizedBox(width: 4),
-                          Text(
-                            tab.currentPath,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              fontFamily: 'monospace',
-                              color: theme.colorScheme.onSurface.withOpacity(0.7),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                   if (provider.filterType != FileFilterType.all)
                     _buildActiveFilterBanner(context, provider),
                   if (tab.isSearchActive) ...[

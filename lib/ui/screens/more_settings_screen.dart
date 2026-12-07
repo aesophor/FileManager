@@ -136,17 +136,17 @@ List<SettingsTile> _generalTiles(BuildContext context, FileManagerProvider fm, V
       onTap: fm.toggleHideActionText,
     ),
     SettingsTile(
-      icon: Icons.menu_rounded,
-      title: 'Customize Drawer',
-      subtitle: 'Toggle visibility of drawer items',
-      onTap: () => DrawerItemsSheet.show(context, fm),
-    ),
-    SettingsTile(
       icon: Icons.unfold_more_rounded,
       title: 'Expand Storage in Drawer',
       subtitle: 'Expand all storages in the drawer by default',
       value: fm.expandDrawerStorage,
       onTap: fm.toggleExpandDrawerStorage,
+    ),
+    SettingsTile(
+      icon: Icons.menu_rounded,
+      title: 'Customize Drawer',
+      subtitle: 'Toggle visibility of drawer items',
+      onTap: () => DrawerItemsSheet.show(context, fm),
     ),
     SettingsTile(
       icon: Icons.home_outlined,

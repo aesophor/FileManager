@@ -2723,9 +2723,7 @@ class FileManagerProvider extends ChangeNotifier {
 
           if (cut) {
             try {
-              if (destFile.existsSync()) {
-                await destFile.delete();
-              }
+              // (rename replaces an existing file; a failed copy below keeps it)
               await srcFile.rename(finalDestPath);
               bytesProcessed += size;
               bump(top, size);
@@ -2753,7 +2751,11 @@ class FileManagerProvider extends ChangeNotifier {
                     bytesProcessed: bytesProcessed,
                   ));
                 },
+                sync: true,
               );
+              // Another volume: the original goes only once the copy is
+              // complete and on the disk
+              _checkCopied(destFile, size, srcFile);
               await srcFile.delete();
             }
           } else {
@@ -2936,6 +2938,7 @@ class FileManagerProvider extends ChangeNotifier {
     File destination, {
     required Function(int chunkSize) onChunkCopied,
     bool Function()? isCancelled,
+    bool sync = false, // on the disk before returning (a move deletes the original next)
   }) async {
     final reader = source.openRead();
     // Into a part file, renamed when complete: a failed or cancelled copy
@@ -2960,6 +2963,14 @@ class FileManagerProvider extends ChangeNotifier {
         onChunkCopied(chunk.length);
       }
       await writer.close();
+      if (sync) {
+        final raf = await part.open(mode: FileMode.append);
+        try {
+          await raf.flush(); // fsync
+        } finally {
+          await raf.close();
+        }
+      }
       done = true;
     } finally {
       if (!done) {
@@ -2979,6 +2990,15 @@ class FileManagerProvider extends ChangeNotifier {
         await part.delete();
       } catch (_) {}
       rethrow;
+    }
+  }
+
+  /// Throws unless [copy] has [size] bytes and [original] still does: a move
+  /// keeps the original otherwise (it changed meanwhile, or the copy is short).
+  void _checkCopied(File copy, int size, File original) {
+    final got = copy.lengthSync();
+    if (got != size || original.lengthSync() != size) {
+      throw Exception('the copy of "${p.basename(original.path)}" has $got of $size bytes; the original was kept');
     }
   }
 
@@ -4753,6 +4773,16 @@ class FileManagerProvider extends ChangeNotifier {
             report(1);
           }
           if (isCut) {
+            // The original goes only if everything in it is now at the
+            // destination, same size: nothing added to it meanwhile (or missed
+            // by the first listing) is deleted uncopied, no short copy counts
+            final have = await _treeSizes(job.src, job.isDir, abort: abort);
+            final got = await _treeSizes(job.dest, job.isDir, abort: abort);
+            final missing = have.entries.where((e) => got[e.key] != e.value).map((e) => e.key).toList();
+            if (missing.isNotEmpty) {
+              final what = missing.first.isEmpty ? '' : ' (${missing.first}${missing.length > 1 ? ' and ${missing.length - 1} more' : ''})';
+              throw Exception('the copy differs from the original$what; the original was kept');
+            }
             if (RemotePaths.isRemote(job.src)) {
               await _remote(job.src, (c, rp) => c.delete(rp, job.isDir), abort: abort);
             } else if (job.isDir) {
@@ -5005,6 +5035,19 @@ class FileManagerProvider extends ChangeNotifier {
     out.sort((a, b) => a.rel.split('/').length.compareTo(b.rel.split('/').length));
   }
 
+  /// Size of every file in [path] (folders: -1), keyed by relative path ('' for
+  /// a file itself). Local or network.
+  Future<Map<String, int>> _treeSizes(String path, bool isDir, {Future<void>? abort}) async {
+    if (!isDir) {
+      if (!RemotePaths.isRemote(path)) return {'': File(path).lengthSync()};
+      final f = (await _listRemote(p.dirname(path), abort: abort)).where((f) => f.path == path).firstOrNull;
+      return {'': f == null || f.isDirectory ? -2 : f.size};
+    }
+    final items = <_TransferItem>[];
+    await _walk(path, '', items, abort: abort);
+    return {for (final i in items) i.rel: i.isDir ? -1 : i.size};
+  }
+
   Future<void> _mkdirAny(String path, {Future<void>? abort}) async {
     if (RemotePaths.isRemote(path)) {
       await _remote(path, (c, rp) => c.createDirectory(rp), abort: abort);
@@ -5068,13 +5111,18 @@ class FileManagerProvider extends ChangeNotifier {
       return;
     }
     final name = p.basename(sourcePath);
-    final destPath = p.join(destFolderPath, name);
+    var destPath = p.join(destFolderPath, name);
 
     if (sourcePath == destPath || destFolderPath.startsWith(sourcePath + p.separator)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cannot move a folder inside itself or same location')),
       );
       return;
+    }
+    // Something of that name there already: keep both (it was replaced, and
+    // folders merged, without asking)
+    if (FileSystemEntity.typeSync(destPath, followLinks: false) != FileSystemEntityType.notFound) {
+      destPath = _getUniquePath(destPath, FileSystemEntity.isDirectorySync(sourcePath));
     }
 
     // Ensure destination parent directory exists recursively
@@ -5102,25 +5150,29 @@ class FileManagerProvider extends ChangeNotifier {
         if (isDir) {
           final sourceDir = Directory(sourcePath);
           final destDir = Directory(destPath);
-          if (!destDir.existsSync()) {
-            await destDir.create(recursive: true);
-          }
           try {
             await sourceDir.rename(destPath);
           } catch (e) {
+            // Another volume: copy, and delete the original only if all of it
+            // arrived (same files, same sizes)
+            await destDir.create(recursive: true);
             await _copyDirectory(sourceDir, destDir);
+            final have = await _treeSizes(sourcePath, true);
+            final got = await _treeSizes(destPath, true);
+            if (have.entries.any((e) => got[e.key] != e.value)) {
+              throw Exception('the copy differs from the original; the original was kept');
+            }
             await sourceDir.delete(recursive: true);
           }
         } else {
           final sourceFile = File(sourcePath);
           final destFile = File(destPath);
           try {
-            if (destFile.existsSync()) {
-              await destFile.delete();
-            }
             await sourceFile.rename(destPath);
           } catch (e) {
+            final size = sourceFile.lengthSync();
             await sourceFile.copy(destPath);
+            _checkCopied(destFile, size, sourceFile);
             await sourceFile.delete();
           }
         }

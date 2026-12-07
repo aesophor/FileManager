@@ -878,11 +878,12 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                   PdfViewerScrollThumb(
                     controller: _pdfController,
                     orientation: horizontal ? ScrollbarOrientation.bottom : ScrollbarOrientation.right,
-                    // Touch area; the bar drawn inside is 4 px (12 held). Its
+                    // Touch area 48 wide, as a folder scrollbar's (20 was hard
+                    // to hit); the bar drawn inside is 4 px (12 held). Its
                     // length: the visible share of the document, at least 48
                     thumbSize: horizontal
-                        ? Size(_pdfThumbLength(horizontal: true), 20)
-                        : Size(20, _pdfThumbLength(horizontal: false)),
+                        ? Size(_pdfThumbLength(horizontal: true), 48)
+                        : Size(48, _pdfThumbLength(horizontal: false)),
                     margin: 0,
                     thumbBuilder: (context, thumbSize, pageNumber, controller) =>
                         _PdfScrollBar(controller: controller, horizontal: horizontal),
@@ -1344,6 +1345,8 @@ class _PdfScrollBarState extends State<_PdfScrollBar> {
     final theme = Theme.of(context);
     final thickness = _held ? 12.0 : 4.0;
     return Listener(
+      // The whole touch area takes the drag, not only the thin bar drawn in it
+      behavior: HitTestBehavior.opaque,
       onPointerDown: (_) => _setHeld(true),
       onPointerUp: (_) => _setHeld(false),
       onPointerCancel: (_) => _setHeld(false),

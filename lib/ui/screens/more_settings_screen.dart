@@ -688,6 +688,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.category_outlined,
                         title: 'Enable Multiple Tabs',
+                        warning: fileManager.enableSplitScreen,
                         // (One or the other: off while split screen is on)
                         subtitle: fileManager.enableSplitScreen
                             ? 'Turn off Split Screen to use tabs'
@@ -706,6 +707,7 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.splitscreen,
                         title: 'Enable Split Screen',
+                        warning: fileManager.enableMultipleTabs,
                         subtitle: fileManager.enableMultipleTabs
                             ? 'Turn off Multiple Tabs to use split screen'
                             : 'Browse two directories side by side and transfer files easily',
@@ -1066,6 +1068,10 @@ class SettingsTile extends StatelessWidget {
   final VoidCallback? onTap;
   final Widget? trailing;
 
+  /// The subtitle explains a conflict with another setting: orange, with a
+  /// warning sign
+  final bool warning;
+
   const SettingsTile({
     super.key,
     required this.icon,
@@ -1073,6 +1079,7 @@ class SettingsTile extends StatelessWidget {
     required this.subtitle,
     this.onTap,
     this.trailing,
+    this.warning = false,
   });
 
   @override
@@ -1098,7 +1105,20 @@ class SettingsTile extends StatelessWidget {
           child: NfileIcon(icon, color: theme.colorScheme.primary, size: 22),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-        subtitle: Text(subtitle, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withOpacity(0.6))),
+        subtitle: warning
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1, right: 4),
+                    child: Icon(Icons.warning_amber_rounded, size: 16, color: Colors.orange),
+                  ),
+                  Expanded(
+                    child: Text(subtitle, style: const TextStyle(fontSize: 13, color: Colors.orange)),
+                  ),
+                ],
+              )
+            : Text(subtitle, style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface.withOpacity(0.6))),
         trailing: trailing != null ? IgnorePointer(child: trailing) : null,
         onTap: onTap,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -1431,6 +1451,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.category_outlined,
               title: 'Enable Multiple Tabs',
+              warning: fileManager.enableSplitScreen,
               // (One or the other: off while split screen is on)
               subtitle: fileManager.enableSplitScreen
                   ? 'Turn off Split Screen to use tabs'
@@ -1448,6 +1469,7 @@ class ExplorerSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.splitscreen,
               title: 'Enable Split Screen',
+              warning: fileManager.enableMultipleTabs,
               subtitle: fileManager.enableMultipleTabs
                   ? 'Turn off Multiple Tabs to use split screen'
                   : 'Browse two directories side by side and transfer files easily',

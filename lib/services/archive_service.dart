@@ -375,8 +375,10 @@ class ArchiveService {
             archive = ZipDecoder().decodeBytes(bytes);
           }
         } catch (_) {
-          archive = Archive();
+          // Can't be read here: writing a new archive would replace all of it
+          return false;
         }
+        if (!_safeToRewrite(archive, bytes, lowerPath)) return false;
       }
 
       final newFileBytes = fileToAdd.readAsBytesSync();
@@ -403,13 +405,53 @@ class ArchiveService {
       }
 
       if (newArchiveBytes != null) {
-        archiveFile.writeAsBytesSync(newArchiveBytes);
+        _replaceFile(archiveFile, newArchiveBytes);
         return true;
       }
       return false;
     } catch (e) {
       debugPrint('Error adding to archive: $e');
       return false;
+    }
+  }
+
+  /// Whether [archive] (decoded from [bytes]) can be written back whole: no
+  /// password-protected ZIP entries (they'd be re-encoded without a password,
+  /// or lost) and every entry readable (a damaged one would be dropped).
+  static bool _safeToRewrite(Archive archive, List<int> bytes, String lowerPath) {
+    // (As the decoders pick: anything not a tar variant was read as ZIP)
+    const tars = ['.tar', '.tar.gz', '.tgz', '.tar.bz2', '.tbz2', '.tar.lz4', '.tlz4', '.tar.zst', '.tzst'];
+    final isZip = !tars.any(lowerPath.endsWith);
+    try {
+      if (isZip) {
+        if (ZipDirectory.read(InputStream(bytes)).fileHeaders.any((h) => h.generalPurposeBitFlag & 1 != 0)) {
+          return false;
+        }
+        // Checksums too: a damaged entry would be written back as is
+        ZipDecoder().decodeBytes(bytes, verify: true);
+      }
+      for (final f in archive.files) {
+        if (f.isFile) f.content; // decompresses (throws if damaged)
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Replaces [target] with [bytes] through a part file next to it: a crash or
+  /// a full disk mid-write leaves the old archive whole.
+  static void _replaceFile(File target, List<int> bytes) {
+    final part = File(p.join(target.parent.path,
+        '.${p.basename(target.path)}.${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}.nfpart'));
+    try {
+      part.writeAsBytesSync(bytes, flush: true);
+      part.renameSync(target.path);
+    } catch (_) {
+      try {
+        part.deleteSync();
+      } catch (_) {}
+      rethrow;
     }
   }
 
@@ -466,6 +508,7 @@ class ArchiveService {
       } catch (_) {
         return false;
       }
+      if (!_safeToRewrite(archive, bytes, lowerPath)) return false;
 
       final newArchive = Archive();
       for (final f in archive.files) {
@@ -515,7 +558,7 @@ class ArchiveService {
       }
 
       if (newArchiveBytes != null) {
-        archiveFile.writeAsBytesSync(newArchiveBytes);
+        _replaceFile(archiveFile, newArchiveBytes);
         return true;
       }
       return false;

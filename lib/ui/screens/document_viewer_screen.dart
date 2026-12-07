@@ -878,8 +878,11 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
                   PdfViewerScrollThumb(
                     controller: _pdfController,
                     orientation: horizontal ? ScrollbarOrientation.bottom : ScrollbarOrientation.right,
-                    // Touch area; the bar drawn inside is 4 px (12 held)
-                    thumbSize: horizontal ? const Size(48, 20) : const Size(20, 48),
+                    // Touch area; the bar drawn inside is 4 px (12 held). Its
+                    // length: the visible share of the document, at least 48
+                    thumbSize: horizontal
+                        ? Size(_pdfThumbLength(horizontal: true), 20)
+                        : Size(20, _pdfThumbLength(horizontal: false)),
                     margin: 0,
                     thumbBuilder: (context, thumbSize, pageNumber, controller) =>
                         _PdfScrollBar(controller: controller, horizontal: horizontal),
@@ -916,6 +919,25 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   }
 
   /// Pages side by side (Horizontal scroll / Single Page), centered vertically.
+  /// Scroll thumb length, as a folder scrollbar's: the track times the share of
+  /// the document on screen (zoom included), at least 48.
+  double _pdfThumbLength({required bool horizontal}) {
+    const minLength = 48.0;
+    if (!_pdfController.isReady) return minLength;
+    final view = _pdfController.visibleRect;
+    final all = _pdfController.documentSize;
+    final margin = _pdfController.params.boundaryMargin;
+    final visible = horizontal ? view.width : view.height;
+    var total = horizontal ? all.width : all.height;
+    if (margin != null) {
+      final extra = horizontal ? margin.horizontal : margin.vertical;
+      if (!extra.isInfinite) total += extra;
+    }
+    final track = visible * _pdfController.currentZoom;
+    if (total <= 0 || track <= minLength) return minLength;
+    return (track * visible / total).clamp(minLength, track);
+  }
+
   static PdfPageLayout _layoutPagesHorizontally(List<PdfPage> pages, PdfViewerParams params) {
     final height = pages.fold<double>(0, (h, page) => h > page.height ? h : page.height) + params.margin * 2;
     final layouts = <Rect>[];

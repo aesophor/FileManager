@@ -2475,6 +2475,23 @@ class FileManagerProvider extends ChangeNotifier {
       };
     _visibleTransfer = run;
     final entries = <String, OngoingOperation>{}; // pasted item → its entry
+    // Small files moved to another volume: their originals are deleted in
+    // batches, after one sync for all of them (one fsync per file is slow)
+    final pendingDeletes = <({File copy, int size, File original})>[];
+    Future<void> deletePending() async {
+      if (pendingDeletes.isEmpty) return;
+      final batch = List.of(pendingDeletes);
+      pendingDeletes.clear();
+      var synced = false;
+      try {
+        synced = (await Process.run('sync', const [])).exitCode == 0;
+      } catch (_) {}
+      for (final d in batch) {
+        if (!synced) await _fsync(d.copy);
+        _checkCopied(d.copy, d.size, d.original);
+        await d.original.delete();
+      }
+    }
     try {
       // 1. Calculate total size and gather all files
       int totalBytes = 0;
@@ -2810,12 +2827,17 @@ class FileManagerProvider extends ChangeNotifier {
                     bytesProcessed: bytesProcessed,
                   ));
                 },
-                sync: true,
+                sync: size >= _syncEachAbove,
               );
               // Another volume: the original goes only once the copy is
               // complete and on the disk
-              _checkCopied(destFile, size, srcFile);
-              await srcFile.delete();
+              if (size >= _syncEachAbove) {
+                _checkCopied(destFile, size, srcFile);
+                await srcFile.delete();
+              } else {
+                pendingDeletes.add((copy: destFile, size: size, original: srcFile));
+                if (pendingDeletes.length >= 256) await deletePending();
+              }
             }
           } else {
             await _copyFileWithProgress(
@@ -2846,6 +2868,7 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
+      await deletePending();
       if (cut) {
         // The files were moved one by one: remove the folders they leave empty.
         // Anything still inside (skipped on a conflict, links) stays where it was
@@ -2889,6 +2912,10 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (e) {
       debugPrint('Error pasting file: $e');
       failed = true;
+      // Copies already complete: their originals go too (no duplicates)
+      try {
+        await deletePending();
+      } catch (_) {}
       _finishRun(run, message: '${p.basename(dest)}: ${_errorText(e)}', failed: true);
       // (Hidden: the notification says it; Cancel needs no message)
       if (!run.hidden && !run.cancelled) _notifyRemote('${cut ? 'Move' : 'Copy'} failed: ${_errorText(e)}');
@@ -3044,14 +3071,7 @@ class FileManagerProvider extends ChangeNotifier {
       try {
         await part.setLastModified(await source.lastModified());
       } catch (_) {}
-      if (sync) {
-        final raf = await part.open(mode: FileMode.append);
-        try {
-          await raf.flush(); // fsync
-        } finally {
-          await raf.close();
-        }
-      }
+      if (sync) await _fsync(part);
       done = true;
     } finally {
       if (!done) {
@@ -3076,10 +3096,17 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Throws unless [copy] has [size] bytes and [original] still does: a move
   /// keeps the original otherwise (it changed meanwhile, or the copy is short).
+  /// The copy that doesn't match is deleted, so no stale duplicate is left.
   void _checkCopied(File copy, int size, File original) {
     final got = copy.lengthSync();
-    if (got != size || original.lengthSync() != size) {
-      throw Exception('the copy of "${p.basename(original.path)}" has $got of $size bytes; the original was kept');
+    final now = original.lengthSync();
+    if (got != size || now != size) {
+      try {
+        copy.deleteSync();
+      } catch (_) {}
+      throw Exception(now != size
+          ? '"${p.basename(original.path)}" changed while it was being moved; the original was kept'
+          : 'the copy of "${p.basename(original.path)}" has $got of $size bytes; the original was kept');
     }
   }
 
@@ -3106,6 +3133,19 @@ class FileManagerProvider extends ChangeNotifier {
     // Very long names: ".<name>.<id>.nfpart" would pass the 255-byte limit
     final base = utf8.encode(name).length > 200 ? 'nf${name.hashCode.toUnsigned(32)}' : name;
     return File(p.join(p.dirname(path), '.$base.${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}.nfpart'));
+  }
+
+  /// Files this size and up are synced one by one on a move to another volume;
+  /// smaller ones in batches.
+  static const _syncEachAbove = 4 << 20;
+
+  static Future<void> _fsync(File f) async {
+    final raf = await f.open(mode: FileMode.append);
+    try {
+      await raf.flush(); // fsync
+    } finally {
+      await raf.close();
+    }
   }
 
   static final _partName = RegExp(r'^\..+\.[0-9a-f]+\.nfpart$');

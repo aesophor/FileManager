@@ -2373,13 +2373,20 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// False if the paste was hidden: it ended in the background (its result is
   /// in the notification), long after the caller's screen moved on.
-  Future<bool> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
-    if (_clipboardPaths.isEmpty) return true;
+  Future<bool> pasteFile(BuildContext context, {bool clearAfterPaste = true, List<String>? items, bool? asCut, String? into}) async {
+    // Drag & Drop: these items into that folder (same checks and conflict
+    // dialog as a paste); the clipboard is left as it is
+    final dropped = items != null;
+    final srcs = items ?? _clipboardPaths;
+    final isCut = asCut ?? _isCut;
+    final target = into ?? currentPath;
+    if (dropped) clearAfterPaste = false;
+    if (srcs.isEmpty) return true;
 
     // Cut from an archive: the items' entries go once they were moved out
     // (their extracted copies, there now, gone after the paste)
-    final archiveForCut = _isCut ? _sourceArchiveForCut : null;
-    final archiveItemsForCut = _internalSourcePathsForCut == null
+    final archiveForCut = isCut && !dropped ? _sourceArchiveForCut : null;
+    final archiveItemsForCut = dropped || _internalSourcePathsForCut == null
         ? null
         : [
             for (var i = 0; i < _internalSourcePathsForCut!.length; i++)
@@ -2391,12 +2398,12 @@ class FileManagerProvider extends ChangeNotifier {
                   : '',
           ];
 
-    if (RemotePaths.isRemote(currentPath) || _clipboardPaths.any(RemotePaths.isRemote)) {
-      final sources = List<String>.from(_clipboardPaths);
-      final cut = _isCut;
-      if (clearAfterPaste || cut) clearClipboard();
+    if (RemotePaths.isRemote(target) || srcs.any(RemotePaths.isRemote)) {
+      final sources = List<String>.from(srcs);
+      final cut = isCut;
+      if (!dropped && (clearAfterPaste || cut)) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
-      final ok = await _transferRemote(sources, currentPath, isCut: cut, use: run);
+      final ok = await _transferRemote(sources, target, isCut: cut, use: run);
       await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       await loadDirectory(currentPath, showLoading: false);
       // (Also if brought back from the upload queue since: the caller's
@@ -2411,23 +2418,23 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
 
     final useRootMode = activeTab.useRootMode;
-    if (isRestrictedPath(currentPath) || _clipboardPaths.any((p) => isRestrictedPath(p))) {
-      final sources = List<String>.from(_clipboardPaths);
+    if (isRestrictedPath(target) || srcs.any((p) => isRestrictedPath(p))) {
+      final sources = List<String>.from(srcs);
       try {
         for (final srcPath in sources) {
           final name = p.basename(srcPath);
           // (Asked through root / Shizuku: the app itself may not see it)
           final srcIsDir = await RootShizukuService.isDirectory(srcPath, useRoot: useRootMode);
-          if (srcIsDir && _isIntoItself(srcPath, currentPath)) {
-            throw Exception('Cannot ${_isCut ? 'move' : 'copy'} "$name" into itself');
+          if (srcIsDir && _isIntoItself(srcPath, target)) {
+            throw Exception('Cannot ${isCut ? 'move' : 'copy'} "$name" into itself');
           }
           // Moving into the folder it is in: nothing to do
-          if (_isCut && _canonical(p.dirname(srcPath)) == _canonical(currentPath)) {
+          if (isCut && _canonical(p.dirname(srcPath)) == _canonical(target)) {
             throw Exception('"$name" is already in this folder');
           }
           // Name taken: keep both (mv / cp replaced or nested into it)
-          final destPath = await RootShizukuService.uniquePath(p.join(currentPath, name), srcIsDir, useRoot: useRootMode);
-          if (_isCut) {
+          final destPath = await RootShizukuService.uniquePath(p.join(target, name), srcIsDir, useRoot: useRootMode);
+          if (isCut) {
             await RootShizukuService.moveItem(srcPath, destPath, useRoot: useRootMode);
           } else {
             await RootShizukuService.copyItem(srcPath, destPath, useRoot: useRootMode);
@@ -2458,9 +2465,9 @@ class FileManagerProvider extends ChangeNotifier {
 
     // What this paste works on, fixed now: after Hide the user may copy other
     // things or open another folder while it runs
-    final clip = List<String>.from(_clipboardPaths);
-    final cut = _isCut;
-    final dest = currentPath;
+    final clip = List<String>.from(srcs);
+    final cut = isCut;
+    final dest = target;
     final tab = activeTab;
     final run = _TransferRun(hideable: true, isCut: cut)
       ..onHide = () {
@@ -2523,7 +2530,7 @@ class FileManagerProvider extends ChangeNotifier {
               content: 'Cannot cut and paste a file into the same folder.',
             );
           }
-          clearClipboard();
+          if (!dropped) clearClipboard();
           tab.isLoading = false;
           notifyListeners();
           return false; // (no "Pasted")

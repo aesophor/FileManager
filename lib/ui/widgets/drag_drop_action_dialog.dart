@@ -6,6 +6,7 @@ import '../../services/archive_service.dart';
 import 'create_archive_dialog.dart';
 import 'choice_button.dart';
 import 'dialog_header.dart';
+import 'file_operation_progress_dialog.dart';
 import 'package:nfile/services/archive_names.dart';
 
 class DragDropActionDialog extends StatefulWidget {
@@ -114,19 +115,11 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
 
     final stableContext = widget.parentContext;
 
-    if (action == 'move') {
-      for (final path in widget.sourcePaths) {
-        if (stableContext.mounted) {
-          await provider.moveItem(stableContext, path, _dest, showToast: false);
-        }
-      }
-      provider.clearSelection();
-    } else if (action == 'copy') {
-      for (final path in widget.sourcePaths) {
-        if (stableContext.mounted) {
-          await provider.copyItem(stableContext, path, _dest, showToast: false);
-        }
-      }
+    if (action == 'move' || action == 'copy') {
+      // As a paste: progress, and File Already Exists on a name clash
+      if (!stableContext.mounted) return;
+      FileOperationProgressDialog.show(stableContext, provider);
+      await provider.pasteFile(stableContext, items: widget.sourcePaths, asCut: action == 'move', into: _dest);
       provider.clearSelection();
     } else if (action == 'archive') {
       final isSingle = widget.sourcePaths.length == 1;

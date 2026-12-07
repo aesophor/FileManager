@@ -2045,11 +2045,16 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         },
                         behavior: HitTestBehavior.translucent,
                         child: provider.enableSplitScreen
-                            ? const Row(
-                                children: [
-                                  Expanded(child: PaneBrowser(tabIndex: 0)),
-                                  Expanded(child: PaneBrowser(tabIndex: 1)),
-                                ],
+                            // Outer edges line up with the address bar (its
+                            // 16 px margin = 10 here + each pane's 6)
+                            ? const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: Row(
+                                  children: [
+                                    Expanded(child: PaneBrowser(tabIndex: 0)),
+                                    Expanded(child: PaneBrowser(tabIndex: 1)),
+                                  ],
+                                ),
                               )
                             : (provider.isLoading &&
                                   provider.currentFiles.isEmpty)

@@ -472,6 +472,9 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                                       slivers: [
                                       CupertinoSliverRefreshControl(
+                                        // Half the default pull (100): a pane is short
+                                        refreshTriggerPullDistance: 50,
+                                        refreshIndicatorExtent: 40,
                                         onRefresh: () => provider.loadDirectoryForTab(widget.tabIndex, tab.currentPath, showLoading: false, clearCache: true),
                                       ),
                                       if (tab.displayFiles.isEmpty)

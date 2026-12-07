@@ -3166,17 +3166,36 @@ class FileManagerProvider extends ChangeNotifier {
       if (isRestrictedPath(oldPath)) {
         await RootShizukuService.renameItem(oldPath, newName, useRoot: useRootMode);
       } else {
+        if (newName.contains('/') || newName == '.' || newName == '..') {
+          throw Exception('"$newName" is not a valid name');
+        }
         final newPath = p.join(p.dirname(oldPath), newName);
+        // rename() replaces an existing file: refuse, unless it is the same
+        // file under another case (case-insensitive shared storage)
+        if (FileSystemEntity.typeSync(newPath, followLinks: false) != FileSystemEntityType.notFound &&
+            !FileSystemEntity.identicalSync(oldPath, newPath)) {
+          throw Exception('"$newName" already exists');
+        }
         final type = FileSystemEntity.typeSync(oldPath);
-        if (type == FileSystemEntityType.directory) {
-          await Directory(oldPath).rename(newPath);
+        FileSystemEntity entity = type == FileSystemEntityType.directory ? Directory(oldPath) : File(oldPath);
+        // Only the case changes: case-insensitive storage ignores that rename,
+        // so through a temporary name
+        if (newName != p.basename(oldPath) && newName.toLowerCase() == p.basename(oldPath).toLowerCase()) {
+          final temp = await entity.rename(_partFile(oldPath).path);
+          try {
+            await temp.rename(newPath);
+          } catch (_) {
+            await temp.rename(oldPath); // (a part name: swept later otherwise)
+            rethrow;
+          }
         } else {
-          await File(oldPath).rename(newPath);
+          await entity.rename(newPath);
         }
       }
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
     } catch (e) {
       debugPrint('Error renaming file: $e');
+      _notifyRemote('Couldn\'t rename "${p.basename(oldPath)}": ${_errorText(e)}');
     }
   }
 

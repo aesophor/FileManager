@@ -668,7 +668,9 @@ class PreferencesService {
     await _prefs?.setBool(_keyDisableLeftBackGesture, val);
   }
 
-  static const String _keyTabsList = 'tabs_list';
+  /// The open tabs (not a setting: left out of settings backups)
+  static const String tabsListKey = 'tabs_list';
+  static const String _keyTabsList = tabsListKey;
 
   static List<Map<String, dynamic>> getSavedTabs() {
     final str = _prefs?.getString(_keyTabsList);

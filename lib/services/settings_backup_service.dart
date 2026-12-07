@@ -7,6 +7,7 @@ import '../providers/file_manager_provider.dart';
 import '../providers/media_provider.dart';
 import 'network_connections_service.dart';
 import 'pin_service.dart';
+import 'preferences_service.dart';
 import 'recycle_bin_service.dart';
 
 class SettingsBackupService {
@@ -15,10 +16,13 @@ class SettingsBackupService {
   ///   doesn't belong in a file in shared storage, and restoring an old one
   ///   would lock you out after a passphrase change
   /// - the Recycle Bin's item list: describes the trash folder right now
+  /// - the open tabs: the app keeps its own in memory and saves them over a
+  ///   restored list
   /// - cached storage totals: re-measured anyway
   static bool _isExcluded(String key) => key.startsWith('vault_') || _excluded.contains(key);
   static final Set<String> _excluded = {
     RecycleBinService.itemsKey,
+    PreferencesService.tabsListKey,
     'cached_total_storage',
     'cached_used_storage',
   };

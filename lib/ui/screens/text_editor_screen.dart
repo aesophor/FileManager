@@ -154,6 +154,11 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
   bool _isSaving = false;
   bool _isModified = false;
 
+  /// The text as of the last change seen: the controller also notifies when
+  /// only the cursor or selection moves (e.g. the keyboard opening), which
+  /// isn't an edit
+  String _lastText = '';
+
   bool _showFindReplace = false;
   bool _wordWrap = false;
   bool _readOnly = false;
@@ -248,6 +253,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
 
   void _onTextChanged() {
     if (_isLoading) return;
+    if (_controller.text == _lastText) return; // cursor / selection only
+    _lastText = _controller.text;
     final int newLines = _controller.text.split('\n').length;
     if (newLines != _currentLineCount) {
       _currentLineCount = newLines;
@@ -279,6 +286,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = previous;
+      _lastText = previous;
       _currentLineCount = previous.split('\n').length;
       _controller.selection = TextSelection.collapsed(offset: previous.length);
       _controller.addListener(_onTextChanged);
@@ -293,6 +301,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = next;
+      _lastText = next;
       _currentLineCount = next.split('\n').length;
       _controller.selection = TextSelection.collapsed(offset: next.length);
       _controller.addListener(_onTextChanged);
@@ -322,6 +331,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       
       _controller.removeListener(_onTextChanged);
       _controller.text = content;
+      _lastText = content;
       _currentLineCount = content.split('\n').length;
       _loadGen++;
       _history.add(content);

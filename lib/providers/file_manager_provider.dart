@@ -2430,6 +2430,7 @@ class FileManagerProvider extends ChangeNotifier {
           }
           // Moving into the folder it is in: nothing to do
           if (isCut && _canonical(p.dirname(srcPath)) == _canonical(target)) {
+            if (dropped) continue; // (a drop skips the ones already there)
             throw Exception('"$name" is already in this folder');
           }
           // Name taken: keep both (mv / cp replaced or nested into it)
@@ -2504,6 +2505,17 @@ class FileManagerProvider extends ChangeNotifier {
       int totalBytes = 0;
       final linksIn = <String, int>{}; // links inside folders: not copied, said so at the end
       final List<Map<String, dynamic>> itemsToProcess = [];
+
+      // A drop moving items of several folders (search results): the ones
+      // already there are skipped, the rest moved (a paste stops instead)
+      if (dropped && cut) {
+        clip.removeWhere((src) => _canonical(p.dirname(src)) == _canonical(dest));
+        if (clip.isEmpty) {
+          tab.isLoading = false;
+          notifyListeners();
+          return false;
+        }
+      }
 
       for (final srcPath in clip) {
         final type = FileSystemEntity.typeSync(srcPath);

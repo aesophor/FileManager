@@ -3122,6 +3122,17 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Part files an upload left on a server when the app was killed: deleted
+  /// when their folder is opened. (A day old: the server's clock may differ.)
+  void _sweepStaleRemoteParts(List<FileItemModel> items) {
+    final cutoff = DateTime.now().subtract(const Duration(days: 1));
+    for (final f in items) {
+      if (f.isDirectory || !_partName.hasMatch(p.basename(f.path))) continue;
+      if (f.modified.millisecondsSinceEpoch <= 0 || !f.modified.isBefore(cutoff)) continue;
+      unawaited(_remote(f.path, (c, rp) => c.delete(rp, false)).then((_) {}, onError: (_) {}));
+    }
+  }
+
   Future<void> deleteFile(String path) async {
     if (RemotePaths.isRemote(path)) {
       await _deleteRemotePaths([path]);
@@ -3841,10 +3852,30 @@ class FileManagerProvider extends ChangeNotifier {
     final type = RemotePaths.connectionFor(dest)?.type;
     final direct = type == 'GDrive' || type == 'saf';
     final target = direct ? dest : p.join(p.dirname(dest), p.basename(_partFile(dest).path));
+    var aborted = false;
+    abort?.then((_) => aborted = true, onError: (_) => aborted = true);
+    var sent = 0.0;
+    var uploaded = false;
     try {
-      await _upload(local, target, onProgress: onProgress, abort: abort);
+      await _upload(local, target, onProgress: (f) {
+        sent = f;
+        onProgress?.call(f);
+      }, abort: abort);
+      uploaded = true;
       if (!direct) await _remote(dest, (c, rp) => c.rename(RemotePaths.remotePath(target), rp), abort: abort);
     } catch (_) {
+      // Hidden files or renames not allowed there (drop boxes, some servers):
+      // straight to [dest] (a new name), once
+      if (!direct && !aborted && (uploaded || sent == 0)) {
+        unawaited(_remote(target, (c, rp) => c.delete(rp, false)).then((_) {}, onError: (_) {}));
+        try {
+          await _upload(local, dest, onProgress: onProgress, abort: abort);
+          return;
+        } catch (_) {
+          unawaited(_remote(dest, (c, rp) => c.delete(rp, false)).then((_) {}, onError: (_) {}));
+          rethrow;
+        }
+      }
       // Not waited for (after Cancel the session may be on its way out); once
       // more later, in case the cancelled upload was still writing it
       Future<void> remove() => _remote(target, (c, rp) => c.delete(rp, false)).then((_) {}, onError: (_) {});
@@ -3951,6 +3982,7 @@ class FileManagerProvider extends ChangeNotifier {
 
     try {
       final items = await _listRemote(path);
+      _sweepStaleRemoteParts(items);
       // The user opened something else meanwhile: drop this result
       if (tab.loadToken != token) return;
       final folders = <FileItemModel>[];
@@ -4902,6 +4934,9 @@ class FileManagerProvider extends ChangeNotifier {
             final have = await _treeSizes(job.src, job.isDir, abort: abort);
             final got = await _treeSizes(job.dest, job.isDir, abort: abort);
             final missing = have.entries.where((e) => got[e.key] != e.value).map((e) => e.key).toList();
+            if (missing.isNotEmpty && RemotePaths.isRemote(job.dest) && missing.every((k) => got[k] == 0)) {
+              throw Exception('the server doesn\'t report the copy\'s size, so it can\'t be checked; the original was kept');
+            }
             if (missing.isNotEmpty) {
               final what = missing.first.isEmpty ? '' : ' (${missing.first}${missing.length > 1 ? ' and ${missing.length - 1} more' : ''})';
               throw Exception('the copy differs from the original$what; the original was kept');
@@ -5174,7 +5209,10 @@ class FileManagerProvider extends ChangeNotifier {
   Future<Map<String, int>> _treeSizes(String path, bool isDir, {Future<void>? abort}) async {
     if (!isDir) {
       if (!RemotePaths.isRemote(path)) return {'': File(path).lengthSync()};
-      final f = (await _listRemote(p.dirname(path), abort: abort)).where((f) => f.path == path).firstOrNull;
+      final list = await _listRemote(p.dirname(path), abort: abort);
+      // (Some servers change the case of a name)
+      final f = list.where((f) => f.path == path).firstOrNull ??
+          list.where((f) => f.path.toLowerCase() == path.toLowerCase()).singleOrNull;
       return {'': f == null || f.isDirectory ? -2 : f.size};
     }
     final items = <_TransferItem>[];

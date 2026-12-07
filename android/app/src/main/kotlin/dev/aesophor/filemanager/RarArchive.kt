@@ -363,7 +363,7 @@ class RarArchive(private val lib: LibArchiveApi) {
     /**
      * Extracts everything into [dest] keeping the folder structure (when
      * [targets] is null), or just [targets] to their exact files. Each file is
-     * written to ".<name>.nfpart" first and renamed over the target once complete.
+     * written to ".<name>.<run>.nfpart" first and renamed over the target once complete.
      */
     fun extract(file: File, dest: File?, targets: List<Target>?, listener: Listener) {
         val root = dest?.canonicalFile
@@ -503,7 +503,7 @@ class RarArchive(private val lib: LibArchiveApi) {
         splitBytes: Long?,
         listener: Listener,
     ): List<File> {
-        val part = File(dest.parentFile, ".${if (dest.name.toByteArray().size > 200) "nf${dest.name.hashCode().toUInt()}" else dest.name}$PART_SUFFIX")
+        val part = partFileFor(dest)
         // (file on disk, path inside the archive)
         val items = mutableListOf<Pair<File, String>>()
         fun add(f: File, name: String) {
@@ -516,9 +516,9 @@ class RarArchive(private val lib: LibArchiveApi) {
                 val children = f.listFiles() ?: throw ArchiveError("READ_FAILED", "Can't read the folder $name")
                 children.sortedBy { it.name }.forEach { add(it, "$name/${it.name}") }
             } else if (f.isFile) {
-                // (The archive saved inside a folder it holds: not what an
-                // interrupted run left of it, which this run overwrites)
-                if (f == part) return
+                // (The archive saved inside a folder it holds, or what an
+                // interrupted run left of one: not archived)
+                if (isPartFile(f)) return
                 // A link to a file is stored as that file's content (as ZIP does)
                 items.add(f to name)
             }
@@ -637,13 +637,25 @@ class RarArchive(private val lib: LibArchiveApi) {
         return inCanonicalParent.canonicalPath != inCanonicalParent.absolutePath
     }
 
+    /**
+     * Hidden ".<name>.<run>.nfpart" file next to [out]. Its own per run: a run
+     * cancelled but not stopped yet would otherwise share it with the same job
+     * started again (and delete it under that one).
+     */
+    private fun partFileFor(out: File): File {
+        // Very long names: ".<name>...nfpart" would pass the 255-byte limit
+        val base = if (out.name.toByteArray().size > 200) "nf${out.name.hashCode().toUInt()}" else out.name
+        return File(out.parentFile, ".$base.${java.lang.Long.toHexString(System.nanoTime())}$PART_SUFFIX")
+    }
+
+    private fun isPartFile(f: File) = f.name.startsWith(".") && f.name.endsWith(PART_SUFFIX)
+
     /** Writes [out] through a hidden ".nfpart" file; removed again on any failure. */
     private fun writeAtomically(out: File, write: (BufferedOutputStream) -> Unit) {
         if (out.isDirectory) throw ArchiveError("WRITE_FAILED", "${out.name} already exists as a folder")
         out.parentFile?.mkdirs()
-        // Very long names: ".<name>.nfpart" would pass the 255-byte limit
-        val partName = if (out.name.toByteArray().size > 200) ".nf${out.name.hashCode().toUInt()}" else ".${out.name}"
-        val part = File(out.parentFile, "$partName$PART_SUFFIX")
+        val part = partFileFor(out)
+        val partName = part.name.removeSuffix(PART_SUFFIX)
         try {
             BufferedOutputStream(FileOutputStream(part), 64 * 1024).use(write)
         } catch (e: ArchiveError) {

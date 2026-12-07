@@ -2174,6 +2174,7 @@ class FileManagerProvider extends ChangeNotifier {
       if (await dir.exists()) {
         activeTab.currentPath = path;
         final entities = await dir.list().toList();
+        _sweepStaleParts(entities);
         
         final folders = <FileItemModel>[];
         final files = <FileItemModel>[];
@@ -2965,11 +2966,41 @@ class FileManagerProvider extends ChangeNotifier {
         } catch (_) {}
       }
     }
-    await part.rename(destination.path);
+    try {
+      await part.rename(destination.path);
+    } catch (_) {
+      // (e.g. a folder of that name: the whole copy is in the part)
+      try {
+        await part.delete();
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   /// Hidden temporary file next to [path] that a copy writes before it's renamed.
-  File _partFile(String path) => File(p.join(p.dirname(path), '.${p.basename(path)}.nfpart'));
+  /// (Its own per copy: two copies to the same name don't share one.)
+  File _partFile(String path) {
+    final name = p.basename(path);
+    // Very long names: ".<name>.<id>.nfpart" would pass the 255-byte limit
+    final base = utf8.encode(name).length > 200 ? 'nf${name.hashCode.toUnsigned(32)}' : name;
+    return File(p.join(p.dirname(path), '.$base.${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}.nfpart'));
+  }
+
+  static final _partName = RegExp(r'^\..+\.[0-9a-f]+\.nfpart$');
+
+  /// Part files left by a copy / download / compression the app was killed in
+  /// (not written to for an hour): deleted when their folder is opened.
+  void _sweepStaleParts(List<FileSystemEntity> entities) {
+    final cutoff = DateTime.now().subtract(const Duration(hours: 1));
+    for (final e in entities) {
+      if (e is! File || !_partName.hasMatch(p.basename(e.path))) continue;
+      () async {
+        try {
+          if ((await e.stat()).modified.isBefore(cutoff)) await e.delete();
+        } catch (_) {}
+      }();
+    }
+  }
 
   Future<void> deleteFile(String path) async {
     if (RemotePaths.isRemote(path)) {
@@ -4992,9 +5023,19 @@ class FileManagerProvider extends ChangeNotifier {
         try {
           await part.delete();
         } catch (_) {}
+        // A cancelled download can still be running until its session closes
+        // (and create the file after this): once more a bit later
+        Future.delayed(const Duration(seconds: 30), () => part.delete().catchError((_) => part));
         rethrow;
       }
-      await part.rename(dest);
+      try {
+        await part.rename(dest);
+      } catch (_) {
+        try {
+          await part.delete();
+        } catch (_) {}
+        rethrow;
+      }
     } else if (!srcRemote && destRemote) {
       await _upload(src, dest, onProgress: onProgress, abort: abort);
     } else if (srcRemote && destRemote) {

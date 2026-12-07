@@ -417,6 +417,7 @@ class FileManagerProvider extends ChangeNotifier {
     _showScrollbar = PreferencesService.getShowScrollbar();
     _expandDrawerStorage = PreferencesService.getExpandDrawerStorage();
     _showPermissions = PreferencesService.getShowPermissions();
+    _hiddenDrawerItems = PreferencesService.getHiddenDrawerItems().toSet();
     for (final k in cardKinds) {
       _cardColors[k] = PreferencesService.getCardColor(k);
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../services/folder_share_service.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -869,27 +870,22 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               onPageChanged: (page) {
                 if (page != null) _pdfPage.value = page;
               },
-              // Draggable page thumb on the edge, like the old scroll head
-              viewerOverlayBuilder: (context, size, handleLinkTap) => [
-                PdfViewerScrollThumb(
-                  controller: _pdfController,
-                  orientation: _pdfScrollDirection == PdfScrollDirection.horizontal
-                      ? ScrollbarOrientation.bottom
-                      : ScrollbarOrientation.right,
-                  thumbSize: const Size(44, 26),
-                  thumbBuilder: (context, thumbSize, pageNumber, controller) => Container(
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '${pageNumber ?? ''}',
-                      style: TextStyle(color: theme.colorScheme.onPrimary, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
+              // Draggable thumb on the edge, like a folder's scrollbar: thin,
+              // thicker while held, fades when scrolling stops
+              viewerOverlayBuilder: (context, size, handleLinkTap) {
+                final horizontal = _pdfScrollDirection == PdfScrollDirection.horizontal;
+                return [
+                  PdfViewerScrollThumb(
+                    controller: _pdfController,
+                    orientation: horizontal ? ScrollbarOrientation.bottom : ScrollbarOrientation.right,
+                    // Touch area; the bar drawn inside is 4 px (12 held)
+                    thumbSize: horizontal ? const Size(48, 20) : const Size(20, 48),
+                    margin: 0,
+                    thumbBuilder: (context, thumbSize, pageNumber, controller) =>
+                        _PdfScrollBar(controller: controller, horizontal: horizontal),
                   ),
-                ),
-              ],
+                ];
+              },
             ),
           ),
           // "current / total" page pill, like Files by Google
@@ -1268,6 +1264,82 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+
+/// The PDF's scroll thumb drawn like [FastScrollbar]: a thin bar in the accent
+/// colour, thicker and stronger while held, hidden a second after scrolling.
+class _PdfScrollBar extends StatefulWidget {
+  final PdfViewerController controller;
+  final bool horizontal;
+
+  const _PdfScrollBar({required this.controller, required this.horizontal});
+
+  @override
+  State<_PdfScrollBar> createState() => _PdfScrollBarState();
+}
+
+class _PdfScrollBarState extends State<_PdfScrollBar> {
+  bool _held = false;
+  bool _visible = false;
+  Timer? _hide;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onScroll);
+    _hide?.cancel();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!mounted) return;
+    if (!_visible) setState(() => _visible = true);
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 1), () {
+      if (mounted && !_held) setState(() => _visible = false);
+    });
+  }
+
+  void _setHeld(bool held) {
+    setState(() {
+      _held = held;
+      _visible = true;
+    });
+    if (!held) _onScroll(); // fades a second after letting go
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final thickness = _held ? 12.0 : 4.0;
+    return Listener(
+      onPointerDown: (_) => _setHeld(true),
+      onPointerUp: (_) => _setHeld(false),
+      onPointerCancel: (_) => _setHeld(false),
+      child: AnimatedOpacity(
+        opacity: _visible || _held ? 1 : 0,
+        duration: const Duration(milliseconds: 200),
+        child: Align(
+          alignment: widget.horizontal ? Alignment.bottomCenter : Alignment.centerRight,
+          child: Container(
+            margin: const EdgeInsets.all(2),
+            width: widget.horizontal ? double.infinity : thickness,
+            height: widget.horizontal ? thickness : double.infinity,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withValues(alpha: _held ? 0.9 : 0.5),
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+        ),
       ),
     );
   }

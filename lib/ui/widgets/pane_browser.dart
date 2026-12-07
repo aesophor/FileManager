@@ -15,6 +15,7 @@ import 'drag_drop_action_dialog.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import '../../services/app_manager_service.dart';
 import '../../core/utils.dart';
+import 'fast_scrollbar.dart';
 import 'file_grid_item.dart';
 import 'folder_grid_item.dart';
 import 'drag_drop_handler.dart';
@@ -301,7 +302,11 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                     },
                                     isRootAvailable: tab.isRootAvailable,
                                   )
-                                : CustomScrollView(
+                                // Same scrollbar setting as the single-pane view
+                                : FastScrollbar(
+                                    controller: _scrollController,
+                                    enabled: provider.showScrollbar,
+                                    child: CustomScrollView(
                                       controller: _scrollController,
                                       physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
                                       slivers: [
@@ -506,7 +511,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                                                 ),
                                         ),
                                       ],
-                                    );
+                                    ),
+                                  );
                       },
                     ),
                   ),

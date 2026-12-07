@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
 import 'create_archive_dialog.dart';
+import 'choice_button.dart';
 import 'dialog_header.dart';
 import 'package:nfile/services/archive_names.dart';
 
@@ -42,64 +43,69 @@ class DragDropActionDialog extends StatefulWidget {
 class _DragDropActionDialogState extends State<DragDropActionDialog> {
   String get _dest => widget.initialTargetPath;
 
+  // Already in that folder: nothing to move
+  bool get _canMove => !widget.sourcePaths.every((path) => p.dirname(path) == _dest);
+
+  /// The action Confirm runs: 'move', 'copy' or 'archive'
+  late String _action = _canMove ? 'move' : 'copy';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final provider = context.watch<FileManagerProvider>();
     final count = widget.sourcePaths.length;
     final itemName = count == 1 ? p.basename(widget.sourcePaths.first) : '$count items';
-    // Already in that folder: nothing to move
-    final canMove = !widget.sourcePaths.every((path) => p.dirname(path) == _dest);
-    // Three in a row: little side padding so "Archive" stays on one line
-    const pad = EdgeInsets.symmetric(horizontal: 4);
 
+    Widget choice(String action, String label, {bool enabled = true}) => Expanded(
+          child: ChoiceButton(
+            selected: _action == action,
+            onTap: enabled ? () => setState(() => _action = action) : null,
+            child: Text(label),
+          ),
+        );
+
+    // Same look as File Already Exists
     return AlertDialog(
       title: DialogHeader(title: 'Drag & Drop', subtitle: itemName),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'To ${provider.displayLocation(_dest)}',
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.7)),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(padding: pad),
-                  onPressed: canMove ? () => _executeAction(provider, 'move') : null,
-                  child: const Text('Move'),
+      content: SizedBox(
+        width: MediaQuery.of(context).size.width * 0.9,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'To ${provider.displayLocation(_dest)}',
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.7)),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                choice('move', 'Move', enabled: _canMove),
+                const SizedBox(width: 8),
+                choice('copy', 'Copy'),
+                const SizedBox(width: 8),
+                choice('archive', 'Archive'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(padding: pad),
-                  onPressed: () => _executeAction(provider, 'copy'),
-                  child: const Text('Copy'),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () => _executeAction(provider, _action),
+                  child: const Text('Confirm'),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(padding: pad),
-                  onPressed: () => _executeAction(provider, 'archive'),
-                  child: const Text('Archive'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 

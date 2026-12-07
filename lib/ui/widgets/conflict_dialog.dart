@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import '../../core/utils.dart';
+import 'choice_button.dart';
 import 'dialog_header.dart';
 import '../../services/archive_names.dart';
 
@@ -90,8 +91,18 @@ class _ConflictDialogState extends State<ConflictDialog> {
     }
   }
 
-  void _choose(ConflictResult result) =>
-      Navigator.pop(context, ConflictDialogResponse(result: result, applyToAll: _applyToAll));
+  /// The choice Confirm applies (Keep both: nothing is lost)
+  ConflictResult _choice = ConflictResult.keepBoth;
+
+  Future<void> _confirm() async {
+    if (_choice == ConflictResult.rename) {
+      final newName = await _showRenameDialog(context, widget.fileName);
+      if (newName == null || newName.isEmpty || !mounted) return;
+      Navigator.pop(context, ConflictDialogResponse(result: ConflictResult.rename, applyToAll: _applyToAll, customName: newName));
+      return;
+    }
+    Navigator.pop(context, ConflictDialogResponse(result: _choice, applyToAll: _applyToAll));
+  }
 
   /// The name "Keep both" will give the new copy: "name (1).ext", like the paste does.
   String _keepBothName() {
@@ -163,22 +174,23 @@ class _ConflictDialogState extends State<ConflictDialog> {
             const SizedBox(height: 12),
 
             // Choices, most common first, as a 2x2 grid so the dialog fits a
-            // 720 px screen
+            // 720 px screen. Picked here, done with Confirm
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: FilledButton(
-                      onPressed: () => _choose(ConflictResult.overwrite),
+                    child: ChoiceButton(
+                      selected: _choice == ConflictResult.overwrite,
+                      onTap: () => setState(() => _choice = ConflictResult.overwrite),
                       child: const Text('Replace'),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _choose(ConflictResult.keepBoth),
-                      style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6)),
+                    child: ChoiceButton(
+                      selected: _choice == ConflictResult.keepBoth,
+                      onTap: () => setState(() => _choice = ConflictResult.keepBoth),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -189,7 +201,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
                               _keepBothName(),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurface.withOpacity(0.6)),
+                              style: theme.textTheme.labelSmall?.copyWith(color: DefaultTextStyle.of(context).style.color),
                             ),
                         ],
                       ),
@@ -202,27 +214,17 @@ class _ConflictDialogState extends State<ConflictDialog> {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _choose(ConflictResult.skip),
+                  child: ChoiceButton(
+                    selected: _choice == ConflictResult.skip,
+                    onTap: () => setState(() => _choice = ConflictResult.skip),
                     child: const Text('Skip'),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      final newName = await _showRenameDialog(context, widget.fileName);
-                      if (newName != null && newName.isNotEmpty && context.mounted) {
-                        Navigator.pop(
-                          context,
-                          ConflictDialogResponse(
-                            result: ConflictResult.rename,
-                            applyToAll: _applyToAll,
-                            customName: newName,
-                          ),
-                        );
-                      }
-                    },
+                  child: ChoiceButton(
+                    selected: _choice == ConflictResult.rename,
+                    onTap: () => setState(() => _choice = ConflictResult.rename),
                     child: const Text('Rename…'),
                   ),
                 ),
@@ -230,49 +232,51 @@ class _ConflictDialogState extends State<ConflictDialog> {
             ),
             const SizedBox(height: 8),
 
-            // Apply to all (for the choices above) and Cancel paste, which stops
-            // the whole paste, share one row
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _applyToAll = !_applyToAll),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Checkbox(
-                              value: _applyToAll,
-                              onChanged: (val) => setState(() => _applyToAll = val ?? false),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Apply to all',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurface.withOpacity(0.8),
-                              ),
-                            ),
-                          ),
-                        ],
+            // Apply to all (for the choice above)
+            InkWell(
+              onTap: () => setState(() => _applyToAll = !_applyToAll),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: _applyToAll,
+                        onChanged: (val) => setState(() => _applyToAll = val ?? false),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Apply to all',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface.withOpacity(0.8),
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Cancel stops the whole paste
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
                 TextButton(
                   onPressed: () => Navigator.pop(
                     context,
                     ConflictDialogResponse(result: ConflictResult.cancel, applyToAll: false),
                   ),
-                  style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-                  child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _confirm,
+                  child: const Text('Confirm'),
                 ),
               ],
             ),

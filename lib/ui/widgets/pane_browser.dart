@@ -233,7 +233,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   // --- Location bar: active dot + path ---
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     color: theme.colorScheme.surfaceVariant.withOpacity(0.15),
                     child: Row(
                       children: [

@@ -2376,12 +2376,28 @@ class FileManagerProvider extends ChangeNotifier {
   Future<bool> pasteFile(BuildContext context, {bool clearAfterPaste = true}) async {
     if (_clipboardPaths.isEmpty) return true;
 
+    // Cut from an archive: the items' entries go once they were moved out
+    // (their extracted copies, there now, gone after the paste)
+    final archiveForCut = _isCut ? _sourceArchiveForCut : null;
+    final archiveItemsForCut = _internalSourcePathsForCut == null
+        ? null
+        : [
+            for (var i = 0; i < _internalSourcePathsForCut!.length; i++)
+              // ('' for one whose copy is already gone, e.g. the cache was
+              // cleared: never taken out of the archive)
+              i < _clipboardPaths.length &&
+                      FileSystemEntity.typeSync(_clipboardPaths[i], followLinks: false) != FileSystemEntityType.notFound
+                  ? _internalSourcePathsForCut![i]
+                  : '',
+          ];
+
     if (RemotePaths.isRemote(currentPath) || _clipboardPaths.any(RemotePaths.isRemote)) {
       final sources = List<String>.from(_clipboardPaths);
       final cut = _isCut;
       if (clearAfterPaste || cut) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
       final ok = await _transferRemote(sources, currentPath, isCut: cut, use: run);
+      await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       await loadDirectory(currentPath, showLoading: false);
       // (Also if brought back from the upload queue since: the caller's
       // follow-ups belong to a screen from long ago. Failed: the errors were
@@ -2396,26 +2412,28 @@ class FileManagerProvider extends ChangeNotifier {
 
     final useRootMode = activeTab.useRootMode;
     if (isRestrictedPath(currentPath) || _clipboardPaths.any((p) => isRestrictedPath(p))) {
+      final sources = List<String>.from(_clipboardPaths);
       try {
-        for (final srcPath in _clipboardPaths) {
+        for (final srcPath in sources) {
           final name = p.basename(srcPath);
-          final destPath = p.join(currentPath, name);
+          // (Asked through root / Shizuku: the app itself may not see it)
+          final srcIsDir = await RootShizukuService.isDirectory(srcPath, useRoot: useRootMode);
+          if (srcIsDir && _isIntoItself(srcPath, currentPath)) {
+            throw Exception('Cannot ${_isCut ? 'move' : 'copy'} "$name" into itself');
+          }
+          // Moving into the folder it is in: nothing to do
+          if (_isCut && _canonical(p.dirname(srcPath)) == _canonical(currentPath)) continue;
+          // Name taken: keep both (mv / cp replaced or nested into it)
+          final destPath = await RootShizukuService.uniquePath(p.join(currentPath, name), srcIsDir, useRoot: useRootMode);
           if (_isCut) {
             await RootShizukuService.moveItem(srcPath, destPath, useRoot: useRootMode);
           } else {
             await RootShizukuService.copyItem(srcPath, destPath, useRoot: useRootMode);
           }
         }
-        
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(_isCut ? 'Moved items successfully' : 'Copied items successfully'),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
+        await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       } catch (e) {
+        failed = true;
         debugPrint('Error pasting inside restricted directory: $e');
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -2433,7 +2451,7 @@ class FileManagerProvider extends ChangeNotifier {
       activeTab.isLoading = false;
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
       notifyListeners();
-      return true;
+      return !failed; // (the caller says "Pasted")
     }
 
     // What this paste works on, fixed now: after Hide the user may copy other
@@ -2442,8 +2460,6 @@ class FileManagerProvider extends ChangeNotifier {
     final cut = _isCut;
     final dest = currentPath;
     final tab = activeTab;
-    final archiveForCut = _sourceArchiveForCut;
-    final archiveItemsForCut = _internalSourcePathsForCut == null ? null : List<String>.from(_internalSourcePathsForCut!);
     final run = _TransferRun(hideable: true, isCut: cut)
       ..onHide = () {
         tab.isLoading = false; // the folder stays usable meanwhile
@@ -2460,11 +2476,25 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       // 1. Calculate total size and gather all files
       int totalBytes = 0;
+      final linksIn = <String, int>{}; // links inside folders: not copied, said so at the end
       final List<Map<String, dynamic>> itemsToProcess = [];
 
       for (final srcPath in clip) {
         final type = FileSystemEntity.typeSync(srcPath);
         final isSameFolder = p.dirname(srcPath) == dest;
+
+        if (type == FileSystemEntityType.directory && _isIntoItself(srcPath, dest)) {
+          if (context.mounted) {
+            await FileActionDialogs.showWarningDialog(
+              context,
+              title: 'Operation Cancelled',
+              content: 'Cannot ${cut ? 'move' : 'copy'} "${p.basename(srcPath)}" into itself.',
+            );
+          }
+          tab.isLoading = false;
+          notifyListeners();
+          return false;
+        }
 
         if (isSameFolder && cut) {
           if (context.mounted) {
@@ -2477,7 +2507,7 @@ class FileManagerProvider extends ChangeNotifier {
           clearClipboard();
           tab.isLoading = false;
           notifyListeners();
-          return true;
+          return false; // (no "Pasted")
         }
 
         if (type == FileSystemEntityType.file) {
@@ -2537,9 +2567,15 @@ class FileManagerProvider extends ChangeNotifier {
                   'size': size,
                   'isDir': false,
                 });
+              } else if (entity is Link) {
+                linksIn[srcPath] = (linksIn[srcPath] ?? 0) + 1;
               }
             }
-          } catch (_) {}
+          } catch (e) {
+            // A folder inside can't be read: nothing is pasted (an empty or
+            // partial copy would look complete)
+            throw Exception('can\'t read inside "${p.basename(srcPath)}": ${_errorText(e)}');
+          }
         }
       }
 
@@ -2582,6 +2618,7 @@ class FileManagerProvider extends ChangeNotifier {
 
       ConflictResult? cachedResolution;
       final Set<String> skippedPaths = {};
+      final movedTrees = <String>[];
       final List<String> finalTopLevelDestPaths = [];
 
       // 3. Process items sequentially
@@ -2592,6 +2629,8 @@ class FileManagerProvider extends ChangeNotifier {
 
         final item = itemsToProcess[i];
         final top = item['top'] as String;
+        // Inside a folder already moved whole
+        if (movedTrees.any((t) => p.isWithin(t, (item['source'] as FileSystemEntity).path))) continue;
         entries[top]?.started.value = true;
         // Items before this one are done: off the list
         for (final t in topLast.keys.where((t) => topLast[t]! < i && entries.containsKey(t)).toList()) {
@@ -2691,6 +2730,24 @@ class FileManagerProvider extends ChangeNotifier {
         final isTopLevel = clip.contains(source.path);
         if (isTopLevel) {
           finalTopLevelDestPaths.add(finalDestPath);
+        }
+
+        // A folder moved on the same volume, nothing in the way: one rename
+        // (keeps the folders' times; fast)
+        if (isDir &&
+            cut &&
+            isTopLevel &&
+            FileSystemEntity.typeSync(finalDestPath, followLinks: false) == FileSystemEntityType.notFound) {
+          try {
+            await Directory(source.path).rename(finalDestPath);
+            movedTrees.add(source.path);
+            final b = topBytes[top] ?? 0;
+            bytesProcessed += b;
+            bump(top, b);
+            continue;
+          } catch (_) {
+            // Another volume: file by file below
+          }
         }
 
         double basePercent = totalBytes > 0 ? (bytesProcessed / totalBytes) : (i / totalFiles);
@@ -2797,12 +2854,7 @@ class FileManagerProvider extends ChangeNotifier {
         }
       }
 
-      if (cut && archiveForCut != null && archiveItemsForCut != null) {
-        await ArchiveService.deleteItemsFromArchive(
-          archivePath: archiveForCut,
-          internalPathsToDelete: archiveItemsForCut,
-        );
-      }
+      await _finishArchiveCut(clip, archiveForCut, archiveItemsForCut);
 
       // (Not a clipboard filled again while this ran hidden)
       if (clearAfterPaste && listEquals(_clipboardPaths, clip)) {
@@ -2826,6 +2878,12 @@ class FileManagerProvider extends ChangeNotifier {
       });
 
       _finishRun(run, message: '${cut ? 'Moved' : 'Copied'} ${clip.length} item${clip.length == 1 ? '' : 's'} to $dest');
+      // (A folder moved whole by one rename took its links along)
+      final linksLeft = linksIn.entries.where((e) => !movedTrees.contains(e.key)).fold<int>(0, (a, e) => a + e.value);
+      if (linksLeft > 0) {
+        _notifyRemote('$linksLeft link${linksLeft == 1 ? '' : 's'} inside ${linksLeft == 1 ? 'was' : 'were'} not '
+            '${cut ? 'moved (still in the original folder)' : 'copied'}');
+      }
     } catch (e) {
       debugPrint('Error pasting file: $e');
       failed = true;
@@ -2844,32 +2902,50 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   String _getUniquePath(String destPath, bool isDir) {
-    if (isDir) {
-      if (!Directory(destPath).existsSync()) return destPath;
-      int counter = 1;
-      String parent = p.dirname(destPath);
-      String base = p.basename(destPath);
-      while (true) {
-        final candidate = p.join(parent, '$base ($counter)');
-        if (!Directory(candidate).existsSync()) {
-          return candidate;
+    // Anything of that name counts (a file blocks a folder's name and back)
+    bool taken(String x) => FileSystemEntity.typeSync(x, followLinks: false) != FileSystemEntityType.notFound;
+    if (!taken(destPath)) return destPath;
+    final parent = p.dirname(destPath);
+    final ext = isDir ? '' : p.extension(destPath);
+    final base = isDir ? p.basename(destPath) : p.basenameWithoutExtension(destPath);
+    for (var counter = 1;; counter++) {
+      final candidate = p.join(parent, '$base ($counter)$ext');
+      if (!taken(candidate)) return candidate;
+    }
+  }
+
+  /// [path] resolved (links, /sdcard) and lowercased: shared storage ignores
+  /// case, so "Download" and "download" are one folder.
+  static String _canonical(String path) {
+    // Resolve the deepest part that exists (a folder about to be created
+    // isn't there yet), keep the rest as written
+    var head = p.normalize(path);
+    var tail = '';
+    String resolved;
+    while (true) {
+      try {
+        resolved = Directory(head).resolveSymbolicLinksSync();
+        break;
+      } catch (_) {
+        final parent = p.dirname(head);
+        if (parent == head) {
+          resolved = head;
+          break;
         }
-        counter++;
-      }
-    } else {
-      if (!File(destPath).existsSync()) return destPath;
-      int counter = 1;
-      String parent = p.dirname(destPath);
-      String ext = p.extension(destPath);
-      String base = p.basenameWithoutExtension(destPath);
-      while (true) {
-        final candidate = p.join(parent, '$base ($counter)$ext');
-        if (!File(candidate).existsSync()) {
-          return candidate;
-        }
-        counter++;
+        tail = tail.isEmpty ? p.basename(head) : p.join(p.basename(head), tail);
+        head = parent;
       }
     }
+    final full = tail.isEmpty ? resolved : p.join(resolved, tail);
+    // Shared storage and SD cards ignore case; /data and others don't
+    return full.startsWith('/storage/') || full.startsWith('/mnt/') ? full.toLowerCase() : full;
+  }
+
+  /// Whether [destFolder] is [src] itself or inside it (any path spelling).
+  static bool _isIntoItself(String src, String destFolder) {
+    final s = _canonical(src);
+    final d = _canonical(destFolder);
+    return s == d || p.isWithin(s, d);
   }
 
   String _getCopyUniquePath(String destPath, bool isDir) {
@@ -2963,6 +3039,9 @@ class FileManagerProvider extends ChangeNotifier {
         onChunkCopied(chunk.length);
       }
       await writer.close();
+      try {
+        await part.setLastModified(await source.lastModified());
+      } catch (_) {}
       if (sync) {
         final raf = await part.open(mode: FileMode.append);
         try {
@@ -3000,6 +3079,22 @@ class FileManagerProvider extends ChangeNotifier {
     if (got != size || original.lengthSync() != size) {
       throw Exception('the copy of "${p.basename(original.path)}" has $got of $size bytes; the original was kept');
     }
+  }
+
+  /// Cut from an archive and pasted: removes from [archive] the entries of the
+  /// items that were moved out (their extracted copy, in [sources] at the same
+  /// index, is gone). Skipped or failed ones stay in the archive.
+  Future<void> _finishArchiveCut(List<String> sources, String? archive, List<String>? items) async {
+    if (archive == null || items == null || items.length != sources.length) return;
+    final moved = [
+      for (var i = 0; i < items.length; i++)
+        if (items[i].isNotEmpty &&
+            FileSystemEntity.typeSync(sources[i], followLinks: false) == FileSystemEntityType.notFound)
+          items[i],
+    ];
+    if (moved.isEmpty) return;
+    final ok = await ArchiveService.deleteItemsFromArchive(archivePath: archive, internalPathsToDelete: moved);
+    if (!ok) _notifyRemote('Moved, but ${p.basename(archive)} could not be updated: the items are still in it too');
   }
 
   /// Hidden temporary file next to [path] that a copy writes before it's renamed.
@@ -3736,6 +3831,30 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Uploads [local] to network file [dest]. [track]: listed on its own in the
   /// operations list (an edited copy sent back; a copy / move lists its items).
+  /// Uploads [local] as the new file [dest] through a hidden part name, renamed
+  /// once complete: a cancelled or failed upload leaves no truncated file
+  /// under the real name.
+  Future<void> _uploadNew(String local, String dest, {void Function(double)? onProgress, Future<void>? abort}) async {
+    // Google Drive keeps a file only once all of it arrived; SAF storage may
+    // not rename (and types a file by its first name): straight to [dest],
+    // removed again if it fails (a new name: nothing older is lost)
+    final type = RemotePaths.connectionFor(dest)?.type;
+    final direct = type == 'GDrive' || type == 'saf';
+    final target = direct ? dest : p.join(p.dirname(dest), p.basename(_partFile(dest).path));
+    try {
+      await _upload(local, target, onProgress: onProgress, abort: abort);
+      if (!direct) await _remote(dest, (c, rp) => c.rename(RemotePaths.remotePath(target), rp), abort: abort);
+    } catch (_) {
+      // Not waited for (after Cancel the session may be on its way out); once
+      // more later, in case the cancelled upload was still writing it
+      Future<void> remove() => _remote(target, (c, rp) => c.delete(rp, false)).then((_) {}, onError: (_) {});
+      unawaited(remove());
+      // (Not [dest] itself: a retry may have taken that name by then)
+      if (!direct) unawaited(Future.delayed(const Duration(seconds: 30), remove));
+      rethrow;
+    }
+  }
+
   Future<void> _upload(String local, String dest,
       {void Function(double)? onProgress, bool track = false, Future<void>? abort}) async {
     final entry = track
@@ -4704,8 +4823,12 @@ class FileManagerProvider extends ChangeNotifier {
         final job = _TransferJob(src, dest, isDir);
         try {
           if (isDir) {
-            await _walk(src, '', job.items, abort: abort);
+            await _walk(src, '', job.items, abort: abort, forMove: isCut);
           } else {
+            if (isCut && srcRemote) {
+              final why = await _remote(src, (c, rp) async => c.moveProblem(rp), abort: abort);
+              if (why != null) throw Exception(why);
+            }
             job.items.add(_TransferItem('', false, srcRemote ? _knownRemoteSize(src) : File(src).lengthSync()));
           }
         } catch (e) {
@@ -5010,13 +5133,21 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Lists every file and folder under [dir] (local or remote), relative paths.
-  Future<void> _walk(String dir, String rel, List<_TransferItem> out, {Future<void>? abort}) async {
+  /// [forMove]: throws if anything in [dir] can't be moved as copy + delete
+  /// (left out of a listing, a link, a Google Docs export): checked before
+  /// anything is copied, the original stays whole.
+  Future<void> _walk(String dir, String rel, List<_TransferItem> out, {Future<void>? abort, bool forMove = false}) async {
     if (RemotePaths.isRemote(dir)) {
-      for (final c in await _listRemote(dir, abort: abort)) {
+      final list = await _listRemote(dir, abort: abort);
+      if (forMove) {
+        final why = await _remote(dir, (c, rp) async => c.moveProblem(rp), abort: abort);
+        if (why != null) throw Exception(why);
+      }
+      for (final c in list) {
         final r = rel.isEmpty ? c.name : p.join(rel, c.name);
         if (c.isDirectory) {
           out.add(_TransferItem(r, true, 0));
-          await _walk(c.path, r, out, abort: abort);
+          await _walk(c.path, r, out, abort: abort, forMove: forMove);
         } else {
           out.add(_TransferItem(r, false, c.size));
         }
@@ -5025,6 +5156,9 @@ class FileManagerProvider extends ChangeNotifier {
     }
     await for (final e in Directory(dir).list(recursive: true, followLinks: false)) {
       final r = p.relative(e.path, from: dir);
+      if (forMove && e is Link) {
+        throw Exception('"${p.basename(dir)}" holds a link (${p.basename(e.path)}), which can\'t be moved there');
+      }
       if (e is Directory) {
         out.add(_TransferItem(rel.isEmpty ? r : p.join(rel, r), true, 0));
       } else if (e is File) {
@@ -5076,6 +5210,13 @@ class FileManagerProvider extends ChangeNotifier {
         Future.delayed(const Duration(seconds: 30), () => part.delete().catchError((_) => part));
         rethrow;
       }
+      // The server's modification time, as a local copy keeps it
+      final modified = _remoteInfo[src]?.modified;
+      if (modified != null && modified.millisecondsSinceEpoch > 0) {
+        try {
+          part.setLastModifiedSync(modified);
+        } catch (_) {}
+      }
       try {
         await part.rename(dest);
       } catch (_) {
@@ -5085,13 +5226,13 @@ class FileManagerProvider extends ChangeNotifier {
         rethrow;
       }
     } else if (!srcRemote && destRemote) {
-      await _upload(src, dest, onProgress: onProgress, abort: abort);
+      await _uploadNew(src, dest, onProgress: onProgress, abort: abort);
     } else if (srcRemote && destRemote) {
       final tmp = p.join(tempDir, 'xfer_${DateTime.now().microsecondsSinceEpoch}_${p.basename(src)}');
       try {
         await _remote(src, (c, rp) => c.downloadFile(rp, tmp, (f) => onProgress(f / 2)),
             lane: RemoteLane.download, abort: abort);
-        await _upload(tmp, dest, onProgress: (f) => onProgress(0.5 + f / 2), abort: abort);
+        await _uploadNew(tmp, dest, onProgress: (f) => onProgress(0.5 + f / 2), abort: abort);
       } finally {
         try {
           await File(tmp).delete();
@@ -5113,7 +5254,8 @@ class FileManagerProvider extends ChangeNotifier {
     final name = p.basename(sourcePath);
     var destPath = p.join(destFolderPath, name);
 
-    if (sourcePath == destPath || destFolderPath.startsWith(sourcePath + p.separator)) {
+    if (_canonical(p.dirname(sourcePath)) == _canonical(destFolderPath) ||
+        (FileSystemEntity.isDirectorySync(sourcePath) && _isIntoItself(sourcePath, destFolderPath))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Cannot move a folder inside itself or same location')),
       );
@@ -5145,6 +5287,9 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
+        // (Seen through root / Shizuku: the app itself may not see what's there)
+        final rootIsDir = await RootShizukuService.isDirectory(sourcePath, useRoot: activeTab.useRootMode);
+        destPath = await RootShizukuService.uniquePath(destPath, rootIsDir, useRoot: activeTab.useRootMode);
         await RootShizukuService.moveItem(sourcePath, destPath, useRoot: activeTab.useRootMode);
       } else {
         if (isDir) {
@@ -5171,7 +5316,7 @@ class FileManagerProvider extends ChangeNotifier {
             await sourceFile.rename(destPath);
           } catch (e) {
             final size = sourceFile.lengthSync();
-            await sourceFile.copy(destPath);
+            await _copyPlain(sourceFile, destPath);
             _checkCopied(destFile, size, sourceFile);
             await sourceFile.delete();
           }
@@ -5185,11 +5330,8 @@ class FileManagerProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error moving item: $e');
-      if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to move item: $e')),
-        );
-      }
+      // (Always: without the toast a failed drag and drop said nothing)
+      _notifyRemote('Couldn\'t move "$name": ${_errorText(e)}');
     } finally {
       OperationsTracker.instance.remove(entry);
     }
@@ -5198,14 +5340,42 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> _copyDirectory(Directory source, Directory destination) async {
-    await for (var entity in source.list(recursive: false)) {
+    // (Links not followed: copied as links, so a link to a parent can't loop)
+    await for (var entity in source.list(recursive: false, followLinks: false)) {
+      final target = p.join(destination.absolute.path, p.basename(entity.path));
       if (entity is Directory) {
-        final newDirectory = Directory(p.join(destination.absolute.path, p.basename(entity.path)));
+        final newDirectory = Directory(target);
         await newDirectory.create();
         await _copyDirectory(entity.absolute, newDirectory);
       } else if (entity is File) {
-        await entity.copy(p.join(destination.path, p.basename(entity.path)));
+        await _copyPlain(entity, target);
+      } else if (entity is Link) {
+        try {
+          await Link(target).create(await entity.target());
+        } catch (_) {
+          // No links there (shared storage, SD cards): a link to a file is
+          // copied as that file; one to a folder is left out
+          if (await FileSystemEntity.isFile(entity.path)) await _copyPlain(File(entity.path), target);
+        }
       }
+    }
+  }
+
+  /// Copies [src] to [dest] through a part file (no half-written file under the
+  /// real name), keeping its modification time.
+  Future<void> _copyPlain(File src, String dest) async {
+    final part = _partFile(dest);
+    try {
+      await src.copy(part.path);
+      try {
+        await part.setLastModified(await src.lastModified());
+      } catch (_) {}
+      await part.rename(dest);
+    } catch (_) {
+      try {
+        await part.delete();
+      } catch (_) {}
+      rethrow;
     }
   }
 
@@ -5216,14 +5386,18 @@ class FileManagerProvider extends ChangeNotifier {
       return;
     }
     final name = p.basename(sourcePath);
-    final destPath = p.join(destFolderPath, name);
+    var destPath = p.join(destFolderPath, name);
+    final srcIsDir = FileSystemEntity.isDirectorySync(sourcePath);
 
-    if (sourcePath == destPath || destFolderPath.startsWith(sourcePath + p.separator)) {
+    if (srcIsDir && _isIntoItself(sourcePath, destFolderPath)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cannot copy a folder inside itself or same location')),
+        const SnackBar(content: Text('Cannot copy a folder inside itself')),
       );
       return;
     }
+    // Something of that name there already (or the source itself, written
+    // another way): keep both. It was deleted, and folders merged, unasked
+    destPath = _getUniquePath(destPath, srcIsDir);
 
     // Ensure destination parent directory exists recursively
     final destDir = Directory(destFolderPath);
@@ -5245,22 +5419,17 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final isDir = FileSystemEntity.isDirectorySync(sourcePath);
       if (isRestrictedPath(sourcePath) || isRestrictedPath(destFolderPath)) {
+        final rootIsDir = await RootShizukuService.isDirectory(sourcePath, useRoot: activeTab.useRootMode);
+        destPath = await RootShizukuService.uniquePath(destPath, rootIsDir, useRoot: activeTab.useRootMode);
         await RootShizukuService.copyItem(sourcePath, destPath, useRoot: activeTab.useRootMode);
       } else {
         if (isDir) {
           final sourceDir = Directory(sourcePath);
           final destDir = Directory(destPath);
-          if (!destDir.existsSync()) {
-            await destDir.create(recursive: true);
-          }
+          await destDir.create(recursive: true);
           await _copyDirectory(sourceDir, destDir);
         } else {
-          final sourceFile = File(sourcePath);
-          final destFile = File(destPath);
-          if (destFile.existsSync()) {
-            await destFile.delete();
-          }
-          await sourceFile.copy(destPath);
+          await _copyPlain(File(sourcePath), destPath);
         }
       }
       
@@ -5271,11 +5440,8 @@ class FileManagerProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('Error copying item: $e');
-      if (showToast) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to copy item: $e')),
-        );
-      }
+      // (Always: without the toast a failed drag and drop said nothing)
+      _notifyRemote('Couldn\'t copy "$name": ${_errorText(e)}');
     } finally {
       OperationsTracker.instance.remove(entry);
     }

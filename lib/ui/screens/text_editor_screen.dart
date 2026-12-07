@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
@@ -251,6 +252,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     if (newLines != _currentLineCount) {
       _currentLineCount = newLines;
       if (mounted) setState(() {});
+    } else if (mounted) {
+      _growNoWrapWidth();
     }
 
     if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
@@ -320,6 +323,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       _controller.removeListener(_onTextChanged);
       _controller.text = content;
       _currentLineCount = content.split('\n').length;
+      _loadGen++;
       _history.add(content);
       _controller.addListener(_onTextChanged);
     } catch (e) {
@@ -763,7 +767,8 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                         // Line Numbers Gutter
                         if (_showLineNumbers)
                           Container(
-                            width: 48,
+                            // Room for the largest number (5+ digits too)
+                            width: math.max(48.0, 16 + _lineWidth(context, '0' * '$lineCount'.length, _fieldStyle(context))),
                             padding: const EdgeInsets.only(right: 8),
                             decoration: BoxDecoration(
                               color: theme.colorScheme.surface,
@@ -776,7 +781,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                                 painter: _GutterPainter(
                                   editable: _findEditable,
                                   gutter: () => _gutterKey.currentContext?.findRenderObject() as RenderBox?,
-                                  text: _controller.text,
+                                  lineStarts: _lineStarts,
                                   style: TextStyle(
                                     fontFamily: 'monospace',
                                     fontSize: _fontSize,
@@ -873,46 +878,88 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     return root == null ? null : find(root);
   }
 
-  String? _widthText;
-  double? _widthFontSize;
+  // No-wrap width: measured in full when the file loads, the font size or the
+  // line count changes; in-line edits only grow it (see _growNoWrapWidth)
+  (double, int, int)? _widthKey;
+  int _loadGen = 0;
   double _widthCache = 0;
 
-  /// Text width of the longest line (measured on the few longest candidates;
+  /// The style the TextField really lays out with: the theme's (its letter
+  /// spacing) + ours.
+  TextStyle _fieldStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    return (theme.useMaterial3 ? theme.textTheme.bodyLarge : theme.textTheme.titleMedium)!
+        .merge(TextStyle(fontFamily: 'monospace', fontSize: _fontSize, height: 1.45));
+  }
+
+  double _lineWidth(BuildContext context, String line, TextStyle style) {
+    final tp = TextPainter(
+      text: TextSpan(text: line, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final w = tp.width;
+    tp.dispose();
+    return w;
+  }
+
+  /// Text width of the longest line (measured on the few widest candidates:
   /// wide CJK characters count double), plus the field's padding and caret.
   double _noWrapWidth(BuildContext context) {
     final viewport = MediaQuery.of(context).size.width;
-    final text = _controller.text;
-    if (text != _widthText || _fontSize != _widthFontSize) {
-      _widthText = text;
-      _widthFontSize = _fontSize;
-      int weight(String l) {
+    final key = (_fontSize, _currentLineCount, _loadGen);
+    if (key != _widthKey) {
+      _widthKey = key;
+      final weighted = <(int, String)>[];
+      for (final l in _controller.text.split('\n')) {
         var w = 0;
-        for (final c in l.runes) {
-          w += c >= 0x1100 ? 2 : 1;
+        for (var k = 0; k < l.length; k++) {
+          w += l.codeUnitAt(k) >= 0x1100 ? 2 : 1;
         }
-        return w;
+        weighted.add((w, l));
       }
-
-      final lines = text.split('\n')..sort((a, b) => b.length.compareTo(a.length));
-      final candidates = lines.take(50).toList()..sort((a, b) => weight(b).compareTo(weight(a)));
-      // The style the TextField really uses: the theme's (letter spacing) + ours
-      final theme = Theme.of(context);
-      final style = (theme.useMaterial3 ? theme.textTheme.bodyLarge : theme.textTheme.titleMedium)!
-          .merge(TextStyle(fontFamily: 'monospace', fontSize: _fontSize, height: 1.45));
+      weighted.sort((a, b) => b.$1.compareTo(a.$1));
+      final style = _fieldStyle(context);
       var widest = 0.0;
-      for (final l in candidates.take(5)) {
-        final tp = TextPainter(
-          text: TextSpan(text: l, style: style),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        if (tp.width > widest) widest = tp.width;
-        tp.dispose();
+      for (final (_, l) in weighted.take(5)) {
+        final w = _lineWidth(context, l, style);
+        if (w > widest) widest = w;
       }
       _widthCache = widest;
     }
     // 24: horizontal padding; 3: caret space; 32: some room after the last char
     return (_widthCache + 24 + 3 + 32).clamp(viewport, double.infinity);
+  }
+
+  /// Typing within a line: wider than the editor now? Then widen it (no wrap).
+  void _growNoWrapWidth() {
+    if (_wordWrap || _widthKey == null) return;
+    final text = _controller.text;
+    final at = _controller.selection.baseOffset.clamp(0, text.length);
+    final start = at == 0 ? 0 : text.lastIndexOf('\n', at - 1) + 1;
+    var end = text.indexOf('\n', at);
+    if (end < 0) end = text.length;
+    final w = _lineWidth(context, text.substring(start, end), _fieldStyle(context));
+    if (w > _widthCache) {
+      _widthCache = w;
+      setState(() {});
+    }
+  }
+
+  /// Offset where each line starts (for the gutter), for the current text.
+  String? _startsText;
+  List<int> _starts = const [0];
+  List<int> _lineStarts() {
+    final text = _controller.text;
+    if (!identical(text, _startsText)) {
+      final starts = <int>[0];
+      for (var i = text.indexOf('\n'); i != -1; i = text.indexOf('\n', i + 1)) {
+        starts.add(i + 1);
+      }
+      _starts = starts;
+      _startsText = text;
+    }
+    return _starts;
   }
 
   Widget _buildTextField(ThemeData theme) {
@@ -947,7 +994,7 @@ class _GutterPainter extends CustomPainter {
   _GutterPainter({
     required this.editable,
     required this.gutter,
-    required this.text,
+    required this.lineStarts,
     required this.style,
     required this.textScaler,
     super.repaint,
@@ -955,32 +1002,19 @@ class _GutterPainter extends CustomPainter {
 
   final RenderEditable? Function() editable;
   final RenderBox? Function() gutter;
-  final String text;
+  // (Read when painting: typing repaints without a rebuild)
+  final List<int> Function() lineStarts;
   final TextStyle style;
   final TextScaler textScaler;
-
-  static String? _startsText;
-  static List<int> _starts = const [0];
-
-  static List<int> _lineStarts(String text) {
-    if (!identical(text, _startsText) && text != _startsText) {
-      final starts = <int>[0];
-      for (var i = text.indexOf('\n'); i != -1; i = text.indexOf('\n', i + 1)) {
-        starts.add(i + 1);
-      }
-      _starts = starts;
-      _startsText = text;
-    }
-    return _starts;
-  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final ed = editable();
     final box = gutter();
     if (ed == null || box == null || !ed.attached || !ed.hasSize || !box.attached) return;
-    if (ed.text?.toPlainText(includeSemanticsLabels: false).length != text.length) return; // not laid out yet
-    final starts = _lineStarts(text);
+    final starts = lineStarts();
+    // Not laid out with this text yet (plainText is cached by the painter)
+    if (ed.plainText.length < starts.last) return;
     final dy = ed.localToGlobal(Offset.zero).dy - box.localToGlobal(Offset.zero).dy;
     double center(int line) => ed.getLocalRectForCaret(TextPosition(offset: starts[line])).center.dy + dy;
     final row = ed.preferredLineHeight;
@@ -1003,6 +1037,7 @@ class _GutterPainter extends CustomPainter {
         textAlign: TextAlign.right,
         textDirection: TextDirection.ltr,
         textScaler: textScaler,
+        maxLines: 1,
       )..layout(minWidth: size.width, maxWidth: size.width);
       tp.paint(canvas, Offset(0, c - tp.height / 2));
       tp.dispose();

@@ -870,26 +870,16 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               onPageChanged: (page) {
                 if (page != null) _pdfPage.value = page;
               },
-              // Draggable thumb on the edge, like a folder's scrollbar: thin,
-              // thicker while held, fades when scrolling stops
-              viewerOverlayBuilder: (context, size, handleLinkTap) {
-                final horizontal = _pdfScrollDirection == PdfScrollDirection.horizontal;
-                return [
-                  PdfViewerScrollThumb(
+              // Scrollbar on the edge that behaves like a folder's (Material
+              // Scrollbar): see _PdfScrollbar
+              viewerOverlayBuilder: (context, size, handleLinkTap) => [
+                Positioned.fill(
+                  child: _PdfScrollbar(
                     controller: _pdfController,
-                    orientation: horizontal ? ScrollbarOrientation.bottom : ScrollbarOrientation.right,
-                    // Touch area 48 wide, as a folder scrollbar's (20 was hard
-                    // to hit); the bar drawn inside is 4 px (12 held). Its
-                    // length: the visible share of the document, at least 48
-                    thumbSize: horizontal
-                        ? Size(_pdfThumbLength(horizontal: true), 48)
-                        : Size(48, _pdfThumbLength(horizontal: false)),
-                    margin: 0,
-                    thumbBuilder: (context, thumbSize, pageNumber, controller) =>
-                        _PdfScrollBar(controller: controller, horizontal: horizontal),
+                    horizontal: _pdfScrollDirection == PdfScrollDirection.horizontal,
                   ),
-                ];
-              },
+                ),
+              ],
             ),
           ),
           // "current / total" page pill, like Files by Google
@@ -920,25 +910,6 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
   }
 
   /// Pages side by side (Horizontal scroll / Single Page), centered vertically.
-  /// Scroll thumb length, as a folder scrollbar's: the track times the share of
-  /// the document on screen (zoom included), at least 48.
-  double _pdfThumbLength({required bool horizontal}) {
-    const minLength = 48.0;
-    if (!_pdfController.isReady) return minLength;
-    final view = _pdfController.visibleRect;
-    final all = _pdfController.documentSize;
-    final margin = _pdfController.params.boundaryMargin;
-    final visible = horizontal ? view.width : view.height;
-    var total = horizontal ? all.width : all.height;
-    if (margin != null) {
-      final extra = horizontal ? margin.horizontal : margin.vertical;
-      if (!extra.isInfinite) total += extra;
-    }
-    final track = visible * _pdfController.currentZoom;
-    if (total <= 0 || track <= minLength) return minLength;
-    return (track * visible / total).clamp(minLength, track);
-  }
-
   static PdfPageLayout _layoutPagesHorizontally(List<PdfPage> pages, PdfViewerParams params) {
     final height = pages.fold<double>(0, (h, page) => h > page.height ? h : page.height) + params.margin * 2;
     final layouts = <Rect>[];
@@ -1293,21 +1264,34 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
 }
 
 
-/// The PDF's scroll thumb drawn like [FastScrollbar]: a thin bar in the accent
-/// colour, thicker and stronger while held, hidden a second after scrolling.
-class _PdfScrollBar extends StatefulWidget {
+/// The PDF's scrollbar, made to behave like a folder's ([FastScrollbar], a
+/// Material Scrollbar), which the PDF viewer can't use (it isn't a Scrollable):
+/// - thumb: 4 px at 50% of the accent colour; 12 px at 90% while dragged;
+///   its length the share of the document on screen, at least 48
+/// - touch: the thumb and a 48 px square around its centre (thumb drag), and
+///   an 8 px strip along the edge (a tap pages towards it, 80% of a screen)
+/// - shown while scrolling, hidden 0.6 s after (0.3 s fade); not touchable
+///   while hidden
+class _PdfScrollbar extends StatefulWidget {
   final PdfViewerController controller;
   final bool horizontal;
 
-  const _PdfScrollBar({required this.controller, required this.horizontal});
+  const _PdfScrollbar({required this.controller, required this.horizontal});
 
   @override
-  State<_PdfScrollBar> createState() => _PdfScrollBarState();
+  State<_PdfScrollbar> createState() => _PdfScrollbarState();
 }
 
-class _PdfScrollBarState extends State<_PdfScrollBar> {
-  bool _held = false;
+class _PdfScrollbarState extends State<_PdfScrollbar> {
+  static const _thin = 4.0, _thick = 12.0, _margin = 2.0;
+  static const _minThumb = 48.0, _minTouch = 48.0;
+  static const _track = _thin + 2 * _margin; // the edge strip
+
   bool _visible = false;
+  bool _dragging = false;
+  double _dragStartThumb = 0, _dragStartPointer = 0;
+  Offset? _tapDown;
+  DateTime _tapAt = DateTime.now();
   Timer? _hide;
 
   @override
@@ -1326,44 +1310,173 @@ class _PdfScrollBarState extends State<_PdfScrollBar> {
   void _onScroll() {
     if (!mounted) return;
     if (!_visible) setState(() => _visible = true);
+    _scheduleHide();
+  }
+
+  void _scheduleHide() {
     _hide?.cancel();
-    _hide = Timer(const Duration(seconds: 1), () {
-      if (mounted && !_held) setState(() => _visible = false);
+    _hide = Timer(const Duration(milliseconds: 600), () {
+      if (mounted && !_dragging) setState(() => _visible = false);
     });
   }
 
-  void _setHeld(bool held) {
-    setState(() {
-      _held = held;
-      _visible = true;
-    });
-    if (!held) _onScroll(); // fades a second after letting go
+  /// Where the document is: (scrolled fraction, scroll range, start offset,
+  /// visible length, track length in pixels), or null when it all fits.
+  ({double fraction, double range, double min, double visible, double track})? _metrics() {
+    final c = widget.controller;
+    if (!c.isReady) return null;
+    final h = widget.horizontal;
+    final view = c.visibleRect;
+    final all = c.documentSize;
+    final margin = c.params.boundaryMargin;
+    final extra = margin == null ? double.infinity : (h ? margin.horizontal : margin.vertical);
+    final total = (h ? all.width : all.height) + (extra.isInfinite ? 0 : extra);
+    final visible = h ? view.width : view.height;
+    if (total <= visible) return null;
+    final range = total - visible;
+    final min = extra.isInfinite ? 0.0 : -(h ? margin!.left : margin!.top);
+    final offset = -(h ? c.value.x : c.value.y);
+    return (
+      fraction: ((offset - min) / range).clamp(0.0, 1.0),
+      range: range,
+      min: min,
+      visible: visible,
+      track: visible * c.currentZoom,
+    );
+  }
+
+  /// (goTo: also stops a fling still running, as grabbing a folder's
+  /// scrollbar does; setting the value directly lost to the fling)
+  void _scrollToFraction(double fraction, double range, double min, {Duration duration = Duration.zero}) {
+    final m = widget.controller.value.clone();
+    final v = -(fraction.clamp(0.0, 1.0) * range + min);
+    if (widget.horizontal) {
+      m.x = v;
+    } else {
+      m.y = v;
+    }
+    widget.controller.goTo(m, duration: duration);
   }
 
   @override
   Widget build(BuildContext context) {
+    final m = _metrics();
+    if (m == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    final thickness = _held ? 12.0 : 4.0;
-    return Listener(
-      // The whole touch area takes the drag, not only the thin bar drawn in it
-      behavior: HitTestBehavior.opaque,
-      onPointerDown: (_) => _setHeld(true),
-      onPointerUp: (_) => _setHeld(false),
-      onPointerCancel: (_) => _setHeld(false),
+    final h = widget.horizontal;
+    final thumbLen = (m.track * m.visible / (m.range + m.visible)).clamp(_minThumb, m.track);
+    final thumbStart = m.fraction * (m.track - thumbLen);
+    final shown = _visible || _dragging;
+
+    // Thumb touch area: the thumb over the edge strip's width, plus a 48
+    // square on its centre; only the square's part on screen counts (the
+    // thumb's centre is _margin + _thin / 2 from the edge)
+    const squareAcross = _minTouch / 2 + _margin + _thin / 2;
+    final squareStart = thumbStart + thumbLen / 2 - _minTouch / 2;
+
+    void dragStart(DragStartDetails d) {
+      setState(() {
+        _dragging = true;
+        _visible = true;
+      });
+      _dragStartThumb = thumbStart;
+      _dragStartPointer = h ? d.globalPosition.dx : d.globalPosition.dy;
+    }
+
+    void dragUpdate(DragUpdateDetails d) {
+      final mm = _metrics();
+      if (mm == null) return;
+      final len = (mm.track * mm.visible / (mm.range + mm.visible)).clamp(_minThumb, mm.track);
+      final moved = (h ? d.globalPosition.dx : d.globalPosition.dy) - _dragStartPointer;
+      final room = mm.track - len;
+      if (room <= 0) return;
+      _scrollToFraction((_dragStartThumb + moved) / room, mm.range, mm.min);
+    }
+
+    void dragEnd() {
+      setState(() => _dragging = false);
+      _scheduleHide();
+    }
+
+    // A tap on the strip: one page (80% of a screen) towards it
+    void trackTap(Offset local) {
+      final at = h ? local.dx : local.dy;
+      final step = 0.8 * m.visible / m.range;
+      _scrollToFraction(m.fraction + (at > thumbStart ? step : -step), m.range, m.min,
+          duration: const Duration(milliseconds: 100));
+    }
+
+    Widget positioned({required double start, required double length, required double across, required Widget child}) =>
+        h
+            ? Positioned(left: start, width: length, bottom: 0, height: across, child: child)
+            : Positioned(top: start, height: length, right: 0, width: across, child: child);
+
+    return IgnorePointer(
+      ignoring: !shown, // hidden: not touchable, as a folder's
       child: AnimatedOpacity(
-        opacity: _visible || _held ? 1 : 0,
-        duration: const Duration(milliseconds: 200),
-        child: Align(
-          alignment: widget.horizontal ? Alignment.bottomCenter : Alignment.centerRight,
-          child: Container(
-            margin: const EdgeInsets.all(2),
-            width: widget.horizontal ? double.infinity : thickness,
-            height: widget.horizontal ? thickness : double.infinity,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: _held ? 0.9 : 0.5),
-              borderRadius: BorderRadius.circular(8),
+        opacity: shown ? 1 : 0,
+        duration: const Duration(milliseconds: 300),
+        child: Stack(
+          children: [
+            // Edge strip: tap to page
+            positioned(
+              start: 0,
+              length: m.track,
+              across: _track,
+              // (Raw pointer events: the viewer's own tap handling won the
+              // gesture arena, so a GestureDetector tap never fired)
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (e) {
+                  _tapDown = e.localPosition;
+                  _tapAt = DateTime.now();
+                },
+                onPointerUp: (e) {
+                  final down = _tapDown;
+                  _tapDown = null;
+                  if (down == null || (e.localPosition - down).distance > 18) return;
+                  if (DateTime.now().difference(_tapAt).inMilliseconds > 500) return;
+                  trackTap(e.localPosition);
+                },
+              ),
             ),
-          ),
+            // The thumb as drawn
+            positioned(
+              start: thumbStart,
+              length: thumbLen,
+              across: (_dragging ? _thick : _thin) + 2 * _margin,
+              child: Padding(
+                padding: const EdgeInsets.all(_margin),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary.withValues(alpha: _dragging ? 0.9 : 0.5),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+            // Thumb touch areas (drag)
+            for (final (start, length, across) in [
+              (thumbStart, thumbLen, _track),
+              (squareStart, _minTouch, squareAcross),
+            ])
+              positioned(
+                start: start,
+                length: length,
+                across: across,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onVerticalDragStart: h ? null : dragStart,
+                  onVerticalDragUpdate: h ? null : dragUpdate,
+                  onVerticalDragEnd: h ? null : (_) => dragEnd(),
+                  onVerticalDragCancel: h ? null : dragEnd,
+                  onHorizontalDragStart: h ? dragStart : null,
+                  onHorizontalDragUpdate: h ? dragUpdate : null,
+                  onHorizontalDragEnd: h ? (_) => dragEnd() : null,
+                  onHorizontalDragCancel: h ? dragEnd : null,
+                ),
+              ),
+          ],
         ),
       ),
     );

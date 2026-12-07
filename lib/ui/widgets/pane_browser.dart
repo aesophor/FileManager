@@ -36,30 +36,9 @@ class PaneBrowser extends StatefulWidget {
 
 class _PaneBrowserState extends State<PaneBrowser> {
   final ScrollController _scrollController = ScrollController();
-  late final TextEditingController _searchController;
-  late final FocusNode _searchFocusNode;
-  String _lastSearchQuery = '';
-
-  final List<String> _filters = [
-    'All',
-    'Folders',
-    'Images',
-    'Videos',
-    'Audio',
-    'Docs',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _searchController = TextEditingController();
-    _searchFocusNode = FocusNode();
-  }
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _searchFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -195,10 +174,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
     final isActive = provider.activeTabIndex == widget.tabIndex;
     final isSelectionMode = tab.selectedPaths.isNotEmpty;
 
-    if (_searchController.text != tab.searchQuery && !_searchFocusNode.hasFocus) {
-      _searchController.text = tab.searchQuery;
-      _lastSearchQuery = tab.searchQuery;
-    }
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -286,118 +261,6 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     ),
                   if (provider.filterType != FileFilterType.all)
                     _buildActiveFilterBanner(context, provider),
-                  if (tab.isSearchActive) ...[
-                    // Search Input Row
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      color: theme.colorScheme.surfaceVariant.withOpacity(0.08),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              focusNode: _searchFocusNode,
-                              autofocus: true,
-                              style: theme.textTheme.bodyMedium,
-                              decoration: InputDecoration(
-                                hintText: 'Search...',
-                                hintStyle: TextStyle(color: theme.colorScheme.onSurface.withAlpha(102), fontSize: 13),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                                suffixIcon: tab.searchQuery.isNotEmpty
-                                    ? GestureDetector(
-                                        onTap: () {
-                                          _searchController.clear();
-                                          provider.executeSearchForTab(
-                                            widget.tabIndex,
-                                            '',
-                                            tab.searchFilter,
-                                            context.read<MediaProvider>(),
-                                          );
-                                        },
-                                        child: const Icon(Icons.close, size: 16),
-                                      )
-                                    : null,
-                              ),
-                              onChanged: (val) {
-                                provider.executeSearchForTab(
-                                  widget.tabIndex,
-                                  val,
-                                  tab.searchFilter,
-                                  context.read<MediaProvider>(),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Search Filter Chips Row (scrollable)
-                    Container(
-                      height: 40,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      color: theme.colorScheme.surfaceVariant.withOpacity(0.04),
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        itemCount: _filters.length,
-                        itemBuilder: (context, index) {
-                          final filter = _filters[index];
-                          final isSelected = filter == tab.searchFilter;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: InkWell(
-                              onTap: () {
-                                provider.executeSearchForTab(
-                                  widget.tabIndex,
-                                  tab.searchQuery,
-                                  filter,
-                                  context.read<MediaProvider>(),
-                                );
-                              },
-                              borderRadius: BorderRadius.circular(12),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? theme.colorScheme.primary.withAlpha(30)
-                                      : theme.colorScheme.surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? theme.colorScheme.primary
-                                        : theme.dividerColor.withAlpha(30),
-                                    width: 1.2,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isSelected) ...[
-                                      Icon(Icons.check_circle, size: 12, color: theme.colorScheme.primary),
-                                      const SizedBox(width: 4),
-                                    ],
-                                    Text(
-                                      filter,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                        color: isSelected
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.onSurface.withAlpha(150),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
                   
                   // --- Pane Body ---
                   Expanded(

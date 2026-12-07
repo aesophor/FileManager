@@ -10,8 +10,15 @@ class FastScrollbar extends StatelessWidget {
 
   const FastScrollbar({super.key, required this.controller, required this.child, this.enabled = true});
 
-  static const _thin = 4.0;
-  static const _thick = 12.0;
+  // The look, shared with the PDF viewer's own scrollbar (it can't use this
+  // widget: the viewer isn't a Scrollable)
+  static const thin = 4.0; // thickness
+  static const thick = 12.0; // while dragged
+  static const alpha = 0.5; // accent colour opacity
+  static const dragAlpha = 0.9; // while dragged
+  static const radius = 8.0;
+  static const minThumbLength = 48.0;
+  static const crossAxisMargin = 2.0;
 
   @override
   Widget build(BuildContext context) {
@@ -20,13 +27,13 @@ class FastScrollbar extends StatelessWidget {
     bool held(Set<WidgetState> states) => states.contains(WidgetState.dragged);
     return ScrollbarTheme(
       data: ScrollbarThemeData(
-        thickness: WidgetStateProperty.resolveWith((states) => held(states) ? _thick : _thin),
+        thickness: WidgetStateProperty.resolveWith((states) => held(states) ? thick : thin),
         thumbColor: WidgetStateProperty.resolveWith(
-          (states) => theme.colorScheme.primary.withValues(alpha: held(states) ? 0.9 : 0.5),
+          (states) => theme.colorScheme.primary.withValues(alpha: held(states) ? dragAlpha : alpha),
         ),
-        radius: const Radius.circular(8),
-        minThumbLength: 48,
-        crossAxisMargin: 2,
+        radius: const Radius.circular(radius),
+        minThumbLength: minThumbLength,
+        crossAxisMargin: crossAxisMargin,
       ),
       child: Scrollbar(
         controller: controller,

@@ -16,6 +16,7 @@ import 'package:xml/xml.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../services/intent_handler_service.dart';
 import '../../services/save_copy_service.dart';
+import '../widgets/fast_scrollbar.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/info_dialog.dart';
 
@@ -1283,8 +1284,14 @@ class _PdfScrollbar extends StatefulWidget {
 }
 
 class _PdfScrollbarState extends State<_PdfScrollbar> {
-  static const _thin = 4.0, _thick = 12.0, _margin = 2.0;
-  static const _minThumb = 48.0, _minTouch = 48.0;
+  // The look: the folder scrollbar's
+  static const _thin = FastScrollbar.thin, _thick = FastScrollbar.thick;
+  static const _margin = FastScrollbar.crossAxisMargin, _minThumb = FastScrollbar.minThumbLength;
+  // Flutter's scrollbar behaviour (private in its source, so copied here)
+  static const _minTouch = 48.0; // touch square on the thumb
+  static const _timeToFade = Duration(milliseconds: 600);
+  static const _fadeDuration = Duration(milliseconds: 300);
+  static const _pageStep = 0.8; // a track tap: 80% of a screen
   static const _track = _thin + 2 * _margin; // the edge strip
 
   bool _visible = false;
@@ -1315,7 +1322,7 @@ class _PdfScrollbarState extends State<_PdfScrollbar> {
 
   void _scheduleHide() {
     _hide?.cancel();
-    _hide = Timer(const Duration(milliseconds: 600), () {
+    _hide = Timer(_timeToFade, () {
       if (mounted && !_dragging) setState(() => _visible = false);
     });
   }
@@ -1401,7 +1408,7 @@ class _PdfScrollbarState extends State<_PdfScrollbar> {
     // A tap on the strip: one page (80% of a screen) towards it
     void trackTap(Offset local) {
       final at = h ? local.dx : local.dy;
-      final step = 0.8 * m.visible / m.range;
+      final step = _pageStep * m.visible / m.range;
       _scrollToFraction(m.fraction + (at > thumbStart ? step : -step), m.range, m.min,
           duration: const Duration(milliseconds: 100));
     }
@@ -1415,7 +1422,7 @@ class _PdfScrollbarState extends State<_PdfScrollbar> {
       ignoring: !shown, // hidden: not touchable, as a folder's
       child: AnimatedOpacity(
         opacity: shown ? 1 : 0,
-        duration: const Duration(milliseconds: 300),
+        duration: _fadeDuration,
         child: Stack(
           children: [
             // Edge strip: tap to page
@@ -1449,8 +1456,9 @@ class _PdfScrollbarState extends State<_PdfScrollbar> {
                 padding: const EdgeInsets.all(_margin),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.primary.withValues(alpha: _dragging ? 0.9 : 0.5),
-                    borderRadius: BorderRadius.circular(8),
+                    color: theme.colorScheme.primary
+                        .withValues(alpha: _dragging ? FastScrollbar.dragAlpha : FastScrollbar.alpha),
+                    borderRadius: BorderRadius.circular(FastScrollbar.radius),
                   ),
                 ),
               ),

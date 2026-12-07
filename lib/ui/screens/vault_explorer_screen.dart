@@ -135,31 +135,9 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
               backgroundColor: theme.colorScheme.surface,
               elevation: 12,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary.withOpacity(0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.security,
-                      color: theme.colorScheme.primary,
-                      size: 32,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Choose Protection Mode',
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
+              title: const Text('Choose Protection Mode'),
               content: const Text(
                 'Files are encrypted with AES-256. Sandbox moves them into the app\'s private storage; in place keeps a hidden encrypted file in the same folder.',
-                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 14.5, height: 1.4),
               ),
               actionsAlignment: MainAxisAlignment.center,
@@ -469,13 +447,7 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
         final theme = Theme.of(context);
         return AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.info_outline, color: Colors.blueAccent),
-              SizedBox(width: 8),
-              Text('Security Details', style: TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
+          title: const Text('Security Details'),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

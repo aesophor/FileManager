@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/native_archive_service.dart';
+import 'dialog_header.dart';
 
 class ExtractArchiveResult {
   final String destinationDir;
@@ -63,36 +64,7 @@ class _ExtractArchiveDialogState extends State<ExtractArchiveDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.secondary.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Icon(Icons.archive_outlined, color: theme.colorScheme.secondary, size: 24),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Extract Archive',
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        Text(
-                          widget.archiveName,
-                          style: theme.textTheme.bodySmall?.copyWith(color: theme.textTheme.bodySmall?.color?.withOpacity(0.6)),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+              DialogHeader(title: 'Extract Archive', subtitle: widget.archiveName),
               const SizedBox(height: 24),
 
               // Destination

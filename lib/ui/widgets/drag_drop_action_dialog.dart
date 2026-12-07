@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:path/path.dart' as p;
 import '../../providers/file_manager_provider.dart';
 import '../../services/archive_service.dart';
-import '../../core/utils.dart';
 import 'create_archive_dialog.dart';
+import 'dialog_header.dart';
 import '../screens/internal_file_picker_screen.dart';
 import 'package:nfile/services/archive_names.dart';
 
@@ -67,28 +66,6 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
     }
   }
 
-  IconData _getFileIcon() {
-    if (widget.sourcePaths.length > 1) {
-      return Icons.content_copy;
-    }
-    final path = widget.sourcePaths.first;
-    if (Directory(path).existsSync()) {
-      return Icons.folder;
-    }
-    return FileUtils.getIconForFile(path);
-  }
-
-  Color _getFileIconColor(BuildContext context) {
-    if (widget.sourcePaths.length > 1) {
-      return Theme.of(context).colorScheme.primary;
-    }
-    final path = widget.sourcePaths.first;
-    if (Directory(path).existsSync()) {
-      return Theme.of(context).colorScheme.primary;
-    }
-    return FileUtils.getColorForFile(path, context);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -113,63 +90,7 @@ class _DragDropActionDialogState extends State<DragDropActionDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: _getFileIconColor(context).withOpacity(0.1),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: _getFileIconColor(context).withOpacity(0.2),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          )
-                        ]
-                      ),
-                      child: Icon(
-                        _getFileIcon(),
-                        color: _getFileIconColor(context),
-                        size: 28,
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Drag & Drop Options',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 20,
-                              letterSpacing: -0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer.withOpacity(0.25),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: theme.colorScheme.primary.withOpacity(0.12)),
-                            ),
-                            child: Text(
-                              itemName,
-                              style: TextStyle(
-                                color: theme.colorScheme.primary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                DialogHeader(title: 'Drag & Drop Options', subtitle: itemName),
                 const SizedBox(height: 16),
                 Container(
                   height: 1.5,

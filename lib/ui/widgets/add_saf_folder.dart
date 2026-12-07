@@ -67,13 +67,7 @@ Future<bool> addSafFolder(BuildContext context) async {
           context: context,
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.orange),
-                SizedBox(width: 8),
-                Text('System App Disabled', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              ],
-            ),
+            title: const Text('System App Disabled'),
             content: const Text(
               'Your device does not have a default System Files/Documents app (DocumentsUI) enabled, '
               'which is required by Android to select and mount directories.\n\n'

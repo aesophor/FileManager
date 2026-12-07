@@ -2381,13 +2381,15 @@ class FileManagerProvider extends ChangeNotifier {
       final cut = _isCut;
       if (clearAfterPaste || cut) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
-      await _transferRemote(sources, currentPath, isCut: cut, use: run);
+      final ok = await _transferRemote(sources, currentPath, isCut: cut, use: run);
       await loadDirectory(currentPath, showLoading: false);
       // (Also if brought back from the upload queue since: the caller's
-      // follow-ups belong to a screen from long ago)
-      return !run.wasHidden;
+      // follow-ups belong to a screen from long ago. Failed: the errors were
+      // shown, no "Pasted")
+      return ok && !run.wasHidden;
     }
 
+    var failed = false;
     _isOperationCancelled = false;
     activeTab.isLoading = true;
     notifyListeners();
@@ -2824,7 +2826,10 @@ class FileManagerProvider extends ChangeNotifier {
       _finishRun(run, message: '${cut ? 'Moved' : 'Copied'} ${clip.length} item${clip.length == 1 ? '' : 's'} to $dest');
     } catch (e) {
       debugPrint('Error pasting file: $e');
+      failed = true;
       _finishRun(run, message: '${p.basename(dest)}: ${_errorText(e)}', failed: true);
+      // (Hidden: the notification says it; Cancel needs no message)
+      if (!run.hidden && !run.cancelled) _notifyRemote('${cut ? 'Move' : 'Copy'} failed: ${_errorText(e)}');
     } finally {
       OperationsTracker.instance.removeAll(entries.values);
       if (!run.finished) _finishRun(run, message: '');
@@ -2833,7 +2838,7 @@ class FileManagerProvider extends ChangeNotifier {
       await loadDirectory(currentPath, showLoading: false, clearCache: true);
       notifyListeners();
     }
-    return !run.wasHidden;
+    return !failed && !run.wasHidden;
   }
 
   String _getUniquePath(String destPath, bool isDir) {

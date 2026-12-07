@@ -688,31 +688,36 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                       SettingsTile(
                         icon: Icons.category_outlined,
                         title: 'Enable Multiple Tabs',
-                        subtitle: 'Allow opening multiple folders in separate tabs for quick navigation',
+                        // (One or the other: off while split screen is on)
+                        subtitle: fileManager.enableSplitScreen
+                            ? 'Turn off Split Screen to use tabs'
+                            : 'Allow opening multiple folders in separate tabs for quick navigation',
                         trailing: Transform.scale(
                           scale: 0.85,
                           child: Switch(
                             value: fileManager.enableMultipleTabs,
                             activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleMultipleTabs(),
+                            onChanged: fileManager.enableSplitScreen ? null : (_) => fileManager.toggleMultipleTabs(),
                           ),
                         ),
-                        onTap: () => fileManager.toggleMultipleTabs(),
+                        onTap: fileManager.enableSplitScreen ? null : () => fileManager.toggleMultipleTabs(),
                       ),
                     if (splitScreenVis)
                       SettingsTile(
                         icon: Icons.splitscreen,
                         title: 'Enable Split Screen',
-                        subtitle: 'Browse two directories side by side and transfer files easily',
+                        subtitle: fileManager.enableMultipleTabs
+                            ? 'Turn off Multiple Tabs to use split screen'
+                            : 'Browse two directories side by side and transfer files easily',
                         trailing: Transform.scale(
                           scale: 0.85,
                           child: Switch(
                             value: fileManager.enableSplitScreen,
                             activeColor: theme.colorScheme.primary,
-                            onChanged: (_) => fileManager.toggleSplitScreen(),
+                            onChanged: fileManager.enableMultipleTabs ? null : (_) => fileManager.toggleSplitScreen(),
                           ),
                         ),
-                        onTap: () => fileManager.toggleSplitScreen(),
+                        onTap: fileManager.enableMultipleTabs ? null : () => fileManager.toggleSplitScreen(),
                       ),
                     if (dragDropVis)
                       SettingsTile(
@@ -1426,30 +1431,35 @@ class ExplorerSettingsScreen extends StatelessWidget {
             SettingsTile(
               icon: Icons.category_outlined,
               title: 'Enable Multiple Tabs',
-              subtitle: 'Allow opening multiple folders in separate tabs for quick navigation',
+              // (One or the other: off while split screen is on)
+              subtitle: fileManager.enableSplitScreen
+                  ? 'Turn off Split Screen to use tabs'
+                  : 'Allow opening multiple folders in separate tabs for quick navigation',
               trailing: Transform.scale(
                 scale: 0.85,
                 child: Switch(
                   value: fileManager.enableMultipleTabs,
                   activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleMultipleTabs(),
+                  onChanged: fileManager.enableSplitScreen ? null : (_) => fileManager.toggleMultipleTabs(),
                 ),
               ),
-              onTap: () => fileManager.toggleMultipleTabs(),
+              onTap: fileManager.enableSplitScreen ? null : () => fileManager.toggleMultipleTabs(),
             ),
             SettingsTile(
               icon: Icons.splitscreen,
               title: 'Enable Split Screen',
-              subtitle: 'Browse two directories side by side and transfer files easily',
+              subtitle: fileManager.enableMultipleTabs
+                  ? 'Turn off Multiple Tabs to use split screen'
+                  : 'Browse two directories side by side and transfer files easily',
               trailing: Transform.scale(
                 scale: 0.85,
                 child: Switch(
                   value: fileManager.enableSplitScreen,
                   activeColor: theme.colorScheme.primary,
-                  onChanged: (_) => fileManager.toggleSplitScreen(),
+                  onChanged: fileManager.enableMultipleTabs ? null : (_) => fileManager.toggleSplitScreen(),
                 ),
               ),
-              onTap: () => fileManager.toggleSplitScreen(),
+              onTap: fileManager.enableMultipleTabs ? null : () => fileManager.toggleSplitScreen(),
             ),
             SettingsTile(
               icon: Icons.lan_outlined,

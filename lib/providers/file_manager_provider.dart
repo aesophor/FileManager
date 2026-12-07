@@ -134,6 +134,12 @@ class FileManagerProvider extends ChangeNotifier {
     _showMediaPreviews = PreferencesService.getShowMediaPreviews();
     _enableMultipleTabs = PreferencesService.getEnableMultipleTabs();
     _enableSplitScreen = PreferencesService.getEnableSplitScreen();
+    // Multiple tabs and split screen are one or the other (both were on
+    // before they excluded each other: split screen stays)
+    if (_enableMultipleTabs && _enableSplitScreen) {
+      _enableMultipleTabs = false;
+      PreferencesService.saveEnableMultipleTabs(false);
+    }
     _accentColorOption = PreferencesService.getAccentColor();
     _fontFamilyOption = PreferencesService.getFontFamily();
     _customFontPath = PreferencesService.getCustomFontPath();
@@ -376,6 +382,12 @@ class FileManagerProvider extends ChangeNotifier {
     _showMediaPreviews = PreferencesService.getShowMediaPreviews();
     _enableMultipleTabs = PreferencesService.getEnableMultipleTabs();
     _enableSplitScreen = PreferencesService.getEnableSplitScreen();
+    // Multiple tabs and split screen are one or the other (both were on
+    // before they excluded each other: split screen stays)
+    if (_enableMultipleTabs && _enableSplitScreen) {
+      _enableMultipleTabs = false;
+      PreferencesService.saveEnableMultipleTabs(false);
+    }
     _accentColorOption = PreferencesService.getAccentColor();
     _fontFamilyOption = PreferencesService.getFontFamily();
     _customFontPath = PreferencesService.getCustomFontPath();
@@ -1190,6 +1202,7 @@ class FileManagerProvider extends ChangeNotifier {
   bool get enableMultipleTabs => _enableMultipleTabs;
 
   void toggleMultipleTabs() {
+    if (!_enableMultipleTabs && _enableSplitScreen) return; // (one or the other)
     _enableMultipleTabs = !_enableMultipleTabs;
     PreferencesService.saveEnableMultipleTabs(_enableMultipleTabs);
     if (!_enableMultipleTabs) {
@@ -1202,6 +1215,7 @@ class FileManagerProvider extends ChangeNotifier {
   bool get enableSplitScreen => _enableSplitScreen;
 
   void toggleSplitScreen() {
+    if (!_enableSplitScreen && _enableMultipleTabs) return; // (one or the other)
     _enableSplitScreen = !_enableSplitScreen;
     PreferencesService.saveEnableSplitScreen(_enableSplitScreen);
     

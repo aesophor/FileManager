@@ -232,6 +232,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                 children: [
                   // --- Pane Custom Header ---
                   Container(
+                    // Same height as the path row below (23 + its 1 px border)
+                    height: 24,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     decoration: BoxDecoration(
                       color: isActive 

@@ -232,7 +232,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                 children: [
                   // --- Pane Custom Header ---
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                     decoration: BoxDecoration(
                       color: isActive 
                           ? theme.colorScheme.primary.withOpacity(0.06) 
@@ -291,7 +291,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
                   // --- Scrollable Breadcrumbs Path ---
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
                     color: theme.colorScheme.surfaceVariant.withOpacity(0.15),
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,

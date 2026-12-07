@@ -106,7 +106,7 @@ class NFileDrawer extends StatelessWidget {
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
-                          initiallyExpanded: !RemotePaths.isRemote(fileManager.rootPath) && !inFolder,
+                          initiallyExpanded: fileManager.expandDrawerStorage || (!RemotePaths.isRemote(fileManager.rootPath) && !inFolder),
                           leading: NfileIcon(Icons.storage_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Local Storage',
@@ -144,7 +144,7 @@ class NFileDrawer extends StatelessWidget {
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
-                          initiallyExpanded: inFolder,
+                          initiallyExpanded: fileManager.expandDrawerStorage || inFolder,
                           leading: NfileIcon(Icons.folder_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Local Storage (SAF)',
@@ -197,7 +197,7 @@ class NFileDrawer extends StatelessWidget {
                               minTileHeight: _rowHeight,
                               shape: _rowShape,
                               collapsedShape: _rowShape,
-                              initiallyExpanded: RemotePaths.isRemote(fileManager.rootPath) && !inFolder,
+                              initiallyExpanded: fileManager.expandDrawerStorage || (RemotePaths.isRemote(fileManager.rootPath) && !inFolder),
                               leading: NfileIcon(Icons.lan_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                               title: Text(
                                 'Remote Storage',

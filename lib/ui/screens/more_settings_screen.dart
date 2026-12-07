@@ -196,7 +196,8 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
     final customizeShortcutsVis = _shouldShow('Customize Shortcuts', 'Reorder and toggle visibility of category items');
     final sectionOrderVis = _shouldShow('Customize Home Sections', 'Reorder and toggle visibility of home sections');
     final drawerItemsVis = _shouldShow('Customize Drawer', 'Toggle visibility of drawer items');
-    final homeScreenList = [drawerItemsVis, sectionOrderVis, customizeShortcutsVis];
+    final expandDrawerVis = _shouldShow('Expand Storage in Drawer', 'Open Local Storage, Local Storage (SAF) and Remote Storage every time');
+    final homeScreenList = [drawerItemsVis, expandDrawerVis, sectionOrderVis, customizeShortcutsVis];
 
     final backupSettingsVis = _shouldShow('Backup Settings', 'Save all your current settings to NFile/Backups/Settings/');
     final restoreSettingsVis = _shouldShow('Restore Settings', 'Select and restore settings from a JSON backup file');
@@ -505,6 +506,21 @@ class _MoreSettingsScreenState extends State<MoreSettingsScreen> {
                         title: 'Customize Drawer',
                         subtitle: 'Toggle visibility of drawer items',
                         onTap: () => DrawerItemsSheet.show(context, fileManager),
+                      ),
+                    if (expandDrawerVis)
+                      SettingsTile(
+                        icon: Icons.unfold_more_rounded,
+                        title: 'Expand Storage in Drawer',
+                        subtitle: 'Open Local Storage, Local Storage (SAF) and Remote Storage every time',
+                        trailing: Transform.scale(
+                          scale: 0.85,
+                          child: Switch(
+                            value: fileManager.expandDrawerStorage,
+                            activeColor: theme.colorScheme.primary,
+                            onChanged: (_) => fileManager.toggleExpandDrawerStorage(),
+                          ),
+                        ),
+                        onTap: () => fileManager.toggleExpandDrawerStorage(),
                       ),
                     if (sectionOrderVis)
                       SettingsTile(
@@ -1213,6 +1229,20 @@ class GeneralSettingsScreen extends StatelessWidget {
               title: 'Customize Drawer',
               subtitle: 'Toggle visibility of drawer items',
               onTap: () => DrawerItemsSheet.show(context, fileManager),
+            ),
+            SettingsTile(
+              icon: Icons.unfold_more_rounded,
+              title: 'Expand Storage in Drawer',
+              subtitle: 'Open Local Storage, Local Storage (SAF) and Remote Storage every time',
+              trailing: Transform.scale(
+                scale: 0.85,
+                child: Switch(
+                  value: fileManager.expandDrawerStorage,
+                  activeColor: theme.colorScheme.primary,
+                  onChanged: (_) => fileManager.toggleExpandDrawerStorage(),
+                ),
+              ),
+              onTap: () => fileManager.toggleExpandDrawerStorage(),
             ),
             SettingsTile(
               icon: Icons.home_outlined,

@@ -415,6 +415,7 @@ class FileManagerProvider extends ChangeNotifier {
     _exitOption = PreferencesService.getExitOption();
     _showRestrictedDirectories = PreferencesService.getShowRestrictedDirectories();
     _showScrollbar = PreferencesService.getShowScrollbar();
+    _expandDrawerStorage = PreferencesService.getExpandDrawerStorage();
     _showPermissions = PreferencesService.getShowPermissions();
     for (final k in cardKinds) {
       _cardColors[k] = PreferencesService.getCardColor(k);
@@ -878,6 +879,16 @@ class FileManagerProvider extends ChangeNotifier {
   void toggleShowScrollbar() {
     _showScrollbar = !_showScrollbar;
     PreferencesService.saveShowScrollbar(_showScrollbar);
+    notifyListeners();
+  }
+
+  bool _expandDrawerStorage = PreferencesService.getExpandDrawerStorage();
+  /// Drawer: open Local Storage, Local Storage (SAF) and Remote Storage every time.
+  bool get expandDrawerStorage => _expandDrawerStorage;
+
+  void toggleExpandDrawerStorage() {
+    _expandDrawerStorage = !_expandDrawerStorage;
+    PreferencesService.saveExpandDrawerStorage(_expandDrawerStorage);
     notifyListeners();
   }
 

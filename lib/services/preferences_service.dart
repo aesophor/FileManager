@@ -123,6 +123,12 @@ class PreferencesService {
     await _prefs?.setBool('show_scrollbar', val);
   }
 
+  static bool getExpandDrawerStorage() => _prefs?.getBool('expand_drawer_storage') ?? false;
+
+  static Future<void> saveExpandDrawerStorage(bool val) async {
+    await _prefs?.setBool('expand_drawer_storage', val);
+  }
+
   static bool getShowPermissions() => _prefs?.getBool('show_permissions') ?? false;
 
   static Future<void> saveShowPermissions(bool val) async {

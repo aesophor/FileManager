@@ -7,6 +7,7 @@ import '../../services/remote/remote_paths.dart';
 import '../../models/folder_tab_model.dart';
 import '../../models/file_item_model.dart';
 import '../../providers/file_manager_provider.dart';
+import '../../providers/media_provider.dart';
 import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
 import 'drag_drop_action_dialog.dart';
@@ -17,6 +18,10 @@ class BreadcrumbSegment {
   final String path;
   BreadcrumbSegment({required this.name, required this.path});
 }
+
+/// The search's file type choices (the address bar's filter menu, or the
+/// chips under the search bar when the address bar is hidden).
+const searchFilters = ['All', 'Folders', 'Images', 'Videos', 'Audio', 'Docs'];
 
 class NFileAddressBar extends StatefulWidget {
   const NFileAddressBar({super.key});
@@ -857,6 +862,49 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                     ),
             ),
             
+            // Searching: file type filter (All, Folders, Images, ...) as a menu
+            if (!_isEditing && provider.activeTab.isSearchActive)
+              PopupMenuButton<String>(
+                tooltip: 'File type',
+                // Under the bar: all six fit on a 720 px screen
+                position: PopupMenuPosition.under,
+                icon: Icon(
+                  Icons.filter_list_rounded,
+                  size: 20,
+                  // Primary when narrowed to one type, like the selected chip was
+                  color: provider.activeTab.searchFilter == 'All'
+                      ? theme.colorScheme.onSurface.withOpacity(0.6)
+                      : theme.colorScheme.primary,
+                ),
+                onSelected: (filter) => provider.executeSearchForTab(
+                  provider.activeTabIndex,
+                  provider.activeTab.searchQuery,
+                  filter,
+                  context.read<MediaProvider>(),
+                ),
+                itemBuilder: (context) => [
+                  for (final filter in searchFilters)
+                    // (Not CheckedPopupMenuItem: its 56 px rows don't fit six
+                    // on a 720 px screen)
+                    PopupMenuItem(
+                      value: filter,
+                      height: 40,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: provider.activeTab.searchFilter == filter
+                                ? Icon(Icons.check, size: 20, color: theme.colorScheme.primary)
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(filter),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+
             // Right Submit Navigation Button (Visible in edit mode)
             if (_isEditing)
               IconButton(

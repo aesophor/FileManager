@@ -59,15 +59,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
   int _lastActiveTabIndex = -1;
   String _lastSearchQuery = '';
 
-  final List<String> _filters = [
-    'All',
-    'Folders',
-    'Images',
-    'Videos',
-    'Audio',
-    'Docs',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -1972,7 +1963,8 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                 if (provider.activeTab.isSearchActive &&
                     provider.activeTab.searchScope != null)
                   _buildSearchScopeChips(context, provider),
-                if (provider.activeTab.isSearchActive)
+                // (With the address bar, its filter menu has these)
+                if (provider.activeTab.isSearchActive && !provider.showAddressBar)
                   _buildSearchFilterChips(context, provider),
                 if (provider.isLoading && provider.currentFiles.isNotEmpty)
                   LinearProgressIndicator(
@@ -2960,9 +2952,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _filters.length,
+        itemCount: searchFilters.length,
         itemBuilder: (context, index) {
-          final filter = _filters[index];
+          final filter = searchFilters[index];
           final isSelected = filter == activeTab.searchFilter;
           return Padding(
             padding: const EdgeInsets.only(right: 8),

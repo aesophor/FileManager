@@ -157,7 +157,8 @@ class AndroidLibArchive : LibArchiveApi {
             Archive.writeOpen(a, state, null, writeCallback, null)
             return a
         } catch (e: Exception) {
-            runCatching { Archive.free(a) }
+            // (Ours: also closes the output and drops its entry)
+            runCatching { free(a) }
             throw e
         }
     }

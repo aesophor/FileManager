@@ -196,6 +196,10 @@ void main() {
         BackgroundArchiveService.compressJobs([backup.path, y.path, yDir.path], p.join(dir.path, 'A.zip'), 'zip', true)
             .map((j) => p.basename(j.$2)),
         ['backup (2).zip', 'y.zip', 'y (2).zip']);
+    // Split parts of an older archive (z.zip.001, ...) count as taken too
+    File(p.join(dir.path, 'z.zip.001')).writeAsStringSync('z');
+    expect(p.basename(BackgroundArchiveService.compressJobs([y.path], p.join(dir.path, 'z.zip'), 'zip', false).single.$2),
+        'z (2).zip');
   });
 
   test('TAR.ZST is read natively', () {

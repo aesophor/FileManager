@@ -370,7 +370,14 @@ class BackgroundArchiveService {
     } finally {
       operation.nativeId = null;
     }
-    if (operation.cancelled) return;
+    if (operation.cancelled) {
+      // Cancelled while deleting the sources: some are gone, the archive is there
+      if (deleteSource && context.mounted) {
+        final provider = Provider.of<FileManagerProvider>(context, listen: false);
+        await provider.loadDirectory(provider.currentPath, showLoading: false);
+      }
+      return;
+    }
     if (error == null) {
       // ignore: use_build_context_synchronously (checks context.mounted itself)
       _onOperationComplete(context, operation, 'Archive created successfully', onComplete: onComplete, native: true);
@@ -628,10 +635,12 @@ class BackgroundArchiveService {
     final used = <String>{};
     String free(String dir, String base) {
       var name = '$base.$ext';
-      for (var i = 2;
-          used.contains(name.toLowerCase()) ||
-              FileSystemEntity.typeSync(p.join(dir, name), followLinks: false) != FileSystemEntityType.notFound;
-          i++) {
+      // (Split archives are name.ext.001, .002, ...: those mustn't exist either)
+      bool taken(String n) =>
+          used.contains(n.toLowerCase()) ||
+          FileSystemEntity.typeSync(p.join(dir, n), followLinks: false) != FileSystemEntityType.notFound ||
+          FileSystemEntity.typeSync(p.join(dir, '$n.001'), followLinks: false) != FileSystemEntityType.notFound;
+      for (var i = 2; taken(name); i++) {
         name = '$base ($i).$ext';
       }
       used.add(name.toLowerCase());

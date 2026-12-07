@@ -154,15 +154,22 @@ class GoogleDriveClient implements RemoteClient {
 
     final used = <String>{};
     final out = <(String, Map<String, dynamic>)>[];
+    var leftOut = 0;
     for (final f in files) {
       final mime = f['mimeType'] as String;
       final isFolder = mime == _folderMime;
       final export = _exports[mime];
       // Other Google-native items (Forms, Sites, shortcuts...) have no file content
-      if (!isFolder && mime.startsWith('application/vnd.google-apps.') && export == null) continue;
+      if (!isFolder && mime.startsWith('application/vnd.google-apps.') && export == null) {
+        leftOut++;
+        continue;
+      }
       var name = (f['name'] as String).replaceAll('/', '∕');
       if (export != null) name += export.$2;
-      if (!isSafeRemoteName(name)) continue;
+      if (!isSafeRemoteName(name)) {
+        leftOut++;
+        continue;
+      }
       // Drive allows several items with one name; number the extras
       if (used.contains(name.toLowerCase())) {
         final ext = isFolder ? '' : p.extension(name);
@@ -176,7 +183,36 @@ class GoogleDriveClient implements RemoteClient {
       used.add(name.toLowerCase());
       out.add((name, f));
     }
+    _leftOutById[id] = leftOut;
     return out;
+  }
+
+  /// Per folder id: items its last listing left out (Forms, Sites, shortcuts...).
+  final Map<String, int> _leftOutById = {};
+
+  @override
+  String? moveProblem(String path) {
+    path = _norm(path);
+    final node = _nodes[path];
+    if (node == null) return null;
+    final name = p.posix.basename(path);
+    if (!node.isFolder) {
+      return _exports.containsKey(node.mimeType)
+          ? '"$name" is a Google Docs file: it can be copied (exported), not moved'
+          : null;
+    }
+    final leftOut = _leftOutById[node.id] ?? 0;
+    if (leftOut > 0) {
+      return '"$name" holds $leftOut Google item${leftOut == 1 ? '' : 's'} that can\'t be copied (Forms, Sites, shortcuts...), so it can\'t be moved';
+    }
+    // Google Docs inside: only exports of them would arrive
+    final exports = _nodes.entries
+        .where((e) => p.posix.dirname(e.key) == path && _exports.containsKey(e.value.mimeType))
+        .length;
+    if (exports > 0) {
+      return '"$name" holds $exports Google Docs file${exports == 1 ? '' : 's'}: they can be copied (exported), not moved';
+    }
+    return null;
   }
 
   Future<_DriveNode> _resolve(String path) async {

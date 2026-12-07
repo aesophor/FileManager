@@ -220,6 +220,9 @@ class SftpRemoteClient implements RemoteClient {
   }
 
   @override
+  String? moveProblem(String path) => null; // (deletes child by child: what it didn't list stays)
+
+  @override
   Future<void> chmod(String path, int mode) async {
     if (_sftpClient == null) throw Exception('SFTP not connected');
     await _sftpClient!.setStat(path, SftpFileAttrs(mode: SftpFileMode.value(mode & 0xfff)));

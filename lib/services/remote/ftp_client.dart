@@ -546,6 +546,9 @@ class FtpRemoteClient implements RemoteClient {
   /// SITE CHMOD: not in the FTP standard, but supported by most Unix servers
   /// (vsftpd, ProFTPD, Pure-FTPd, Synology).
   @override
+  String? moveProblem(String path) => null; // (deletes child by child: what it didn't list stays)
+
+  @override
   Future<void> chmod(String path, int mode) async {
     final r = await _cmd('SITE CHMOD ${(mode & 0xfff).toRadixString(8)} $path');
     if (!r.ok) throw FtpException("The server didn't change the permissions: ${r.text} (${r.code})");

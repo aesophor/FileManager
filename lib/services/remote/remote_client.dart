@@ -56,6 +56,12 @@ abstract class RemoteClient {
   /// Sets Unix permission bits (SFTP, FTP via SITE CHMOD); throws
   /// UnsupportedError where the protocol has none (SMB, WebDAV).
   Future<void> chmod(String path, int mode);
+
+  /// Why [path] can't be moved off this storage as copy + delete, from what its
+  /// last listing showed (a folder: items that listing left out, which deleting
+  /// the folder would take along uncopied; a file: one that's only an export).
+  /// Null when nothing is in the way.
+  String? moveProblem(String path);
   /// Total / free space of the volume holding [path], or null when the protocol
   /// can't tell (FTP) or [path] isn't on one volume (the SMB share list).
   Future<RemoteSpace?> getSpace(String path);

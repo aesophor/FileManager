@@ -17,6 +17,23 @@ class WebDavRemoteClient implements RemoteClient {
   
   late HttpClient _httpClient;
 
+  /// Per folder: entries its last listing left out (unsafe names).
+  final Map<String, int> _leftOut = {};
+
+  String _key(String path) {
+    var k = path.startsWith('/') ? path : '/$path';
+    while (k.length > 1 && k.endsWith('/')) {
+      k = k.substring(0, k.length - 1);
+    }
+    return k;
+  }
+
+  @override
+  String? moveProblem(String path) {
+    final n = _leftOut[_key(path)] ?? 0;
+    return n == 0 ? null : '"${path.split('/').last}" holds $n item${n == 1 ? '' : 's'} this app can\'t list, so it can\'t be moved';
+  }
+
   WebDavRemoteClient({
     required this.host,
     required this.port,
@@ -119,6 +136,7 @@ class WebDavRemoteClient implements RemoteClient {
         .where((element) => element.name.local.toLowerCase() == 'response');
 
     final list = <RemoteFileItem>[];
+    var leftOut = 0;
 
     for (final element in responses) {
       final hrefElement = element.children
@@ -187,7 +205,10 @@ class WebDavRemoteClient implements RemoteClient {
           ? href.substring(0, href.length - 1).split('/').last 
           : href.split('/').last;
 
-      if (!isSafeRemoteName(name)) continue;
+      if (!isSafeRemoteName(name)) {
+        leftOut++;
+        continue;
+      }
 
       list.add(RemoteFileItem(
         name: name,
@@ -197,6 +218,7 @@ class WebDavRemoteClient implements RemoteClient {
         modified: modified,
       ));
     }
+    _leftOut[_key(normalizedPath)] = leftOut;
     return list;
   }
 
@@ -230,7 +252,9 @@ class WebDavRemoteClient implements RemoteClient {
       request.headers.set('Authorization', auth);
     }
     final response = await request.close();
-    if (response.statusCode >= 400) {
+    // (207 Multi-Status: some members failed)
+    if (response.statusCode >= 400 || response.statusCode == 207) {
+      await response.drain();
       throw Exception('WebDAV delete error: ${response.statusCode}');
     }
     await response.drain();
@@ -280,7 +304,9 @@ class WebDavRemoteClient implements RemoteClient {
     request.headers.set('Destination', _url(to));
     request.headers.set('Overwrite', 'F');
     final response = await request.close();
-    if (response.statusCode >= 400) {
+    // (207 Multi-Status: some members failed)
+    if (response.statusCode >= 400 || response.statusCode == 207) {
+      await response.drain();
       throw Exception('WebDAV rename error: ${response.statusCode}');
     }
     await response.drain();

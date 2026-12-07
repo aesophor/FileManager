@@ -85,6 +85,17 @@ class SafRemoteClient implements RemoteClient {
   @override
   Future<RemoteSpace?> getSpace(String path) async => null;
 
+  /// Per folder: items its last listing left out (unsafe or repeated names).
+  final Map<String, int> _leftOut = {};
+
+  @override
+  String? moveProblem(String path) {
+    final n = _leftOut[_norm(path)] ?? 0;
+    return n == 0
+        ? null
+        : '"${p.posix.basename(path)}" holds $n item${n == 1 ? '' : 's'} with a repeated or unusable name, so it can\'t be moved';
+  }
+
   @override
   Future<void> chmod(String path, int mode) async =>
       throw UnsupportedError("This protocol doesn't have Unix permissions");
@@ -117,14 +128,17 @@ class SafRemoteClient implements RemoteClient {
     // Fresh listing: drop what was known below this folder
     _drop(path, keepSelf: true);
     final items = <RemoteFileItem>[];
+    var leftOut = 0;
     for (final e in result) {
       final map = Map<String, dynamic>.from(e as Map);
       final name = map['name'] as String;
       // Unsafe names, and a second item with the same name (can't be told
       // apart by path), are left out
-      if (!isSafeRemoteName(name)) continue;
       final childPath = p.posix.join(path, name);
-      if (_nodes.containsKey(childPath)) continue;
+      if (!isSafeRemoteName(name) || _nodes.containsKey(childPath)) {
+        leftOut++;
+        continue;
+      }
       final childIsDir = map['isDirectory'] as bool;
       _put(childPath, (map['path'] as String, childIsDir));
       items.add(RemoteFileItem(
@@ -136,6 +150,7 @@ class SafRemoteClient implements RemoteClient {
       ));
     }
     _listed.add(path);
+    _leftOut[path] = leftOut;
     return items;
   }
 

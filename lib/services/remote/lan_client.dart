@@ -25,6 +25,9 @@ class LanDiscoveredServer {
 /// Paths are `/share/dir/file`; `/` lists the server's shares.
 class LanClient implements RemoteClient {
   @override
+  String? moveProblem(String path) => null; // (deletes child by child: what it didn't list stays)
+
+  @override
   Future<void> chmod(String path, int mode) async =>
       throw UnsupportedError("This protocol doesn't have Unix permissions");
 

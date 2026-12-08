@@ -133,6 +133,7 @@ class RecentFilesSection extends StatelessWidget {
     final corner = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
     final rect = corner & Size.zero;
     PopupMenuItem<String> item(String value, Widget icon, String label, {Color? color}) => PopupMenuItem(
+          height: 40,
           value: value,
           child: Row(children: [
             icon,

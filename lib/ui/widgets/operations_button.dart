@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../providers/file_manager_provider.dart';
 import '../../services/operations_tracker.dart';
+import 'context_menu.dart';
 
 /// Folder view toolbar: copies, moves, compressions, extractions and uploads
 /// in progress (or waiting) that involve this folder's storage. Tap for a
@@ -49,7 +50,8 @@ class OperationsButton extends StatelessWidget {
       context: context,
       // At the right edge of the screen (left > right: the menu is right-aligned)
       position: RelativeRect.fromLTRB(overlay.size.width - 8, origin.dy, 8, 0),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: ContextMenu.shape,
+      elevation: ContextMenu.elevation,
       constraints: const BoxConstraints(minWidth: 260, maxWidth: 320),
       items: [
         PopupMenuItem<void>(

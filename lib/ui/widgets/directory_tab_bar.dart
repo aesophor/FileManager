@@ -3,6 +3,7 @@ import 'package:path/path.dart' as p;
 import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'tab_options_sheet.dart';
+import 'context_menu.dart';
 
 class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
   final FileManagerProvider provider;
@@ -136,8 +137,9 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
             constraints: const BoxConstraints(),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             icon: const Icon(Icons.more_vert, size: 20),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            position: PopupMenuPosition.under,
+            shape: ContextMenu.shape,
+            position: ContextMenu.position,
+            elevation: ContextMenu.elevation,
             onSelected: (value) {
               if (value == 'close_others') {
                 provider.closeOtherTabs();
@@ -146,26 +148,8 @@ class DirectoryTabBar extends StatelessWidget implements PreferredSizeWidget {
               }
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'duplicate',
-                child: Row(
-                  children: [
-                    Icon(Icons.content_copy, size: 18),
-                    SizedBox(width: 10),
-                    Text('Duplicate Tab', style: TextStyle(fontWeight: FontWeight.w500)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'close_others',
-                child: Row(
-                  children: [
-                    Icon(Icons.cancel_outlined, size: 18),
-                    SizedBox(width: 10),
-                    Text('Close Other Tabs', style: TextStyle(fontWeight: FontWeight.w500)),
-                  ],
-                ),
-              ),
+              ContextMenu.item('duplicate', Icons.content_copy, 'Duplicate Tab'),
+              ContextMenu.item('close_others', Icons.cancel_outlined, 'Close Other Tabs'),
             ],
           ),
         ],

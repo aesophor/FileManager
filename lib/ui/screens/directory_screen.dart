@@ -35,6 +35,7 @@ import '../../services/open_with_service.dart';
 import '../../services/remote/remote_paths.dart';
 import '../widgets/info_dialog.dart';
 import 'package:nfile/services/archive_names.dart';
+import '../widgets/context_menu.dart';
 
 class DirectoryScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -1629,11 +1630,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert),
                               tooltip: 'More Actions',
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              position: PopupMenuPosition.under,
-                              elevation: 8,
+                              shape: ContextMenu.shape,
+                              position: ContextMenu.position,
+                              elevation: ContextMenu.elevation,
                               onSelected: (action) async {
                                 if (action == 'select_all') {
                                   provider.selectAll();
@@ -1719,108 +1718,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                       (p) => PinService.isPinned(p),
                                     );
                                 return [
-                                  const PopupMenuItem<String>(
-                                    value: 'select_all',
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.select_all, size: 20),
-                                        SizedBox(width: 12),
-                                        Text(
-                                          'Select All',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  ContextMenu.item('select_all', Icons.select_all, 'Select All'),
                                   // Any selected network file with a cached copy
                                   if (selected.any(provider.isRemoteCached))
-                                    const PopupMenuItem<String>(
-                                      value: 'evict',
-                                      child: Row(
-                                        children: [
-                                          Icon(Icons.cloud_rounded, size: 20),
-                                          SizedBox(width: 12),
-                                          Text(
-                                            'Evict cache',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  const PopupMenuItem<String>(
-                                    value: 'archive',
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.folder_zip_outlined, size: 20),
-                                        SizedBox(width: 12),
-                                        Text(
-                                          'Archive',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const PopupMenuItem<String>(
-                                    value: 'share',
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.share_outlined, size: 20),
-                                        SizedBox(width: 12),
-                                        Text(
-                                          'Share',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  PopupMenuItem<String>(
-                                    value: 'pin_to_top',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          allPinned
-                                              ? Icons.push_pin_rounded
-                                              : Icons.push_pin_outlined,
-                                          size: 20,
-                                          color: allPinned
-                                              ? Colors.orange
-                                              : null,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          allPinned
-                                              ? 'Unpin from Top'
-                                              : 'Pin to Top',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const PopupMenuItem<String>(
-                                    value: 'properties',
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.info_outline, size: 20),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          'Info',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                    ContextMenu.item('evict', Icons.cloud_rounded, 'Evict cache'),
+                                  ContextMenu.item('archive', Icons.folder_zip_outlined, 'Archive'),
+                                  ContextMenu.item('share', Icons.share_outlined, 'Share'),
+                                  ContextMenu.item('pin_to_top', allPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, allPinned ? 'Unpin from Top' : 'Pin to Top', iconColor: allPinned ? Colors.orange : null),
+                                  ContextMenu.item('properties', Icons.info_outline, 'Info'),
                                 ];
                               },
                             ),
@@ -1832,53 +1737,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       PopupMenuButton<String>(
                         icon: const Icon(Icons.add),
                         tooltip: 'Create New',
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        position: PopupMenuPosition.under,
-                        elevation: 8,
+                        shape: ContextMenu.shape,
+                        position: ContextMenu.position,
+                        elevation: ContextMenu.elevation,
                         onSelected: (val) =>
                             _handleMenuAction(context, val, provider),
                         itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'file',
-                            child: Row(
-                              children: [
-                                Icon(Icons.description_outlined, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New File',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'folder',
-                            child: Row(
-                              children: [
-                                Icon(Icons.folder, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New Folder',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'archive',
-                            child: Row(
-                              children: [
-                                Icon(Icons.archive_outlined, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New Archive',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
+                          ContextMenu.item('file', Icons.description_outlined, 'New File'),
+                          ContextMenu.item('folder', Icons.folder, 'New Folder'),
+                          ContextMenu.item('archive', Icons.archive_outlined, 'New Archive'),
                         ],
                       ),
                     ]
@@ -1904,53 +1771,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       PopupMenuButton<String>(
                         icon: const Icon(Icons.add),
                         tooltip: 'Create New',
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        position: PopupMenuPosition.under,
-                        elevation: 8,
+                        shape: ContextMenu.shape,
+                        position: ContextMenu.position,
+                        elevation: ContextMenu.elevation,
                         onSelected: (val) =>
                             _handleMenuAction(context, val, provider),
                         itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'file',
-                            child: Row(
-                              children: [
-                                Icon(Icons.description_outlined, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New File',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'folder',
-                            child: Row(
-                              children: [
-                                Icon(Icons.folder, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New Folder',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'archive',
-                            child: Row(
-                              children: [
-                                Icon(Icons.archive_outlined, size: 20),
-                                SizedBox(width: 12),
-                                Text(
-                                  'New Archive',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ),
+                          ContextMenu.item('file', Icons.description_outlined, 'New File'),
+                          ContextMenu.item('folder', Icons.folder, 'New Folder'),
+                          ContextMenu.item('archive', Icons.archive_outlined, 'New Archive'),
                         ],
                       ),
                     ],

@@ -21,6 +21,7 @@ import '../widgets/batch_rename_dialog.dart';
 import '../widgets/info_dialog.dart';
 import '../widgets/dialog_header.dart';
 import '../../services/open_with_service.dart';
+import '../widgets/context_menu.dart';
 
 enum MediaType { images, videos, audios, documents, archives, downloads, apks, screenshots }
 
@@ -737,43 +738,18 @@ class _MediaCategoryScreenState extends State<MediaCategoryScreen>
                 return PopupMenuButton<MediaSortOrder>(
                   icon: const Icon(Icons.sort),
                   tooltip: 'Sort Options',
+                  shape: ContextMenu.shape,
+                  position: ContextMenu.position,
+                  elevation: ContextMenu.elevation,
                   onSelected: (order) => provider.setSortOrder(order),
                   itemBuilder: (context) => [
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.newest,
-                      checked: provider.sortOrder == MediaSortOrder.newest,
-                      child: const Text('Newest First'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.oldest,
-                      checked: provider.sortOrder == MediaSortOrder.oldest,
-                      child: const Text('Oldest First'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.dateWise,
-                      checked: provider.sortOrder == MediaSortOrder.dateWise,
-                      child: const Text('Date Wise'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.newestGrouped,
-                      checked: provider.sortOrder == MediaSortOrder.newestGrouped,
-                      child: const Text('Newest First (Grouped per month)'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.oldestGrouped,
-                      checked: provider.sortOrder == MediaSortOrder.oldestGrouped,
-                      child: const Text('Oldest First (Grouped per month)'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.sizeLargest,
-                      checked: provider.sortOrder == MediaSortOrder.sizeLargest,
-                      child: const Text('Size (Large First)'),
-                    ),
-                    CheckedPopupMenuItem(
-                      value: MediaSortOrder.sizeSmallest,
-                      checked: provider.sortOrder == MediaSortOrder.sizeSmallest,
-                      child: const Text('Size (Small First)'),
-                    ),
+                    ContextMenu.checked(MediaSortOrder.newest, 'Newest First', checked: provider.sortOrder == MediaSortOrder.newest),
+                    ContextMenu.checked(MediaSortOrder.oldest, 'Oldest First', checked: provider.sortOrder == MediaSortOrder.oldest),
+                    ContextMenu.checked(MediaSortOrder.dateWise, 'Date Wise', checked: provider.sortOrder == MediaSortOrder.dateWise),
+                    ContextMenu.checked(MediaSortOrder.newestGrouped, 'Newest First (Grouped per month)', checked: provider.sortOrder == MediaSortOrder.newestGrouped),
+                    ContextMenu.checked(MediaSortOrder.oldestGrouped, 'Oldest First (Grouped per month)', checked: provider.sortOrder == MediaSortOrder.oldestGrouped),
+                    ContextMenu.checked(MediaSortOrder.sizeLargest, 'Size (Large First)', checked: provider.sortOrder == MediaSortOrder.sizeLargest),
+                    ContextMenu.checked(MediaSortOrder.sizeSmallest, 'Size (Small First)', checked: provider.sortOrder == MediaSortOrder.sizeSmallest),
                   ],
                 );
               },

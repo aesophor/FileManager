@@ -15,6 +15,7 @@ import '../widgets/directory_tab_bar.dart';
 import '../../core/utils.dart';
 import '../widgets/info_dialog.dart';
 import '../../services/open_with_service.dart';
+import '../widgets/context_menu.dart';
 
 class GlobalSearchScreen extends StatefulWidget {
   final String? searchFolderPath;
@@ -515,9 +516,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.more_vert),
                   tooltip: 'More Actions',
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  position: PopupMenuPosition.under,
-                  elevation: 8,
+                  shape: ContextMenu.shape,
+                  position: ContextMenu.position,
+                  elevation: ContextMenu.elevation,
                   onSelected: (action) {
                     if (action == 'select_all') {
                       _selectAll();
@@ -528,36 +529,9 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
                     }
                   },
                   itemBuilder: (context) => [
-                    const PopupMenuItem<String>(
-                      value: 'select_all',
-                      child: Row(
-                        children: [
-                          Icon(Icons.check_box_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Text('Select All', style: TextStyle(fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem<String>(
-                      value: 'share',
-                      child: Row(
-                        children: [
-                          Icon(Icons.share_outlined, size: 20),
-                          SizedBox(width: 12),
-                          Text('Share', style: TextStyle(fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem<String>(
-                      value: 'properties',
-                      child: Row(
-                        children: [
-                          Icon(Icons.info_outline, size: 20),
-                          SizedBox(width: 12),
-                          Text('Info', style: TextStyle(fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
+                    ContextMenu.item('select_all', Icons.check_box_outlined, 'Select All'),
+                    ContextMenu.item('share', Icons.share_outlined, 'Share'),
+                    ContextMenu.item('properties', Icons.info_outline, 'Info'),
                   ],
                 ),
               ]

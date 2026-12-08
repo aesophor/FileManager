@@ -4,6 +4,7 @@ import '../../services/recycle_bin_service.dart';
 import '../../core/utils.dart';
 import '../widgets/dialog_header.dart';
 import 'package:path/path.dart' as p;
+import '../widgets/context_menu.dart';
 
 class RecycleBinScreen extends StatefulWidget {
   const RecycleBinScreen({super.key});
@@ -391,9 +392,9 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                   if (!_isSelectionMode)
                                     PopupMenuButton<String>(
                                       icon: const Icon(Icons.more_vert, size: 20),
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(16)),
-                                      position: PopupMenuPosition.under,
+                                      shape: ContextMenu.shape,
+                                      position: ContextMenu.position,
+                                      elevation: ContextMenu.elevation,
                                       onSelected: (action) async {
                                         if (action == 'restore') {
                                           _selectedIds.clear();
@@ -406,31 +407,8 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                         }
                                       },
                                       itemBuilder: (context) => [
-                                        const PopupMenuItem(
-                                          value: 'restore',
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.restore_rounded, size: 20),
-                                              SizedBox(width: 12),
-                                              Text('Restore',
-                                                  style: TextStyle(fontWeight: FontWeight.w500)),
-                                            ],
-                                          ),
-                                        ),
-                                        const PopupMenuItem(
-                                          value: 'delete',
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.delete_outline,
-                                                  size: 20, color: Colors.redAccent),
-                                              SizedBox(width: 12),
-                                              Text('Delete Permanently',
-                                                  style: TextStyle(
-                                                      color: Colors.redAccent,
-                                                      fontWeight: FontWeight.w500)),
-                                            ],
-                                          ),
-                                        ),
+                                        ContextMenu.item('restore', Icons.restore_rounded, 'Restore'),
+                                        ContextMenu.destructive('delete', Icons.delete_outline, 'Delete Permanently'),
                                       ],
                                     ),
                                 ],

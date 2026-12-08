@@ -12,6 +12,7 @@ import '../../models/drag_payload.dart';
 import '../../services/root_shizuku_service.dart';
 import 'drag_drop_action_dialog.dart';
 import 'package:flutter/services.dart';
+import 'context_menu.dart';
 
 class BreadcrumbSegment {
   final String name;
@@ -867,7 +868,9 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
               PopupMenuButton<String>(
                 tooltip: 'File type',
                 // Under the bar: all six fit on a 720 px screen
-                position: PopupMenuPosition.under,
+                position: ContextMenu.position,
+                shape: ContextMenu.shape,
+                elevation: ContextMenu.elevation,
                 icon: Icon(
                   Icons.filter_list_rounded,
                   size: 20,
@@ -884,24 +887,7 @@ class _NFileAddressBarState extends State<NFileAddressBar> {
                 ),
                 itemBuilder: (context) => [
                   for (final filter in searchFilters)
-                    // (Not CheckedPopupMenuItem: its 56 px rows don't fit six
-                    // on a 720 px screen)
-                    PopupMenuItem(
-                      value: filter,
-                      height: 40,
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 24,
-                            child: provider.activeTab.searchFilter == filter
-                                ? Icon(Icons.check, size: 20, color: theme.colorScheme.primary)
-                                : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(filter),
-                        ],
-                      ),
-                    ),
+                    ContextMenu.checked(filter, filter, checked: provider.activeTab.searchFilter == filter),
                 ],
               ),
 

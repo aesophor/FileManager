@@ -11,6 +11,7 @@ import 'markdown_viewer_screen.dart';
 import '../../services/intent_handler_service.dart';
 import '../widgets/dialog_header.dart';
 import '../../services/root_shizuku_service.dart';
+import '../widgets/context_menu.dart';
 
 class CodeTextEditingController extends TextEditingController {
   String language;
@@ -611,6 +612,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
             tooltip: 'More Options',
+            shape: ContextMenu.shape,
+            position: ContextMenu.position,
+            elevation: ContextMenu.elevation,
             onSelected: (value) async {
               if (value == 'html_preview') {
                 if (context.mounted) {
@@ -655,39 +659,15 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
             },
             itemBuilder: (context) => [
               if (isHtml)
-                const PopupMenuItem(
-                  value: 'html_preview',
-                  child: Row(children: [Icon(Icons.public, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('HTML Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
-                ),
+                ContextMenu.item('html_preview', Icons.public, 'HTML Preview', color: Colors.blueAccent),
               if (isMd)
-                const PopupMenuItem(
-                  value: 'md_preview',
-                  child: Row(children: [Icon(Icons.article_outlined, size: 18, color: Colors.blueAccent), SizedBox(width: 12), Text('Markdown Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.blueAccent))]),
-                ),
-              PopupMenuItem(
-                value: 'reset_zoom',
-                child: Row(children: [const Icon(Icons.zoom_in, size: 18), const SizedBox(width: 12), Text('Default Zoom (${_fontSize.toInt()}pt)')]),
-              ),
-              PopupMenuItem(
-                value: 'lock_zoom',
-                child: Row(children: [Icon(_zoomLocked ? Icons.lock_outline : Icons.lock_open, size: 18), const SizedBox(width: 12), Text(_zoomLocked ? 'Unlock Zoom' : 'Lock Zoom')]),
-              ),
-              PopupMenuItem(
-                value: 'word_wrap',
-                child: Row(children: [Icon(_wordWrap ? Icons.format_align_justify : Icons.format_align_left, size: 18), const SizedBox(width: 12), Text(_wordWrap ? 'Word Wrap: ON' : 'Word Wrap: OFF')]),
-              ),
-              PopupMenuItem(
-                value: 'read_only',
-                child: Row(children: [Icon(_readOnly ? Icons.lock_outline : Icons.edit_outlined, size: 18), const SizedBox(width: 12), Text(_readOnly ? 'Edit Lock: ON' : 'Edit Lock: OFF')]),
-              ),
-              PopupMenuItem(
-                value: 'toggle_line_numbers',
-                child: Row(children: [Icon(_showLineNumbers ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18), const SizedBox(width: 12), Text(_showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers')]),
-              ),
-              PopupMenuItem(
-                value: 'syntax',
-                child: Row(children: [const Icon(Icons.code, size: 18), const SizedBox(width: 12), Text('Syntax ($_selectedLanguage)')]),
-              ),
+                ContextMenu.item('md_preview', Icons.article_outlined, 'Markdown Preview', color: Colors.blueAccent),
+              ContextMenu.item('reset_zoom', Icons.zoom_in, 'Default Zoom (${_fontSize.toInt()}pt)'),
+              ContextMenu.item('lock_zoom', _zoomLocked ? Icons.lock_outline : Icons.lock_open, _zoomLocked ? 'Unlock Zoom' : 'Lock Zoom'),
+              ContextMenu.item('word_wrap', _wordWrap ? Icons.format_align_justify : Icons.format_align_left, _wordWrap ? 'Word Wrap: ON' : 'Word Wrap: OFF'),
+              ContextMenu.item('read_only', _readOnly ? Icons.lock_outline : Icons.edit_outlined, _readOnly ? 'Edit Lock: ON' : 'Edit Lock: OFF'),
+              ContextMenu.item('toggle_line_numbers', _showLineNumbers ? Icons.visibility_off_outlined : Icons.visibility_outlined, _showLineNumbers ? 'Hide Line Numbers' : 'Show Line Numbers'),
+              ContextMenu.item('syntax', Icons.code, 'Syntax ($_selectedLanguage)'),
             ],
           ),
         ],

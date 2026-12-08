@@ -7,6 +7,7 @@ import 'widgets/app_list_tab.dart';
 import 'widgets/backup_list_tab.dart';
 import 'widgets/app_options_sheet.dart';
 import 'widgets/app_batch_action_bar.dart';
+import '../../widgets/context_menu.dart';
 
 class AppManagerScreen extends StatefulWidget {
   const AppManagerScreen({super.key});
@@ -261,27 +262,18 @@ class _AppManagerScreenState extends State<AppManagerScreen> with SingleTickerPr
                       ),
                       child: const Icon(Icons.sort_rounded, size: 22),
                     ),
+                    shape: ContextMenu.shape,
+                    position: ContextMenu.position,
+                    elevation: ContextMenu.elevation,
                     onSelected: (val) {
                       setState(() {
                         _sortBy = val;
                       });
                     },
                     itemBuilder: (context) => [
-                      CheckedPopupMenuItem(
-                        value: 'size',
-                        checked: _sortBy == 'size',
-                        child: const Text('Sort by Size'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: 'name',
-                        checked: _sortBy == 'name',
-                        child: const Text('Sort Alphabetically'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: 'date',
-                        checked: _sortBy == 'date',
-                        child: Text(_tabController.index == 2 ? 'Sort by Backup Date' : 'Sort by Install Date'),
-                      ),
+                      ContextMenu.checked('size', 'Sort by Size', checked: _sortBy == 'size'),
+                      ContextMenu.checked('name', 'Sort Alphabetically', checked: _sortBy == 'name'),
+                      ContextMenu.checked('date', _tabController.index == 2 ? 'Sort by Backup Date' : 'Sort by Install Date', checked: _sortBy == 'date'),
                     ],
                   ),
                 ],

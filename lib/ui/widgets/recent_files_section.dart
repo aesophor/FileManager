@@ -11,8 +11,8 @@ import '../../services/open_with_service.dart';
 import 'collapsible_section.dart';
 import 'file_action_dialogs.dart';
 import 'file_item.dart';
-import 'nfile_icon.dart';
 import 'info_dialog.dart';
+import 'context_menu.dart';
 
 class RecentFilesSection extends StatelessWidget {
   /// Card width; the preview is a square of this size.
@@ -132,26 +132,16 @@ class RecentFilesSection extends StatelessWidget {
     // (it's moved up / left only as far as needed to stay on screen)
     final corner = box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
     final rect = corner & Size.zero;
-    PopupMenuItem<String> item(String value, Widget icon, String label, {Color? color}) => PopupMenuItem(
-          height: 40,
-          value: value,
-          child: Row(children: [
-            icon,
-            const SizedBox(width: 12),
-            Text(label, style: TextStyle(fontWeight: FontWeight.w500, color: color)),
-          ]),
-        );
     final action = await showMenu<String>(
       context: cardContext,
       position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 8,
+      shape: ContextMenu.shape,
+      elevation: ContextMenu.elevation,
       items: [
-        item('show_in_location', const NfileIcon(Icons.folder_open, size: 20), 'Open enclosing folder'),
-        item('open_with', const Icon(Icons.open_in_new, size: 20), 'Open with'),
-        item('info', const NfileIcon(Icons.info_outline, size: 20), 'Info'),
-        item('delete', const NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), 'Delete',
-            color: Colors.redAccent),
+        ContextMenu.item('show_in_location', Icons.folder_open, 'Open enclosing folder'),
+        ContextMenu.item('open_with', Icons.open_in_new, 'Open with'),
+        ContextMenu.item('info', Icons.info_outline, 'Info'),
+        ContextMenu.destructive('delete', Icons.delete_outline, 'Delete'),
       ],
     );
     if (action == null || !cardContext.mounted) return;

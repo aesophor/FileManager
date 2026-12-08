@@ -9,6 +9,7 @@ import 'file_operation_progress_dialog.dart';
 import 'batch_rename_dialog.dart';
 import 'info_dialog.dart';
 import '../../services/folder_share_service.dart';
+import 'context_menu.dart';
 
 class SelectionActionBar extends StatelessWidget {
   final FileManagerProvider provider;
@@ -116,9 +117,9 @@ class SelectionActionBar extends StatelessWidget {
                   ],
                 ],
               ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              position: PopupMenuPosition.under,
-              elevation: 8,
+              shape: ContextMenu.shape,
+              position: ContextMenu.position,
+              elevation: ContextMenu.elevation,
               onSelected: (action) async {
                 if (action == 'archive') {
                   final res = await CreateArchiveDialog.show(
@@ -181,61 +182,12 @@ class SelectionActionBar extends StatelessWidget {
                 final selected = provider.selectedPaths.toList();
                 final allPinned = selected.isNotEmpty && selected.every((p) => PinService.isPinned(p));
                 return [
-                        const PopupMenuItem(
-                    value: 'archive',
-                    child: Row(
-                      children: [
-                        Icon(Icons.folder_zip_outlined, size: 20),
-                        SizedBox(width: 12),
-                        Text('Archive', style: TextStyle(fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
+                  ContextMenu.item('archive', Icons.folder_zip_outlined, 'Archive'),
                   if (hasClipboard)
-                    const PopupMenuItem(
-                      value: 'paste',
-                      child: Row(
-                        children: [
-                          Icon(Icons.content_paste, size: 20),
-                          SizedBox(width: 12),
-                          Text('Paste Here', style: TextStyle(fontWeight: FontWeight.w500)),
-                        ],
-                      ),
-                    ),
-                        const PopupMenuItem(
-                    value: 'share',
-                    child: Row(
-                      children: [
-                        Icon(Icons.share_outlined, size: 20),
-                        SizedBox(width: 12),
-                        Text('Share', style: TextStyle(fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'select_all',
-                    child: Row(
-                      children: [
-                        Icon(Icons.check_box_outlined, size: 20),
-                        SizedBox(width: 12),
-                        Text('Select All', style: TextStyle(fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'pin_to_top',
-                    child: Row(
-                      children: [
-                        Icon(
-                          allPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                          size: 20,
-                          color: allPinned ? Colors.orange : null,
-                        ),
-                        const SizedBox(width: 12),
-                        Text(allPinned ? 'Unpin from Top' : 'Pin to Top', style: const TextStyle(fontWeight: FontWeight.w500)),
-                      ],
-                    ),
-                  ),
+                    ContextMenu.item('paste', Icons.content_paste, 'Paste Here'),
+                  ContextMenu.item('share', Icons.share_outlined, 'Share'),
+                  ContextMenu.item('select_all', Icons.check_box_outlined, 'Select All'),
+                  ContextMenu.item('pin_to_top', allPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, allPinned ? 'Unpin from Top' : 'Pin to Top', iconColor: allPinned ? Colors.orange : null),
                 ];
               },
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/widgets/context_menu.dart';
 
 class AppTheme {
   static final _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
@@ -104,10 +105,10 @@ class AppTheme {
       ),
       popupMenuTheme: PopupMenuThemeData(
         surfaceTintColor: Colors.transparent,
-        elevation: 12.0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16.0 * 1.5),
-        ),
+        // Same look for every menu, also ones that don't set it themselves
+        elevation: ContextMenu.elevation,
+        shape: ContextMenu.shape,
+        position: ContextMenu.position,
         color: light ? Color.alphaBlend(cardColor.withAlpha(180), Colors.white) : Color.alphaBlend(cardColor.withAlpha(180), Colors.black),
       ),
       // Swipe toasts away sideways, not down

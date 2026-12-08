@@ -15,6 +15,7 @@ import 'archive_viewer_screen.dart';
 import 'document_viewer_screen.dart';
 import '../widgets/dialog_header.dart';
 import 'database_reader_screen.dart';
+import '../widgets/context_menu.dart';
 
 class VaultExplorerScreen extends StatefulWidget {
   final VaultKey vault;
@@ -855,7 +856,9 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 Icons.more_vert_rounded,
                 color: theme.colorScheme.onSurface.withOpacity(0.6),
               ),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: ContextMenu.shape,
+              position: ContextMenu.position,
+              elevation: ContextMenu.elevation,
               onSelected: (val) {
                 if (val == 'unlock') {
                   _unlockFile(rec);
@@ -866,44 +869,10 @@ class _VaultExplorerScreenState extends State<VaultExplorerScreen> {
                 }
               },
               itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: 'unlock',
-                  child: Row(
-                    children: [
-                      Icon(Icons.lock_open, size: 18),
-                      SizedBox(width: 10),
-                      Text('Restore (Unhide)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'info',
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline, size: 18),
-                      SizedBox(width: 10),
-                      Text('Details', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
+                ContextMenu.item('unlock', Icons.lock_open, 'Restore (Unhide)'),
+                ContextMenu.item('info', Icons.info_outline, 'Details'),
                 const PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_outline, size: 18, color: theme.colorScheme.error),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Delete Permanently',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.error,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ContextMenu.item('delete', Icons.delete_outline, 'Delete Permanently', color: theme.colorScheme.error),
               ],
             ),
           ),

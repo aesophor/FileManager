@@ -9,6 +9,7 @@ import '../../services/archive_service.dart';
 import '../../services/native_archive_service.dart';
 import '../widgets/dialog_header.dart';
 import 'internal_file_picker_screen.dart';
+import '../widgets/context_menu.dart';
 
 class ArchiveItem {
   final String name;
@@ -658,25 +659,16 @@ class _ArchiveViewerScreenState extends State<ArchiveViewerScreen> {
                                     ),
                                     PopupMenuButton<String>(
                                       icon: const Icon(Icons.more_vert, size: 22),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                                      position: PopupMenuPosition.under,
-                                      elevation: 8,
+                                      shape: ContextMenu.shape,
+                                      position: ContextMenu.position,
+                                      elevation: ContextMenu.elevation,
                                       onSelected: (action) {
                                         if (action == 'extract') {
                                           _extractItemOut(item);
                                         }
                                       },
                                       itemBuilder: (context) => [
-                                        PopupMenuItem(
-                                          value: 'extract',
-                                          child: Row(
-                                            children: [
-                                              Icon(Icons.file_download_outlined, size: 20, color: theme.colorScheme.primary),
-                                              const SizedBox(width: 12),
-                                              const Text('Extract to Current Folder', style: TextStyle(fontWeight: FontWeight.w500)),
-                                            ],
-                                          ),
-                                        ),
+                                        ContextMenu.item('extract', Icons.file_download_outlined, 'Extract to Current Folder', iconColor: theme.colorScheme.primary),
                                       ],
                                     ),
                                   ],

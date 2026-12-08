@@ -13,6 +13,7 @@ import '../../services/remote/remote_paths.dart';
 import '../../providers/file_manager_provider.dart';
 import 'info_dialog.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import 'context_menu.dart';
 
 class FileItem extends StatelessWidget {
   final FileItemModel file;
@@ -173,9 +174,9 @@ class FileItem extends StatelessWidget {
               if (!context.select<FileManagerProvider, bool>((p) => p.hideActionMenuButtons))
                 PopupMenuButton<String>(
                   icon: const NfileIcon(Icons.more_vert, size: 22),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  position: PopupMenuPosition.under,
-                  elevation: 8,
+                  shape: ContextMenu.shape,
+                  position: ContextMenu.position,
+                  elevation: ContextMenu.elevation,
                   onSelected: (action) {
                     // Info is handled here so it works on every screen using this item
                     if (action == 'info') {
@@ -188,28 +189,22 @@ class FileItem extends StatelessWidget {
                   },
                   itemBuilder: (context) {
                     return [
-                      const PopupMenuItem(height: 40, value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with', style: TextStyle(fontWeight: FontWeight.w500))])),
+                      ContextMenu.item('open_with', Icons.open_in_new, 'Open with'),
                       // Network file with a cached copy: delete the copy (the file stays on the server)
                       if (context.read<FileManagerProvider>().isRemoteCached(file.path))
-                        const PopupMenuItem(height: 40, value: 'evict', child: Row(children: [Icon(Icons.cloud_rounded, size: 20), SizedBox(width: 12), Text('Evict cache', style: TextStyle(fontWeight: FontWeight.w500))])),
+                        ContextMenu.item('evict', Icons.cloud_rounded, 'Evict cache'),
                       // "Edit" in the built-in text editor; hidden when that editor is turned off
                       if (showShowInLocationOption)
-                        const PopupMenuItem(height: 40, 
-                          value: 'show_in_location',
-                          child: Row(children: [NfileIcon(Icons.folder_open, size: 20), SizedBox(width: 12), Text('Show in location', style: TextStyle(fontWeight: FontWeight.w500))]),
-                        ),
+                        ContextMenu.item('show_in_location', Icons.folder_open, 'Show in location'),
                       if (isArchive)
-                        const PopupMenuItem(height: 40, value: 'extract', child: Row(children: [NfileIcon(Icons.archive_outlined, size: 20), SizedBox(width: 12), Text('Extract', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'share', child: Row(children: [Icon(Icons.share_outlined, size: 20), SizedBox(width: 12), Text('Share', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, 
-                        value: 'delete',
-                        child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
-                      ),
+                        ContextMenu.item('extract', Icons.archive_outlined, 'Extract'),
+                      ContextMenu.item('archive', Icons.folder_zip_outlined, 'Archive'),
+                      ContextMenu.item('share', Icons.share_outlined, 'Share'),
+                      ContextMenu.item('copy', Icons.content_copy, 'Copy'),
+                      ContextMenu.item('cut', Icons.content_cut, 'Cut'),
+                      ContextMenu.item('rename', Icons.edit_outlined, 'Rename'),
+                      ContextMenu.item('info', Icons.info_outline, 'Info'),
+                      ContextMenu.destructive('delete', Icons.delete_outline, 'Delete'),
                     ];
                   },
                 )

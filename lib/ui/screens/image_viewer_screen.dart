@@ -16,6 +16,7 @@ import '../../services/save_copy_service.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/info_dialog.dart';
 import '../../services/preferences_service.dart';
+import '../widgets/context_menu.dart';
 
 final Uint8List _kTransparentImage = Uint8List.fromList([
   0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
@@ -366,12 +367,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                     tooltip: 'More options',
                     icon: const Icon(Icons.more_vert, color: Colors.white),
                     onSelected: _onMenu,
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'use_as', child: Row(children: [Icon(Icons.wallpaper, size: 20), SizedBox(width: 12), Text('Use as')])),
-                      PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with')])),
-                      PopupMenuItem(value: 'move', child: Row(children: [Icon(Icons.drive_file_move_outline, size: 20), SizedBox(width: 12), Text('Move to')])),
-                      PopupMenuItem(value: 'copy', child: Row(children: [Icon(Icons.file_copy_outlined, size: 20), SizedBox(width: 12), Text('Copy to')])),
-                      PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info')])),
+                    shape: ContextMenu.shape,
+                    position: ContextMenu.position,
+                    elevation: ContextMenu.elevation,
+                    itemBuilder: (_) => [
+                      ContextMenu.item('use_as', Icons.wallpaper, 'Use as'),
+                      ContextMenu.item('open_with', Icons.open_in_new, 'Open with'),
+                      ContextMenu.item('move', Icons.drive_file_move_outline, 'Move to'),
+                      ContextMenu.item('copy', Icons.file_copy_outlined, 'Copy to'),
+                      ContextMenu.item('info', Icons.info_outline, 'Info'),
                     ],
                   ),
                 ],

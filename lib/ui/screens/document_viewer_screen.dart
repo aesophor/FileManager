@@ -19,6 +19,7 @@ import '../../services/save_copy_service.dart';
 import '../widgets/fast_scrollbar.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/info_dialog.dart';
+import '../widgets/context_menu.dart';
 
 class DocumentViewerScreen extends StatefulWidget {
   final String filePath;
@@ -808,13 +809,16 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen> {
               tooltip: 'More options',
               icon: const Icon(Icons.more_vert),
               onSelected: _onPdfMenu,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'find', child: Row(children: [Icon(Icons.search, size: 20), SizedBox(width: 12), Text('Find in file')])),
-                PopupMenuItem(value: 'open_with', child: Row(children: [Icon(Icons.open_in_new, size: 20), SizedBox(width: 12), Text('Open with')])),
-                PopupMenuItem(value: 'move', child: Row(children: [Icon(Icons.drive_file_move_outline, size: 20), SizedBox(width: 12), Text('Move to')])),
-                PopupMenuItem(value: 'copy', child: Row(children: [Icon(Icons.file_copy_outlined, size: 20), SizedBox(width: 12), Text('Copy to')])),
-                PopupMenuItem(value: 'display', child: Row(children: [Icon(Icons.tune, size: 20), SizedBox(width: 12), Text('Display settings')])),
-                PopupMenuItem(value: 'info', child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info')])),
+              shape: ContextMenu.shape,
+              position: ContextMenu.position,
+              elevation: ContextMenu.elevation,
+              itemBuilder: (_) => [
+                ContextMenu.item('find', Icons.search, 'Find in file'),
+                ContextMenu.item('open_with', Icons.open_in_new, 'Open with'),
+                ContextMenu.item('move', Icons.drive_file_move_outline, 'Move to'),
+                ContextMenu.item('copy', Icons.file_copy_outlined, 'Copy to'),
+                ContextMenu.item('display', Icons.tune, 'Display settings'),
+                ContextMenu.item('info', Icons.info_outline, 'Info'),
               ],
             ),
           ] else

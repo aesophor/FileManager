@@ -10,6 +10,7 @@ import '../../services/app_manager_service.dart';
 import 'package:path/path.dart' as p;
 import 'info_dialog.dart';
 import 'dart:typed_data';
+import 'context_menu.dart';
 
 class FolderGridItem extends StatelessWidget {
   final FileItemModel folder;
@@ -252,9 +253,9 @@ class FolderGridItem extends StatelessWidget {
                   child: PopupMenuButton<String>(
                   padding: EdgeInsets.zero,
                   icon: const NfileIcon(Icons.more_vert, size: 20),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  position: PopupMenuPosition.under,
-                  elevation: 8,
+                  shape: ContextMenu.shape,
+                  position: ContextMenu.position,
+                  elevation: ContextMenu.elevation,
                   onSelected: (action) {
                     // Info is handled here so it works on every screen using this item
                     if (action == 'info') {
@@ -265,16 +266,13 @@ class FolderGridItem extends StatelessWidget {
                   },
                   itemBuilder: (context) {
                     return [
-                      const PopupMenuItem(height: 40, value: 'archive', child: Row(children: [NfileIcon(Icons.folder_zip_outlined, size: 20), SizedBox(width: 12), Text('Archive', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'share', child: Row(children: [Icon(Icons.share_outlined, size: 20), SizedBox(width: 12), Text('Share', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'copy', child: Row(children: [NfileIcon(Icons.content_copy, size: 20), SizedBox(width: 12), Text('Copy', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'cut', child: Row(children: [NfileIcon(Icons.content_cut, size: 20), SizedBox(width: 12), Text('Cut', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'rename', child: Row(children: [NfileIcon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Rename', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, value: 'info', child: Row(children: [NfileIcon(Icons.info_outline, size: 20), SizedBox(width: 12), Text('Info', style: TextStyle(fontWeight: FontWeight.w500))])),
-                      const PopupMenuItem(height: 40, 
-                        value: 'delete',
-                        child: Row(children: [NfileIcon(Icons.delete_outline, size: 20, color: Colors.redAccent), SizedBox(width: 12), Text('Delete', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w500))]),
-                      ),
+                      ContextMenu.item('archive', Icons.folder_zip_outlined, 'Archive'),
+                      ContextMenu.item('share', Icons.share_outlined, 'Share'),
+                      ContextMenu.item('copy', Icons.content_copy, 'Copy'),
+                      ContextMenu.item('cut', Icons.content_cut, 'Cut'),
+                      ContextMenu.item('rename', Icons.edit_outlined, 'Rename'),
+                      ContextMenu.item('info', Icons.info_outline, 'Info'),
+                      ContextMenu.destructive('delete', Icons.delete_outline, 'Delete'),
                     ];
                   },
                 ),

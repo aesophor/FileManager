@@ -284,7 +284,8 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
 
             // Live Preview Box
             Container(
-              height: 120,
+              // As tall as its rows, up to 120 px (then it scrolls)
+              constraints: const BoxConstraints(maxHeight: 120),
               decoration: BoxDecoration(
                 color: theme.colorScheme.onSurface.withOpacity(0.04),
                 borderRadius: BorderRadius.circular(16),
@@ -293,6 +294,7 @@ class _BatchRenameDialogState extends State<BatchRenameDialog> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: ListView.separated(
+                  shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   itemCount: widget.selectedPaths.length,
                   separatorBuilder: (context, index) => Divider(

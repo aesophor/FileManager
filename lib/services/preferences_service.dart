@@ -370,6 +370,16 @@ class PreferencesService {
   static const String _keyDefaultOpenActionPrefix = 'default_open_action_';
   static const String _keySkipOpenWithDialog = 'skip_open_with_dialog';
 
+  static const String _keyRemoteCacheEnabled = 'remote_cache_enabled';
+
+  /// Settings > Remote Storage Cache > Cache Remote Files: off, every open
+  /// downloads the file again and only the last opened copy is kept.
+  static bool getRemoteCacheEnabled() => _prefs?.getBool(_keyRemoteCacheEnabled) ?? true;
+
+  static Future<void> saveRemoteCacheEnabled(bool enabled) async {
+    await _prefs?.setBool(_keyRemoteCacheEnabled, enabled);
+  }
+
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
   /// Settings > Hybrid Cloud Storage > Cache Size: MB of downloaded remote files

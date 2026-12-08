@@ -4236,10 +4236,11 @@ class FileManagerProvider extends ChangeNotifier {
     final size = _knownRemoteSize(path);
 
     // Cached copy of the same version (size and server time match): no download
+    // (Cache off in Settings: always download)
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
     final cached = File(local);
-    if (ours && _isFreshCopy(cached, size, modified)) {
+    if (ours && PreferencesService.getRemoteCacheEnabled() && _isFreshCopy(cached, size, modified)) {
       try {
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
@@ -4801,7 +4802,9 @@ class FileManagerProvider extends ChangeNotifier {
   /// and files not opened within the retention period go regardless; [keep]
   /// (the file being opened) stays. Copy / move staging folders go after a day.
   void _trimRemoteCache(Directory cacheRoot, {String? keep}) {
-    final limit = PreferencesService.getRemoteCacheLimitMB() * 1024 * 1024;
+    // Cache off: only the file being opened stays
+    final limit =
+        PreferencesService.getRemoteCacheEnabled() ? PreferencesService.getRemoteCacheLimitMB() * 1024 * 1024 : 0;
     final retentionDays = PreferencesService.getRemoteCacheRetentionDays();
     final expiry = retentionDays > 0 ? DateTime.now().subtract(Duration(days: retentionDays)) : null;
     Future(() async {

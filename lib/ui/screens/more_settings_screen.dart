@@ -1007,6 +1007,17 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
     );
   }
 
+  /// Off: the copies past the last opened one are deleted now.
+  Future<void> _toggleCache() async {
+    await PreferencesService.saveRemoteCacheEnabled(!PreferencesService.getRemoteCacheEnabled());
+    if (!mounted) return;
+    setState(() {});
+    await context.read<FileManagerProvider>().trimRemoteCacheNow();
+    // The trim runs in the background; show the new size once done
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (mounted) setState(() {});
+  }
+
   Future<void> _clearCache() async {
     final provider = context.read<FileManagerProvider>();
     final size = await provider.remoteCacheBytes();
@@ -1062,19 +1073,30 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
               builder: (context, snap) => Column(
                 children: [
                   SettingsTile(
-                    icon: Icons.cached_rounded,
-                    title: 'Cache Size',
-                    subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
-                        '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}',
-                    onTap: _editCacheLimit,
+                    icon: Icons.cloud_download_outlined,
+                    title: 'Cache Remote Files',
+                    subtitle: PreferencesService.getRemoteCacheEnabled()
+                        ? 'Opened files are kept and reopen without downloading'
+                        : 'Every open downloads the file again; only the last one is kept',
+                    value: PreferencesService.getRemoteCacheEnabled(),
+                    onTap: _toggleCache,
                   ),
-                  SettingsTile(
-                    icon: Icons.history_rounded,
-                    title: 'Retention Period',
-                    subtitle: '${_retentionLabel(PreferencesService.getRemoteCacheRetentionDays())}'
-                        ' · files unused for longer are evicted automatically',
-                    onTap: _editRetention,
-                  ),
+                  if (PreferencesService.getRemoteCacheEnabled()) ...[
+                    SettingsTile(
+                      icon: Icons.cached_rounded,
+                      title: 'Cache Size',
+                      subtitle: '${_cacheLabel(PreferencesService.getRemoteCacheLimitMB())}'
+                          '${snap.hasData ? ' · ${FileUtils.formatBytes(snap.data!, 1)} used' : ''}',
+                      onTap: _editCacheLimit,
+                    ),
+                    SettingsTile(
+                      icon: Icons.history_rounded,
+                      title: 'Retention Period',
+                      subtitle: '${_retentionLabel(PreferencesService.getRemoteCacheRetentionDays())}'
+                          ' · files unused for longer are evicted automatically',
+                      onTap: _editRetention,
+                    ),
+                  ],
                   SettingsTile(
                     icon: Icons.delete_sweep_outlined,
                     title: 'Clear Cache Now',

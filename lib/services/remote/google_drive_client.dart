@@ -101,6 +101,20 @@ class GoogleDriveClient implements RemoteClient {
   /// added by someone else within this time can get a second item of that name.
   static const listingTrust = Duration(seconds: 60);
 
+  /// The folder in "/" that shows My Drive's Trash (not a Drive folder).
+  static const trashName = 'Trash';
+  static const _trashId = '__trash__';
+
+  /// Whether [path] is the Trash folder or inside it.
+  static bool isTrashPath(String path) {
+    final n = _norm(path);
+    return n == '/$trashName' || n.startsWith('/$trashName/');
+  }
+
+  static void _noTrashChanges(String path) {
+    if (isTrashPath(path)) throw Exception('The Trash can\'t be changed: restore items first');
+  }
+
   /// Most paths remembered (about 150 bytes each, so ~3 MB). Past it all are
   /// forgotten, and folders are listed again as they're needed.
   static int maxCachedPaths = 20000;
@@ -253,25 +267,35 @@ class GoogleDriveClient implements RemoteClient {
       Uri.parse('$base$path').replace(queryParameters: query);
 
   /// Children of folder [id], named as shown here (duplicates numbered, '/' replaced).
-  Future<List<(String, Map<String, dynamic>)>> _children(String id) async {
+  /// [inTrash]: a folder inside the Trash (its items are trashed too).
+  /// [top]: My Drive itself, where the name of the Trash folder is taken (a
+  /// real folder of that name is shown numbered, "Trash (2)").
+  Future<List<(String, Map<String, dynamic>)>> _children(String id, {bool inTrash = false, bool top = false}) async {
     final files = <Map<String, dynamic>>[];
     String? page;
     do {
       final res = await _json(
         'GET',
         _uri(_api, '/files', {
-          'q': "'$id' in parents and trashed = false",
-          'fields': 'nextPageToken, files(id, name, mimeType, size, modifiedTime, md5Checksum)',
+          'q': id == _trashId
+              ? "trashed = true and 'me' in owners"
+              : inTrash
+                  ? "'$id' in parents"
+                  : "'$id' in parents and trashed = false",
+          'fields': 'nextPageToken, files(id, name, mimeType, size, modifiedTime, md5Checksum, explicitlyTrashed)',
           'pageSize': '1000',
           'orderBy': 'folder,name',
           if (page != null) 'pageToken': page,
         }),
       );
-      files.addAll((res['files'] as List).cast<Map<String, dynamic>>());
+      // The Trash: what was trashed itself, not the contents of trashed folders
+      files.addAll((res['files'] as List)
+          .cast<Map<String, dynamic>>()
+          .where((f) => id != _trashId || f['explicitlyTrashed'] != false));
       page = res['nextPageToken'] as String?;
     } while (page != null);
 
-    final used = <String>{};
+    final used = <String>{if (top) trashName.toLowerCase()};
     final out = <(String, Map<String, dynamic>)>[];
     var leftOut = 0;
     for (final f in files) {
@@ -378,7 +402,7 @@ class GoogleDriveClient implements RemoteClient {
       var path = '/';
       var parent = rootId;
       for (final child in chain.reversed) {
-        final hit = (await _children(parent)).where((c) => c.$2['id'] == child).firstOrNull;
+        final hit = (await _children(parent, top: parent == rootId)).where((c) => c.$2['id'] == child).firstOrNull;
         if (hit == null) return null;
         path = p.posix.join(path, hit.$1);
         _nodes[path] = _DriveNode(child, hit.$2['mimeType'] as String);
@@ -413,7 +437,7 @@ class GoogleDriveClient implements RemoteClient {
     final dir = await _resolve(path);
     final started = DateTime.now();
     final edits = _cache.edits;
-    final children = await _children(dir.id);
+    final children = await _children(dir.id, inTrash: isTrashPath(path), top: path == '/');
     _cache.biggestFolder = max(_cache.biggestFolder, children.length);
     final fresh = {for (final (name, f) in children) p.posix.join(path, name): f['id'] as String};
     // Changed through another client (upload lane) while this listing ran:
@@ -423,7 +447,8 @@ class GoogleDriveClient implements RemoteClient {
       // Gone, or now another item under that name (replaced elsewhere): its
       // contents and listing are stale too
       final stale = _nodes.entries
-          .where((e) => e.key != path && p.posix.dirname(e.key) == path && fresh[e.key] != e.value.id)
+          .where((e) =>
+              e.key != path && e.key != '/$trashName' && p.posix.dirname(e.key) == path && fresh[e.key] != e.value.id)
           .map((e) => e.key)
           .toList();
       stale.forEach(_forget);
@@ -445,7 +470,34 @@ class GoogleDriveClient implements RemoteClient {
         modified: DateTime.tryParse('${f['modifiedTime']}')?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
       ));
     }
+    if (path == '/') {
+      // My Drive's Trash, as a folder at the top
+      _nodes['/$trashName'] = const _DriveNode(_trashId, _folderMime);
+      items.add(RemoteFileItem(
+          name: trashName, path: '/$trashName', isDirectory: true, size: 0, modified: DateTime.fromMillisecondsSinceEpoch(0)));
+    }
     return items;
+  }
+
+  /// Takes [path] (in the Trash) out of the Trash, back where it was.
+  Future<void> restore(String path) async {
+    path = _norm(path);
+    if (p.posix.dirname(path) != '/$trashName') throw Exception('Only items at the top of the Trash can be restored');
+    final node = await _resolve(path);
+    await _json('PATCH', _uri(_api, '/files/${node.id}', {'fields': 'id'}), json: {'trashed': false});
+    // Its folder is in the Trash too (trashed after it): it would stay trashed
+    // and be listed nowhere; it goes to the top of My Drive instead
+    final now = await _json('GET', _uri(_api, '/files/${node.id}', {'fields': 'trashed, parents'}));
+    if (now['trashed'] == true) {
+      final rootId = (await _json('GET', _uri(_api, '/files/root', {'fields': 'id'})))['id'] as String;
+      final parents = ((now['parents'] as List?) ?? const []).join(',');
+      await _json('PATCH',
+          _uri(_api, '/files/${node.id}', {'fields': 'id', 'addParents': rootId, if (parents.isNotEmpty) 'removeParents': parents}),
+          json: {'trashed': false});
+    }
+    _forget(path);
+    _cache.listed.clear(); // (where it went back to isn't known here)
+    _cache.edits++;
   }
 
   /// The real Drive name for a shown [name] of a file with [mime].
@@ -458,6 +510,7 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<void> createDirectory(String path) async {
     path = _norm(path);
+    _noTrashChanges(path);
     _limitCache();
     final folder = p.posix.dirname(path);
     final parent = await _resolve(folder);
@@ -494,7 +547,18 @@ class GoogleDriveClient implements RemoteClient {
   Future<void> delete(String path, bool isDir) async {
     final node = await _resolve(path);
     if (node.id == 'root') throw Exception('Cannot delete My Drive');
-    await _json('PATCH', _uri(_api, '/files/${node.id}', {'fields': 'id'}), json: {'trashed': true});
+    if (node.id == _trashId) throw Exception('The Trash can\'t be deleted');
+    if (isTrashPath(path)) {
+      // In the Trash: deleted for good. Only the item the list showed (names
+      // there are numbered per listing; looked up anew, one could be another)
+      if (_nodes[path]?.id != node.id || !_cache.listed.containsKey(p.posix.dirname(path))) {
+        throw Exception('Refresh the Trash and try again');
+      }
+      final res = await _send('DELETE', _uri(_api, '/files/${node.id}', {}));
+      await res.drain<void>();
+    } else {
+      await _json('PATCH', _uri(_api, '/files/${node.id}', {'fields': 'id'}), json: {'trashed': true});
+    }
     _forget(path);
     _cache.edits++;
   }
@@ -503,16 +567,30 @@ class GoogleDriveClient implements RemoteClient {
   Future<void> rename(String from, String to) async {
     from = _norm(from);
     to = _norm(to);
+    // Out of the Trash into a folder: restored there. Into or within it: no
+    _noTrashChanges(to);
     final node = await _resolve(from);
+    if (node.id == _trashId) throw Exception('The Trash can\'t be moved');
+    final restoring = isTrashPath(from);
     final oldParent = p.posix.dirname(from);
     final newParent = p.posix.dirname(to);
     final query = {'fields': 'id'};
     if (oldParent != newParent) {
       query['addParents'] = (await _resolve(newParent)).id;
-      query['removeParents'] = (await _resolve(oldParent)).id;
+      // (Top of the Trash: not a real folder; its folder is where it was trashed from)
+      final from = oldParent == '/$trashName'
+          ? (((await _json('GET', _uri(_api, '/files/${node.id}', {'fields': 'parents'})))['parents'] as List?) ?? const [])
+              .join(',')
+          : (await _resolve(oldParent)).id;
+      // (Back into the folder it was trashed from: no move)
+      if (from.split(',').contains(query['addParents'])) {
+        query.remove('addParents');
+      } else if (from.isNotEmpty) {
+        query['removeParents'] = from;
+      }
     }
     await _json('PATCH', _uri(_api, '/files/${node.id}', query),
-        json: {'name': _driveName(p.posix.basename(to), node.mimeType)});
+        json: {'name': _driveName(p.posix.basename(to), node.mimeType), if (restoring) 'trashed': false});
     _forget(from);
     _nodes[to] = node;
     _cache.edits++;
@@ -569,6 +647,7 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<void> uploadFile(String localPath, String remotePath, Function(double progress) onProgress) async {
     remotePath = _norm(remotePath);
+    _noTrashChanges(remotePath);
     _limitCache();
     for (var retries = 0;; retries++) {
       try {

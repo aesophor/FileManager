@@ -238,12 +238,17 @@ class FolderItem extends StatelessWidget {
                     // Info is handled here so it works on every screen using this item
                     if (action == 'info') {
                       InfoDialog.show(context, [folder.path]);
+                    } else if (action == 'restore') {
+                      context.read<FileManagerProvider>().restoreFromTrash([folder.path]);
                     } else {
                       onAction(action);
                     }
                   },
                   itemBuilder: (context) {
                     return [
+                      // Google Drive Trash: back where it was
+                      if (context.read<FileManagerProvider>().isInDriveTrash(folder.path))
+                        ContextMenu.item('restore', Icons.restore_from_trash_outlined, 'Restore'),
                       if (showShowInLocationOption)
                         ContextMenu.item('show_in_location', Icons.folder_open, 'Show in location'),
                       ContextMenu.item('archive', Icons.folder_zip_outlined, 'Archive'),

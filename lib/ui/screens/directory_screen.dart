@@ -1636,6 +1636,10 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               onSelected: (action) async {
                                 if (action == 'select_all') {
                                   provider.selectAll();
+                                } else if (action == 'restore') {
+                                  final paths = provider.selectedPaths.toList();
+                                  provider.clearSelection();
+                                  await provider.restoreFromTrash(paths);
                                 } else if (action == 'evict') {
                                   // Drop the cached copies; the files stay on the server
                                   for (final path in provider.selectedPaths.toList()) {
@@ -1719,6 +1723,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                     );
                                 return [
                                   ContextMenu.item('select_all', Icons.select_all, 'Select All'),
+                                  // Google Drive Trash items: back where they were
+                                  if (selected.isNotEmpty && selected.every(provider.isInDriveTrash))
+                                    ContextMenu.item('restore', Icons.restore_from_trash_outlined, 'Restore'),
                                   // Any selected network file with a cached copy
                                   if (selected.any(provider.isRemoteCached))
                                     ContextMenu.item('evict', Icons.cloud_rounded, 'Evict cache'),

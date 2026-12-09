@@ -65,6 +65,10 @@ class FakeDrive {
       kind = 'list';
     } else if (req.method == 'GET' && path.startsWith('/drive/v3/files/')) {
       kind = 'get';
+    } else if (req.method == 'PATCH' && path.startsWith('/drive/v3/files/')) {
+      kind = 'patch';
+    } else if (req.method == 'DELETE' && path.startsWith('/drive/v3/files/')) {
+      kind = 'del';
     } else if (req.method == 'POST' && path == '/drive/v3/files') {
       kind = 'mkdir';
     } else if (path.startsWith('/upload/drive/v3/files') && req.uri.queryParameters['uploadType'] == 'multipart') {
@@ -87,7 +91,25 @@ class FakeDrive {
     switch (kind) {
       case 'list':
         final q = req.uri.queryParameters['q']!;
+        if (q.startsWith('trashed = true')) {
+          res.write(jsonEncode({
+            'files': [
+              for (final e in items.entries)
+                if (e.value['trashed'] == true)
+                  {
+                    'id': e.key,
+                    'name': e.value['name'],
+                    'mimeType': e.value['mimeType'],
+                    'size': '${e.value['size'] ?? 0}',
+                    'modifiedTime': '2026-01-01T00:00:00Z',
+                    'explicitlyTrashed': true,
+                  }
+            ]
+          }));
+          break;
+        }
         final parent = RegExp(r"'([^']+)' in parents").firstMatch(q)!.group(1)!;
+        final notTrashed = q.contains('trashed = false');
         if (parent == holdParent && hold != null) {
           if (!held.isCompleted) held.complete();
           await hold!.future;
@@ -95,7 +117,7 @@ class FakeDrive {
         res.write(jsonEncode({
           'files': [
             for (final c in childrenOf(parent))
-              {
+              if (!notTrashed || c['trashed'] != true) {
                 'id': c['id'],
                 'name': c['name'],
                 'mimeType': c['mimeType'],
@@ -118,6 +140,18 @@ class FakeDrive {
             'trashed': items[id]!['trashed'] == true,
           }));
         }
+      case 'patch':
+        final id = path.split('/').last;
+        final meta = jsonDecode(body) as Map<String, dynamic>;
+        final item = items[id]!;
+        if (meta.containsKey('trashed')) item['trashed'] = meta['trashed'];
+        if (meta.containsKey('name')) item['name'] = meta['name'];
+        final add = req.uri.queryParameters['addParents'];
+        if (add != null) item['parent'] = add;
+        res.write(jsonEncode({'id': id}));
+      case 'del':
+        items.remove(path.split('/').last);
+        res.statusCode = 204;
       case 'mkdir':
         final meta = jsonDecode(body) as Map<String, dynamic>;
         final id = _newId();
@@ -450,6 +484,47 @@ void main() {
     await a.listDirectory('/h');
     expect(GoogleDriveClient.cachedMd5Of('md5', '/h/h.txt'), md5.convert(utf8.encode('hash me')).toString());
     expect(GoogleDriveClient.cachedIdOf('md5', '/h/h.txt'), isNotNull);
+  });
+
+  test('Trash: listed at the top; delete trashes, restore brings back, delete there is for good', () async {
+    await client.createDirectory('/t');
+    await client.createDirectory('/u');
+    await client.uploadFile(await localFile('a.txt', 'a'), '/t/a.txt', (_) {});
+    await client.uploadFile(await localFile('b.txt', 'b'), '/t/b.txt', (_) {});
+    await client.uploadFile(await localFile('c.txt', 'c'), '/t/c.txt', (_) {});
+    final trash = '/${GoogleDriveClient.trashName}';
+    expect((await client.listDirectory('/')).map((e) => e.name), contains(GoogleDriveClient.trashName));
+    expect(await client.listDirectory(trash), isEmpty);
+    for (final n in ['a', 'b', 'c']) {
+      await client.delete('/t/$n.txt', false);
+    }
+    expect(await client.listDirectory('/t'), isEmpty);
+    expect((await client.listDirectory(trash)).map((e) => e.name).toSet(), {'a.txt', 'b.txt', 'c.txt'});
+    // Restore: back where it was
+    await client.restore('$trash/a.txt');
+    expect((await client.listDirectory('/t')).map((e) => e.name), ['a.txt']);
+    // Moved out of the Trash: restored into that folder
+    await client.rename('$trash/b.txt', '/u/b.txt');
+    expect((await client.listDirectory('/u')).map((e) => e.name), ['b.txt']);
+    // Delete in the Trash: gone for good (only what the last listing showed)
+    await expectLater(client.delete('$trash/c.txt', false), throwsException); // (restores made the list stale)
+    await client.listDirectory(trash);
+    await client.delete('$trash/c.txt', false);
+    expect(drive.items.values.where((v) => v['name'] == 'c.txt'), isEmpty);
+    expect(await client.listDirectory(trash), isEmpty);
+    // Nothing goes into the Trash
+    await expectLater(client.uploadFile(await localFile('d.txt', 'd'), '$trash/d.txt', (_) {}), throwsException);
+    await expectLater(client.createDirectory('$trash/x'), throwsException);
+  });
+
+  test('a real folder named like the Trash folder is shown numbered', () async {
+    // (Made elsewhere: in the app the name is the Trash folder's)
+    drive.items['realTrash'] = {'name': 'Trash', 'mimeType': 'application/vnd.google-apps.folder', 'parent': 'root'};
+    final names = (await client.listDirectory('/')).map((e) => e.name).toList();
+    expect(names.where((n) => n == GoogleDriveClient.trashName).length, 1);
+    expect(names, contains('Trash (2)'));
+    final real = drive.items.entries.firstWhere((e) => e.value['name'] == 'Trash').key;
+    expect(await client.pathOfId(real), '/Trash (2)');
   });
 
   test('a subfolder replaced elsewhere: its old contents are forgotten', () async {

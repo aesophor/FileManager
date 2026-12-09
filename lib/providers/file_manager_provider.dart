@@ -5163,12 +5163,15 @@ class FileManagerProvider extends ChangeNotifier {
                   !listedPaths.contains(e.value.remotePath))
                 e.key
           ];
+    // (Not into the Trash: an edit there could never be uploaded; trashed
+    // elsewhere, it's uploaded as before, re-creating the file)
+    final inTrash = isDrive && GoogleDriveClient.isTrashPath(RemotePaths.remotePath(folder));
     for (final f in files) {
       if (f.isDirectory) continue;
       var local = _copyIn(bases, root, conn.id, f.path);
       var b = bases[local];
-      final listedMd5 = md5Of(f.path);
-      if (byId.isNotEmpty && (b == null || b.remotePath != f.path)) {
+      final listedMd5 = inTrash ? null : md5Of(f.path);
+      if (!inTrash && byId.isNotEmpty && (b == null || b.remotePath != f.path)) {
         final id = _driveIdOf(f.path);
         final other = id == null ? null : byId[id];
         final ob = other == null ? null : bases[other];
@@ -5321,6 +5324,35 @@ class FileManagerProvider extends ChangeNotifier {
       notifyListeners();
     }
     return freed;
+  }
+
+  /// Whether [path] is an item in a Google Drive connection's Trash folder
+  /// (it can be restored).
+  bool isInDriveTrash(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || conn.type != 'GDrive') return false;
+    // (Top of the Trash only: what's inside a trashed folder comes back with it)
+    return p.posix.dirname(RemotePaths.remotePath(path)) == '/${GoogleDriveClient.trashName}';
+  }
+
+  /// Context menu > Restore: takes Google Drive items out of the Trash, back
+  /// where they were deleted from.
+  Future<void> restoreFromTrash(List<String> paths) async {
+    var done = 0;
+    for (final path in paths) {
+      if (!isInDriveTrash(path)) continue;
+      try {
+        await _remote(path, (c, rp) async {
+          if (c is! GoogleDriveClient) throw Exception('Not Google Drive');
+          await c.restore(rp);
+        });
+        done++;
+      } catch (e) {
+        _notifyRemote('Could not restore "${p.basename(path)}": ${_errorText(e)}');
+      }
+    }
+    if (done > 0) _notifyRemote('Restored $done item${done == 1 ? '' : 's'}');
+    await loadDirectory(currentPath, showLoading: false);
   }
 
   /// Context menu > Evict: deletes the cached copy of network file [path]; the
@@ -5994,6 +6026,12 @@ class FileManagerProvider extends ChangeNotifier {
       }
       for (final c in list) {
         final r = rel.isEmpty ? c.name : p.join(rel, c.name);
+        // Google Drive's Trash folder (My Drive's top): not part of a copy of it
+        if (c.isDirectory &&
+            RemotePaths.connectionFor(c.path)?.type == 'GDrive' &&
+            RemotePaths.remotePath(c.path) == '/${GoogleDriveClient.trashName}') {
+          continue;
+        }
         if (c.isDirectory) {
           out.add(_TransferItem(r, true, 0));
           await _walk(c.path, r, out, abort: abort, forMove: forMove);

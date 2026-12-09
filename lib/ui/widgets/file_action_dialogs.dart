@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/archive_names.dart';
 import '../../services/recycle_bin_service.dart';
 import 'dialog_header.dart';
+import '../../services/remote/google_drive_client.dart';
 import '../../services/remote/remote_paths.dart';
 
 class FileActionDialogs {
@@ -13,6 +14,15 @@ class FileActionDialogs {
   static String deleteMessage(Iterable<String> paths) {
     final n = paths.length;
     final what = n == 1 ? 'this item' : '$n items';
+    bool drive(String path) => RemotePaths.connectionFor(path)?.type == 'GDrive';
+    bool inTrash(String path) => drive(path) && GoogleDriveClient.isTrashPath(RemotePaths.remotePath(path));
+    if (paths.isNotEmpty && paths.every(inTrash)) {
+      return 'Delete $what from Google Drive for good? This cannot be undone.';
+    }
+    if (paths.isNotEmpty && paths.every((path) => drive(path) && !inTrash(path))) {
+      return 'Move $what to the Google Drive Trash? You can restore ${n == 1 ? 'it' : 'them'} '
+          'from the ${GoogleDriveClient.trashName} folder for 30 days.';
+    }
     if (paths.any(RemotePaths.isRemote)) {
       return 'Delete $what on the server? The app can\'t restore network files; '
           'only the server\'s own recycle bin can, if it has one.';

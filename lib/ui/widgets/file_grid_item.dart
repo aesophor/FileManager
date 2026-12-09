@@ -187,12 +187,17 @@ class FileGridItem extends StatelessWidget {
                       InfoDialog.show(context, [file.path]);
                     } else if (action == 'evict') {
                       context.read<FileManagerProvider>().evictRemoteCache(file.path);
+                    } else if (action == 'restore') {
+                      context.read<FileManagerProvider>().restoreFromTrash([file.path]);
                     } else {
                       onAction(action);
                     }
                   },
                   itemBuilder: (context) {
                     return [
+                      // Google Drive Trash: back where it was
+                      if (context.read<FileManagerProvider>().isInDriveTrash(file.path))
+                        ContextMenu.item('restore', Icons.restore_from_trash_outlined, 'Restore'),
                       ContextMenu.item('open_with', Icons.open_in_new, 'Open with'),
                       // Network file with a cached copy: delete the copy (the file stays on the server)
                       if (context.read<FileManagerProvider>().isRemoteCached(file.path))

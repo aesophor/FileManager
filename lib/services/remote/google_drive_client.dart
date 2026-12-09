@@ -458,13 +458,31 @@ class GoogleDriveClient implements RemoteClient {
   Future<void> createDirectory(String path) async {
     path = _norm(path);
     _limitCache();
-    final parent = await _resolve(p.posix.dirname(path));
-    // (Sent again after a server error, it could make a second folder)
-    final res = await _json('POST', _uri(_api, '/files', {'fields': 'id'}), idempotent: false, json: {
-      'name': _driveName(p.posix.basename(path), _folderMime),
-      'mimeType': _folderMime,
-      'parents': [parent.id],
-    });
+    final folder = p.posix.dirname(path);
+    final parent = await _resolve(folder);
+    Map<String, dynamic> res;
+    for (var attempt = 0;; attempt++) {
+      try {
+        // (Not sent again blindly after a server error: it may have made the
+        // folder anyway, and a second send would make a second one)
+        res = await _json('POST', _uri(_api, '/files', {'fields': 'id'}), idempotent: false, json: {
+          'name': _driveName(p.posix.basename(path), _folderMime),
+          'mimeType': _folderMime,
+          'parents': [parent.id],
+        });
+        break;
+      } on GoogleDriveException catch (e) {
+        if (!e.isServerError || attempt >= maxRetries) rethrow;
+        await Future<void>.delayed(backoff(attempt, e.retryAfter));
+        // Look first: made before the error came back?
+        _cache.listed.remove(folder);
+        final there = await _tryResolve(path);
+        if (there != null && there.isFolder) {
+          _cache.edits++;
+          return;
+        }
+      }
+    }
     _nodes[path] = _DriveNode(res['id'] as String, _folderMime);
     _cache.edits++;
     _cache.listed[path] = DateTime.now(); // new: empty

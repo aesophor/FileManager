@@ -380,6 +380,21 @@ class PreferencesService {
     await _prefs?.setBool(_keyRemoteCacheEnabled, enabled);
   }
 
+  static const String _keyRemoteCacheOffTypes = 'remote_cache_off_types';
+
+  /// Settings > Remote File Cache > Storage Types: connection types
+  /// ('LAN/SMB', 'FTP', 'SFTP', 'WebDav', 'GDrive') whose files aren't cached
+  /// (as with Cache Remote Files off). All are cached by default. (Android
+  /// folders, 'saf', never are.)
+  static bool getRemoteCacheTypeEnabled(String type) =>
+      !(_prefs?.getStringList(_keyRemoteCacheOffTypes) ?? const <String>[]).contains(type);
+
+  static Future<void> saveRemoteCacheTypeEnabled(String type, bool enabled) async {
+    final off = {...?_prefs?.getStringList(_keyRemoteCacheOffTypes)};
+    enabled ? off.remove(type) : off.add(type);
+    await _prefs?.setStringList(_keyRemoteCacheOffTypes, off.toList()..sort());
+  }
+
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
   /// Settings > Remote File Cache > Cache Size: MB of downloaded remote files

@@ -15,6 +15,7 @@ import '../../services/recycle_bin_service.dart';
 import 'package:path/path.dart' as p;
 import 'internal_file_picker_screen.dart';
 import 'unsent_changes_screen.dart';
+import '../widgets/cache_types_sheet.dart';
 import '../widgets/dialog_header.dart';
 import '../../services/settings_backup_service.dart';
 
@@ -1086,6 +1087,15 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                     onTap: _toggleCache,
                   ),
                   if (PreferencesService.getRemoteCacheEnabled()) ...[
+                    SettingsTile(
+                      icon: Icons.tune_rounded,
+                      title: 'Storage Types',
+                      subtitle: CacheTypesSheet.summary(),
+                      onTap: () async {
+                        await CacheTypesSheet.show(context, context.read<FileManagerProvider>());
+                        if (mounted) setState(() {});
+                      },
+                    ),
                     SettingsTile(
                       icon: Icons.cached_rounded,
                       title: 'Cache Size',

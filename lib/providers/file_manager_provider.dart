@@ -4242,7 +4242,7 @@ class FileManagerProvider extends ChangeNotifier {
     final size = _knownRemoteSize(path);
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
-    var fresh = PreferencesService.getRemoteCacheEnabled() && _isFreshCopy(File(local), size, modified);
+    var fresh = cacheOnFor(path) && _isFreshCopy(File(local), size, modified);
     // Google Drive: renamed (new time, same content): still current
     final listedMd5 = _driveMd5Of(path);
     final rec = (await _bases())[local];
@@ -4254,7 +4254,7 @@ class FileManagerProvider extends ChangeNotifier {
         !rec.superseded &&
         rec.localSize == size &&
         _unedited(local, rec) &&
-        PreferencesService.getRemoteCacheEnabled() &&
+        cacheOnFor(path) &&
         await _sameContent(local, rec, listedMd5) &&
         identical(_cacheBaseMap?[local], rec) && // (changed meanwhile: edited)
         _unedited(local, rec)) {
@@ -5118,7 +5118,20 @@ class FileManagerProvider extends ChangeNotifier {
   final Set<String> _cachedRemote = {};
   /// (Cache off: the copy of the file just opened stays until the next open,
   /// but it isn't a cached file to the user: no mark)
-  bool isRemoteCached(String path) => PreferencesService.getRemoteCacheEnabled() && _cachedRemote.contains(path);
+  bool isRemoteCached(String path) => cacheOnFor(path) && _cachedRemote.contains(path);
+
+  /// Whether network file [path]'s connection keeps opened files (Settings >
+  /// Remote File Cache: Cache Remote Files, and its Storage Types).
+  static bool cacheOnFor(String path) {
+    if (!PreferencesService.getRemoteCacheEnabled()) return false;
+    final type = RemotePaths.connectionFor(path)?.type;
+    if (type == 'saf') return false; // (Android folders: on this phone already, never kept twice)
+    return type == null || PreferencesService.getRemoteCacheTypeEnabled(type);
+  }
+
+  /// After Settings > Remote File Cache > Storage Types changed: files of
+  /// types turned off go now (but the one last opened), and the marks follow.
+  Future<void> remoteCacheTypesChanged() => trimRemoteCacheNow();
 
   void _markCached(String local, String path) {
     if (_cachedRemote.add(path)) notifyListeners();
@@ -5439,11 +5452,19 @@ class FileManagerProvider extends ChangeNotifier {
         // in use), not edited: kept only while something might still have them
         // open, so a day after they were last used
         final supersededCutoff = DateTime.now().subtract(const Duration(days: 1));
+        // Connections whose type isn't cached (Settings > Remote File Cache >
+        // Storage Types): as with the cache off, only the file being opened stays
+        await NetworkConnectionsService.init();
+        final offIds = {
+          for (final c in NetworkConnectionsService.getConnections())
+            if (c.type == 'saf' || !PreferencesService.getRemoteCacheTypeEnabled(c.type)) c.id
+        };
         // Oldest first: past the limit, or not opened within the retention period
         for (final f in files) {
           final expired = expiry != null && f.used.isBefore(expiry);
           final stale = bases[f.file.path]?.superseded == true && f.used.isBefore(supersededCutoff);
-          if (total <= limit && !expired && !stale) continue;
+          final off = offIds.contains(p.split(p.relative(f.file.path, from: cacheRoot.path)).first);
+          if (total <= limit && !expired && !stale && !off) continue;
           _deleteQuietly(f.file.path);
           total -= f.size;
           final remotePath = bases.remove(f.file.path)?.remotePath;

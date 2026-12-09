@@ -4996,14 +4996,45 @@ class FileManagerProvider extends ChangeNotifier {
         entry?.started.value = true;
         final jobBytes = job.items.fold<int>(0, (a, b) => a + b.size);
         var jobDone = 0;
+        // Items of a folder that failed: the rest still go (a rate limit or one
+        // unreadable file doesn't stop the folder); listed at the end
+        final failed = <String>[];
+        String? firstError;
+        var inARow = 0;
+        final failedDirs = <String>[];
+        bool underFailedDir(String rel) => failedDirs.any((d) => rel.startsWith('$d/'));
+        void itemFailed(_TransferItem item, Object e) {
+          if (run.cancelled) throw e;
+          failed.add(item.rel);
+          firstError ??= '${item.rel}: ${_errorText(e)}';
+          // The connection is gone, not one file: stop here
+          if (++inARow >= 3) throw Exception('$firstError (${failed.length} items failed, stopped)');
+        }
         try {
           if (job.isDir) await _mkdirAny(job.dest, abort: abort);
           for (final item in job.items) {
             if (run.cancelled) throw Exception('Cancelled');
             final src = item.rel.isEmpty ? job.src : p.join(job.src, item.rel);
             final dest = item.rel.isEmpty ? job.dest : p.join(job.dest, item.rel);
+            if (underFailedDir(item.rel)) {
+              // (Its folder couldn't be made: not tried, not counted as a failure in a row)
+              failed.add(item.rel);
+              if (!item.isDir) {
+                fileIndex++;
+                bytesDone += item.size;
+                jobDone += item.size;
+              }
+              continue;
+            }
             if (item.isDir) {
-              await _mkdirAny(dest, abort: abort);
+              try {
+                await _mkdirAny(dest, abort: abort);
+                // (Not a reset of [inARow]: folders may work while every file
+                // fails, e.g. Drive full)
+              } catch (e) {
+                failedDirs.add(item.rel);
+                itemFailed(item, e);
+              }
               continue;
             }
             fileIndex++;
@@ -5031,10 +5062,20 @@ class FileManagerProvider extends ChangeNotifier {
             }
 
             report(0);
-            await _copyFileAny(src, dest, report, tempDir, abort: abort);
+            try {
+              await _copyFileAny(src, dest, report, tempDir, abort: abort);
+              inARow = 0;
+            } catch (e) {
+              if (item.rel.isEmpty) rethrow; // a single file: its own error
+              itemFailed(item, e);
+            }
             bytesDone += item.size;
             jobDone += item.size;
             report(1);
+          }
+          if (failed.isNotEmpty) {
+            // (A move keeps its original: nothing of it is deleted)
+            throw Exception('${failed.length} of ${job.items.length} items not copied, e.g. $firstError');
           }
           if (isCut) {
             // The original goes only if everything in it is now at the

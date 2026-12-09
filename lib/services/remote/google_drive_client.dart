@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -11,6 +12,48 @@ class _DriveNode {
   final String mimeType;
   const _DriveNode(this.id, this.mimeType);
   bool get isFolder => mimeType == GoogleDriveClient._folderMime;
+}
+
+/// What a client knows about one Drive: path → item, and when each folder was
+/// last listed in full (so a name missing from it doesn't exist there).
+class _DriveCache {
+  final Map<String, _DriveNode> nodes = {'/': const _DriveNode('root', GoogleDriveClient._folderMime)};
+  final Map<String, DateTime> listed = {};
+
+  /// Bumped by every change made through a client (upload, new folder, rename,
+  /// delete): a listing that ran meanwhile may not show it.
+  int edits = 0;
+
+  void clear() {
+    nodes.removeWhere((k, _) => k != '/');
+    listed.clear();
+  }
+}
+
+/// An upload's content was refused for now: start it over after a wait.
+class _UploadAgain implements Exception {
+  final GoogleDriveException error;
+  final Duration? retryAfter;
+  _UploadAgain(this.error, this.retryAfter);
+}
+
+/// An error response from the Drive API.
+class GoogleDriveException implements Exception {
+  final int status;
+  final String reason; // errors[0].reason, e.g. rateLimitExceeded
+  final String message;
+  final Duration? retryAfter;
+  GoogleDriveException(this.status, this.reason, this.message, [this.retryAfter]);
+
+  /// Google asks to slow down: nothing was done, the same request can be sent again.
+  bool get isRateLimit =>
+      status == 429 || (status == 403 && (reason == 'rateLimitExceeded' || reason == 'userRateLimitExceeded'));
+
+  /// Google's side failed for now.
+  bool get isServerError => status == 500 || status == 502 || status == 503 || status == 504;
+
+  @override
+  String toString() => 'Google Drive error $status: $message';
 }
 
 /// "My Drive" as a remote folder tree. Drive addresses files by ID, so paths
@@ -28,18 +71,38 @@ class GoogleDriveClient implements RemoteClient {
   /// or replaced through one isn't still the old ID for the others (an upload
   /// would land in a trashed folder, or overwrite the renamed file).
   GoogleDriveClient({required this.email, required this.tokenSource, String? cacheKey})
-      : _nodes = cacheKey == null ? _newNodes() : _sharedNodes.putIfAbsent(cacheKey, _newNodes);
+      : _cache = cacheKey == null ? _DriveCache() : _sharedCaches.putIfAbsent(cacheKey, _DriveCache.new);
 
-  static final Map<String, Map<String, _DriveNode>> _sharedNodes = {};
-  static Map<String, _DriveNode> _newNodes() => {'/': const _DriveNode('root', _folderMime)};
+  static final Map<String, _DriveCache> _sharedCaches = {};
 
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
-  static void forgetNodes(String cacheKey) => _clear(_sharedNodes[cacheKey]);
+  static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
 
-  static void _clear(Map<String, _DriveNode>? nodes) => nodes?.removeWhere((k, _) => k != '/');
+  /// How long a full listing of a folder is trusted to say a name isn't there.
+  /// Uploading many files into one folder needs no listing per file; a file
+  /// added by someone else within this time can get a second item of that name.
+  static const listingTrust = Duration(seconds: 60);
 
-  static const _api = 'https://www.googleapis.com/drive/v3';
-  static const _upload = 'https://www.googleapis.com/upload/drive/v3';
+  /// Retries of a request Google refused for now (rate limit, server error),
+  /// waiting 1, 2, 4, 8, 16 s (+ up to 1 s) in between, or what Retry-After says.
+  static const maxRetries = 5;
+
+  /// Tests: the wait before retry [attempt] (0-based).
+  static Duration Function(int attempt, Duration? retryAfter) backoff = _backoff;
+
+  static final _random = Random();
+
+  static Duration _backoff(int attempt, Duration? retryAfter) {
+    if (retryAfter != null) return retryAfter > const Duration(seconds: 60) ? const Duration(seconds: 60) : retryAfter;
+    return Duration(milliseconds: (1000 << attempt) + _random.nextInt(1000));
+  }
+
+  /// Tests: Drive API base URLs (a local fake server).
+  static String apiBase = 'https://www.googleapis.com/drive/v3';
+  static String uploadBase = 'https://www.googleapis.com/upload/drive/v3';
+
+  static String get _api => apiBase;
+  static String get _upload => uploadBase;
   static const _folderMime = 'application/vnd.google-apps.folder';
 
   /// Google-native type → (export MIME type, extension added to the name).
@@ -61,7 +124,8 @@ class GoogleDriveClient implements RemoteClient {
 
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
   String? _token;
-  final Map<String, _DriveNode> _nodes;
+  final _DriveCache _cache;
+  Map<String, _DriveNode> get _nodes => _cache.nodes;
 
   @override
   Future<void> connect() async {
@@ -71,7 +135,7 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<void> disconnect() async {
     // (Dropped after an error: like a new client, nothing cached is trusted)
-    _clear(_nodes);
+    _cache.clear();
     _http.close(force: true);
   }
 
@@ -82,17 +146,25 @@ class GoogleDriveClient implements RemoteClient {
   }
 
   /// Sends a request with the access token, refreshing it once on 401.
+  /// Rate limits are retried after a wait; server errors too when [idempotent]
+  /// (sent twice, it does no more than once). A request with a streamed [body]
+  /// isn't retried here: the caller starts it over ([uploadFile]).
   Future<HttpClientResponse> _send(
     String method,
     Uri url, {
     Object? json,
     Map<String, String> headers = const {},
     Future<void> Function(HttpClientRequest req)? body,
+    bool idempotent = true,
   }) async {
     var fresh = false;
-    for (var attempt = 0;; attempt++) {
+    var refreshed = false;
+    var retries = 0;
+    for (;;) {
       _token = await tokenSource(fresh);
+      fresh = false; // (a later retry needn't renew it again)
       final req = await _http.openUrl(method, url);
+      req.followRedirects = false; // (an upload's status answer is 308)
       req.headers.set('Authorization', 'Bearer $_token');
       headers.forEach(req.headers.set);
       if (json != null) {
@@ -106,26 +178,41 @@ class GoogleDriveClient implements RemoteClient {
         req.contentLength = 0;
       }
       final res = await req.close();
-      if (res.statusCode == 401 && attempt == 0 && body == null) {
+      if (res.statusCode == 401 && !refreshed && body == null) {
         await res.drain<void>();
         _token = null;
         fresh = true;
+        refreshed = true;
         continue;
       }
       if (res.statusCode >= 400) {
         final text = await utf8.decodeStream(res);
         var msg = text;
+        var reason = '';
         try {
-          msg = (jsonDecode(text)['error']['message'] as String?) ?? text;
+          final error = jsonDecode(text)['error'] as Map<String, dynamic>;
+          msg = (error['message'] as String?) ?? text;
+          final errors = error['errors'] as List?;
+          if (errors != null && errors.isNotEmpty) reason = '${(errors.first as Map)['reason'] ?? ''}';
         } catch (_) {}
-        throw Exception('Google Drive error ${res.statusCode}: $msg');
+        final e = GoogleDriveException(res.statusCode, reason, msg, _retryAfter(res));
+        if (body == null && retries < maxRetries && (e.isRateLimit || (idempotent && e.isServerError))) {
+          await Future<void>.delayed(backoff(retries++, e.retryAfter));
+          continue;
+        }
+        throw e;
       }
       return res;
     }
   }
 
-  Future<Map<String, dynamic>> _json(String method, Uri url, {Object? json}) async {
-    final res = await _send(method, url, json: json);
+  static Duration? _retryAfter(HttpClientResponse res) {
+    final secs = int.tryParse(res.headers.value('retry-after') ?? '');
+    return secs == null ? null : Duration(seconds: secs);
+  }
+
+  Future<Map<String, dynamic>> _json(String method, Uri url, {Object? json, bool idempotent = true}) async {
+    final res = await _send(method, url, json: json, idempotent: idempotent);
     final text = await utf8.decodeStream(res);
     return text.isEmpty ? {} : jsonDecode(text) as Map<String, dynamic>;
   }
@@ -219,9 +306,15 @@ class GoogleDriveClient implements RemoteClient {
     path = _norm(path);
     final cached = _nodes[path];
     if (cached != null) return cached;
-    final parent = await _resolve(p.posix.dirname(path));
-    if (!parent.isFolder) throw FileSystemException('Not a folder', p.posix.dirname(path));
-    await listDirectory(p.posix.dirname(path));
+    final folder = p.posix.dirname(path);
+    final parent = await _resolve(folder);
+    if (!parent.isFolder) throw FileSystemException('Not a folder', folder);
+    // Listed in full a moment ago (or created here): not there
+    final listed = _cache.listed[folder];
+    if (listed != null && DateTime.now().difference(listed) < listingTrust) {
+      throw FileSystemException('Not found', path);
+    }
+    await listDirectory(folder);
     final node = _nodes[path];
     if (node == null) throw FileSystemException('Not found', path);
     return node;
@@ -237,20 +330,40 @@ class GoogleDriveClient implements RemoteClient {
 
   void _forget(String path) {
     path = _norm(path);
-    _nodes.removeWhere((k, _) => k == path || k.startsWith('$path/'));
+    bool under(String k) => k == path || k.startsWith('$path/');
+    _nodes.removeWhere((k, _) => under(k));
+    _cache.listed.removeWhere((k, _) => under(k));
   }
 
   @override
   Future<List<RemoteFileItem>> listDirectory(String path) async {
     path = _norm(path);
     final dir = await _resolve(path);
+    final started = DateTime.now();
+    final edits = _cache.edits;
     final children = await _children(dir.id);
-    _nodes.removeWhere((k, _) => k != path && p.posix.dirname(k) == path);
+    final fresh = {for (final (name, f) in children) p.posix.join(path, name): f['id'] as String};
+    // Changed through another client (upload lane) while this listing ran:
+    // what it made may be missing here. Keep what's known, trust nothing.
+    final raced = _cache.edits != edits;
+    if (!raced) {
+      // Gone, or now another item under that name (replaced elsewhere): its
+      // contents and listing are stale too
+      final stale = _nodes.entries
+          .where((e) => e.key != path && p.posix.dirname(e.key) == path && fresh[e.key] != e.value.id)
+          .map((e) => e.key)
+          .toList();
+      stale.forEach(_forget);
+      // (Subfolders' own listings stay: same ID, their contents weren't listed again)
+      _cache.listed[path] = started;
+    }
     final items = <RemoteFileItem>[];
     for (final (name, f) in children) {
       final childPath = p.posix.join(path, name);
       final mime = f['mimeType'] as String;
-      _nodes[childPath] = _DriveNode(f['id'] as String, mime);
+      final id = f['id'] as String;
+      if (_nodes[childPath]?.id != id) _forget(childPath); // (raced: replaced meanwhile)
+      _nodes[childPath] = _DriveNode(id, mime);
       items.add(RemoteFileItem(
         name: name,
         path: childPath,
@@ -273,12 +386,15 @@ class GoogleDriveClient implements RemoteClient {
   Future<void> createDirectory(String path) async {
     path = _norm(path);
     final parent = await _resolve(p.posix.dirname(path));
-    final res = await _json('POST', _uri(_api, '/files', {'fields': 'id'}), json: {
+    // (Sent again after a server error, it could make a second folder)
+    final res = await _json('POST', _uri(_api, '/files', {'fields': 'id'}), idempotent: false, json: {
       'name': _driveName(p.posix.basename(path), _folderMime),
       'mimeType': _folderMime,
       'parents': [parent.id],
     });
     _nodes[path] = _DriveNode(res['id'] as String, _folderMime);
+    _cache.edits++;
+    _cache.listed[path] = DateTime.now(); // new: empty
   }
 
   /// Moves to the Drive trash (restorable for 30 days) rather than erasing.
@@ -288,6 +404,7 @@ class GoogleDriveClient implements RemoteClient {
     if (node.id == 'root') throw Exception('Cannot delete My Drive');
     await _json('PATCH', _uri(_api, '/files/${node.id}', {'fields': 'id'}), json: {'trashed': true});
     _forget(path);
+    _cache.edits++;
   }
 
   @override
@@ -306,6 +423,7 @@ class GoogleDriveClient implements RemoteClient {
         json: {'name': _driveName(p.posix.basename(to), node.mimeType)});
     _forget(from);
     _nodes[to] = node;
+    _cache.edits++;
   }
 
   @override
@@ -355,9 +473,25 @@ class GoogleDriveClient implements RemoteClient {
   }
 
   /// Resumable upload; replaces the content of an existing file with that name.
+  /// Refused for now (rate limit, server error): started over after a wait.
   @override
   Future<void> uploadFile(String localPath, String remotePath, Function(double progress) onProgress) async {
     remotePath = _norm(remotePath);
+    for (var retries = 0;; retries++) {
+      try {
+        await _uploadOnce(localPath, remotePath, onProgress);
+        onProgress(1);
+        return;
+      } on _UploadAgain catch (again) {
+        // (Other requests were retried by _send already)
+        if (retries >= maxRetries) throw again.error;
+        await Future<void>.delayed(backoff(retries, again.retryAfter));
+        onProgress(0);
+      }
+    }
+  }
+
+  Future<void> _uploadOnce(String localPath, String remotePath, Function(double progress) onProgress) async {
     final file = File(localPath);
     final size = await file.length();
     final existing = await _tryResolve(remotePath);
@@ -379,24 +513,51 @@ class GoogleDriveClient implements RemoteClient {
         'parents': [parent.id],
       };
     }
+    // (Starting a session creates nothing yet: safe to send again)
     final session = await _send(method, start, json: meta, headers: {'X-Upload-Content-Length': '$size'});
     await session.drain<void>();
     final location = session.headers.value('location');
     if (location == null) throw Exception('Google Drive did not start the upload');
 
-    final res = await _send('PUT', Uri.parse(location), body: (req) async {
-      req.contentLength = size;
-      var sent = 0;
-      // addStream waits for the socket to take each chunk; req.add in a loop
-      // queued the whole file in memory (big uploads ran the app out of memory)
-      await req.addStream(file.openRead().map((chunk) {
-        sent += chunk.length;
-        if (size > 0) onProgress(sent / size);
-        return chunk;
-      }));
-    });
+    HttpClientResponse res;
+    try {
+      res = await _send('PUT', Uri.parse(location), body: (req) async {
+        req.contentLength = size;
+        var sent = 0;
+        // addStream waits for the socket to take each chunk; req.add in a loop
+        // queued the whole file in memory (big uploads ran the app out of memory)
+        await req.addStream(file.openRead().map((chunk) {
+          sent += chunk.length;
+          if (size > 0) onProgress(sent / size);
+          return chunk;
+        }));
+      });
+    } on GoogleDriveException catch (e) {
+      if (!e.isServerError && !e.isRateLimit) rethrow;
+      // The file may have arrived whole anyway: ask the session before a
+      // second upload makes a second file
+      final done = await _finishedUpload(location, size);
+      if (done == null) {
+        // Unknown whether it arrived (the status answer may have failed too):
+        // the retry lists the folder, so it replaces the file if it's there
+        _cache.listed.remove(p.posix.dirname(remotePath));
+        throw _UploadAgain(e, e.retryAfter);
+      }
+      res = done;
+    }
     final created = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
     _nodes[remotePath] = _DriveNode(created['id'] as String, '${created['mimeType']}');
-    onProgress(1);
+    _cache.edits++;
+  }
+
+  /// The upload session's answer if it holds the whole file (the file exists),
+  /// else null (308: incomplete; nothing was created).
+  Future<HttpClientResponse?> _finishedUpload(String location, int size) async {
+    try {
+      final res = await _send('PUT', Uri.parse(location), headers: {'Content-Range': 'bytes */$size'});
+      if (res.statusCode == 200 || res.statusCode == 201) return res;
+      await res.drain<void>();
+    } catch (_) {}
+    return null;
   }
 }

@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nfile/services/remote/google_drive_client.dart';
+
+/// A tiny in-memory Drive API v3: folders, files, resumable uploads, and
+/// errors injected on demand.
+class FakeDrive {
+  late HttpServer server;
+  final items = <String, Map<String, dynamic>>{}; // id → {name, mimeType, parent, size}
+  final sessions = <String, Map<String, dynamic>>{}; // session id → {meta, fileId, done}
+  var nextId = 0;
+  final counts = <String, int>{}; // 'list', 'mkdir', 'session', 'put', 'status'
+
+  /// Next requests of a kind fail with (status, reason).
+  final failures = <String, List<(int, String)>>{};
+
+  /// PUTs that store the file but still answer 503 (the response got lost).
+  var putStoredButFails = 0;
+
+  Future<void> start() async {
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen(_handle);
+    GoogleDriveClient.apiBase = 'http://127.0.0.1:${server.port}/drive/v3';
+    GoogleDriveClient.uploadBase = 'http://127.0.0.1:${server.port}/upload/drive/v3';
+  }
+
+  List<Map<String, dynamic>> childrenOf(String parent) =>
+      items.entries.where((e) => e.value['parent'] == parent).map((e) => {'id': e.key, ...e.value}).toList();
+
+  String _newId() => 'id${nextId++}';
+
+  Future<void> _fail(HttpRequest req, int status, String reason) async {
+    req.response.statusCode = status;
+    req.response.headers.contentType = ContentType.json;
+    req.response.write(jsonEncode({
+      'error': {
+        'code': status,
+        'message': 'injected $reason',
+        'errors': [
+          {'reason': reason}
+        ]
+      }
+    }));
+    await req.response.close();
+  }
+
+  Future<void> _handle(HttpRequest req) async {
+    final path = req.uri.path;
+    final body = await utf8.decodeStream(req);
+    String kind;
+    if (req.method == 'GET' && path == '/drive/v3/files') {
+      kind = 'list';
+    } else if (req.method == 'POST' && path == '/drive/v3/files') {
+      kind = 'mkdir';
+    } else if (path.startsWith('/upload/drive/v3/files')) {
+      kind = 'session';
+    } else if (path.startsWith('/upload/session/')) {
+      kind = req.headers.value('content-range')?.startsWith('bytes */') == true ? 'status' : 'put';
+    } else {
+      kind = 'other';
+    }
+    counts[kind] = (counts[kind] ?? 0) + 1;
+    final queue = failures[kind];
+    if (queue != null && queue.isNotEmpty) {
+      final (status, reason) = queue.removeAt(0);
+      return _fail(req, status, reason);
+    }
+    final res = req.response;
+    res.headers.contentType = ContentType.json;
+    switch (kind) {
+      case 'list':
+        final q = req.uri.queryParameters['q']!;
+        final parent = RegExp(r"'([^']+)' in parents").firstMatch(q)!.group(1)!;
+        res.write(jsonEncode({
+          'files': [
+            for (final c in childrenOf(parent))
+              {
+                'id': c['id'],
+                'name': c['name'],
+                'mimeType': c['mimeType'],
+                'size': '${c['size'] ?? 0}',
+                'modifiedTime': '2026-01-01T00:00:00Z',
+              }
+          ]
+        }));
+      case 'mkdir':
+        final meta = jsonDecode(body) as Map<String, dynamic>;
+        final id = _newId();
+        items[id] = {'name': meta['name'], 'mimeType': meta['mimeType'], 'parent': (meta['parents'] as List).first};
+        res.write(jsonEncode({'id': id}));
+      case 'session':
+        final sid = 's${nextId++}';
+        final existing = path.length > '/upload/drive/v3/files/'.length ? path.split('/').last : null;
+        sessions[sid] = {
+          'meta': body.isEmpty ? {} : jsonDecode(body),
+          'fileId': existing,
+          'done': false,
+        };
+        res.headers.set('location', 'http://127.0.0.1:${server.port}/upload/session/$sid');
+      case 'put':
+        final s = sessions[path.split('/').last]!;
+        final id = s['fileId'] as String? ?? _newId();
+        if (s['fileId'] == null) {
+          final meta = s['meta'] as Map<String, dynamic>;
+          items[id] = {
+            'name': meta['name'],
+            'mimeType': 'text/plain',
+            'parent': (meta['parents'] as List).first,
+          };
+        }
+        items[id]!['size'] = body.length;
+        s['fileId'] = id;
+        s['done'] = true;
+        if (putStoredButFails > 0) {
+          putStoredButFails--;
+          return _fail(req, 503, 'backendError');
+        }
+        res.write(jsonEncode({'id': id, 'mimeType': 'text/plain'}));
+      case 'status':
+        final s = sessions[path.split('/').last]!;
+        if (s['done'] == true) {
+          res.write(jsonEncode({'id': s['fileId'], 'mimeType': 'text/plain'}));
+        } else {
+          res.statusCode = 308;
+        }
+      default:
+        res.statusCode = 404;
+    }
+    await res.close();
+  }
+}
+
+void main() {
+  late FakeDrive drive;
+  late GoogleDriveClient client;
+  late Directory tmp;
+  final waits = <Duration>[];
+
+  setUp(() async {
+    drive = FakeDrive();
+    await drive.start();
+    waits.clear();
+    GoogleDriveClient.backoff = (attempt, retryAfter) {
+      waits.add(retryAfter ?? Duration(seconds: 1 << attempt));
+      return Duration.zero;
+    };
+    client = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok');
+    await client.connect();
+    tmp = await Directory.systemTemp.createTemp('drive_test');
+  });
+
+  tearDown(() async {
+    await client.disconnect();
+    await drive.server.close(force: true);
+    await tmp.delete(recursive: true);
+  });
+
+  Future<String> localFile(String name, String text) async {
+    final f = File('${tmp.path}/$name');
+    await f.writeAsString(text);
+    return f.path;
+  }
+
+  test('many files into a new folder: no listing per file', () async {
+    await client.createDirectory('/out');
+    for (var i = 0; i < 200; i++) {
+      await client.uploadFile(await localFile('f$i.txt', 'x' * i), '/out/f$i.txt', (_) {});
+    }
+    final out = drive.items.entries.firstWhere((e) => e.value['name'] == 'out').key;
+    expect(drive.childrenOf(out).length, 200);
+    // One listing of / to find the parent of /out, none per file
+    expect(drive.counts['list'] ?? 0, lessThanOrEqualTo(1));
+    expect(drive.counts['session'], 200);
+  });
+
+  test('existing folder: listed once, then names are known', () async {
+    await client.createDirectory('/a');
+    client = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok'); // fresh cache
+    await client.connect();
+    for (var i = 0; i < 50; i++) {
+      await client.uploadFile(await localFile('g$i.txt', 'y'), '/a/g$i.txt', (_) {});
+    }
+    expect(drive.counts['list'], 2); // / and /a
+  });
+
+  test('an existing name is replaced, not duplicated', () async {
+    await client.createDirectory('/r');
+    await client.uploadFile(await localFile('one.txt', 'v1'), '/r/same.txt', (_) {});
+    await client.uploadFile(await localFile('two.txt', 'version2'), '/r/same.txt', (_) {});
+    final r = drive.items.entries.firstWhere((e) => e.value['name'] == 'r').key;
+    final kids = drive.childrenOf(r);
+    expect(kids.length, 1);
+    expect(kids.first['size'], 'version2'.length);
+  });
+
+  test('rate limit (403 userRateLimitExceeded, 429) is retried', () async {
+    drive.failures['mkdir'] = [(403, 'userRateLimitExceeded'), (429, 'rateLimitExceeded')];
+    drive.failures['session'] = [(429, 'rateLimitExceeded')];
+    await client.createDirectory('/rl');
+    await client.uploadFile(await localFile('a.txt', 'a'), '/rl/a.txt', (_) {});
+    expect(drive.items.values.where((v) => v['name'] == 'rl').length, 1);
+    expect(drive.items.values.where((v) => v['name'] == 'a.txt').length, 1);
+    expect(waits.length, 3);
+  });
+
+  test('other 403 (no permission) is not retried', () async {
+    drive.failures['mkdir'] = [(403, 'insufficientFilePermissions')];
+    await expectLater(client.createDirectory('/x'), throwsA(isA<GoogleDriveException>()));
+    expect(waits, isEmpty);
+    expect(drive.counts['mkdir'], 1);
+  });
+
+  test('folder create is not retried on a server error (could make two)', () async {
+    drive.failures['mkdir'] = [(503, 'backendError')];
+    await expectLater(client.createDirectory('/x'), throwsA(isA<GoogleDriveException>()));
+    expect(drive.counts['mkdir'], 1);
+  });
+
+  test('listing is retried on a server error', () async {
+    await client.createDirectory('/l');
+    drive.failures['list'] = [(500, 'backendError'), (503, 'backendError')];
+    client = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok');
+    await client.connect();
+    final items = await client.listDirectory('/');
+    expect(items.map((e) => e.name), contains('l'));
+    expect(waits.length, 2);
+  });
+
+  test('upload content refused (503): started over, one file', () async {
+    await client.createDirectory('/u');
+    drive.failures['put'] = [(503, 'backendError')];
+    await client.uploadFile(await localFile('b.txt', 'bbb'), '/u/b.txt', (_) {});
+    expect(drive.items.values.where((v) => v['name'] == 'b.txt').length, 1);
+    expect(drive.counts['session'], 2);
+    expect(drive.counts['status'], 1);
+  });
+
+  test('upload stored but its answer lost (503): session says done, no second file', () async {
+    await client.createDirectory('/v');
+    drive.putStoredButFails = 1;
+    await client.uploadFile(await localFile('c.txt', 'ccc'), '/v/c.txt', (_) {});
+    expect(drive.items.values.where((v) => v['name'] == 'c.txt').length, 1);
+    expect(drive.counts['session'], 1);
+    expect(drive.counts['put'], 1);
+  });
+
+  test('gives up after the retries', () async {
+    drive.failures['mkdir'] = List.filled(10, (429, 'rateLimitExceeded'), growable: true);
+    await expectLater(client.createDirectory('/z'), throwsA(isA<GoogleDriveException>()));
+    expect(drive.counts['mkdir'], GoogleDriveClient.maxRetries + 1);
+  });
+
+  test('listDirectory always asks Drive (sees files added elsewhere)', () async {
+    await client.createDirectory('/e');
+    final e = drive.items.entries.firstWhere((x) => x.value['name'] == 'e').key;
+    drive.items['ext'] = {'name': 'ext.txt', 'mimeType': 'text/plain', 'parent': e, 'size': 3};
+    expect(await client.listDirectory('/e'), hasLength(1)); // a listing refreshes it
+  });
+
+  test('upload status unknown: the retry lists the folder again', () async {
+    await client.createDirectory('/s');
+    final listsBefore = drive.counts['list'] ?? 0;
+    drive.failures['put'] = [(503, 'backendError')];
+    drive.failures['status'] = List.filled(GoogleDriveClient.maxRetries + 1, (503, 'backendError'), growable: true);
+    await client.uploadFile(await localFile('d.txt', 'ddd'), '/s/d.txt', (_) {});
+    expect(drive.counts['list'], listsBefore + 1);
+    expect(drive.items.values.where((v) => v['name'] == 'd.txt').length, 1);
+  });
+
+  test('a subfolder replaced elsewhere: its old contents are forgotten', () async {
+    await client.createDirectory('/p');
+    await client.createDirectory('/p/a');
+    await client.uploadFile(await localFile('k.txt', 'k'), '/p/a/k.txt', (_) {});
+    // Elsewhere: /p/a trashed and a new, empty /p/a made
+    final p = drive.items.entries.firstWhere((x) => x.value['name'] == 'p').key;
+    final oldA = drive.items.entries.firstWhere((x) => x.value['name'] == 'a').key;
+    drive.items.remove(oldA);
+    drive.items['newA'] = {'name': 'a', 'mimeType': 'application/vnd.google-apps.folder', 'parent': p};
+    await client.listDirectory('/p');
+    await client.uploadFile(await localFile('k2.txt', 'kk'), '/p/a/k.txt', (_) {});
+    final inNew = drive.childrenOf('newA');
+    expect(inNew.length, 1); // uploaded into the new folder, not PATCHed into the old file
+  });
+}

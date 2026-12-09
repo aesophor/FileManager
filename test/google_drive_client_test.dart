@@ -21,6 +21,10 @@ class FakeDrive {
   /// PUTs that store the file but still answer 503 (the response got lost).
   var putStoredButFails = 0;
 
+  /// Same for one-request (multipart) uploads and for folder creation.
+  var multipartStoredButFails = 0;
+  var mkdirStoredButFails = 0;
+
   /// A listing of this folder id waits for [hold] ([held] completes when it does).
   String? holdParent;
   Completer<void>? hold;
@@ -63,6 +67,8 @@ class FakeDrive {
       kind = 'get';
     } else if (req.method == 'POST' && path == '/drive/v3/files') {
       kind = 'mkdir';
+    } else if (path.startsWith('/upload/drive/v3/files') && req.uri.queryParameters['uploadType'] == 'multipart') {
+      kind = 'multipart';
     } else if (path.startsWith('/upload/drive/v3/files')) {
       kind = 'session';
     } else if (path.startsWith('/upload/session/')) {
@@ -116,7 +122,29 @@ class FakeDrive {
         final meta = jsonDecode(body) as Map<String, dynamic>;
         final id = _newId();
         items[id] = {'name': meta['name'], 'mimeType': meta['mimeType'], 'parent': (meta['parents'] as List).first};
+        if (mkdirStoredButFails > 0) {
+          mkdirStoredButFails--;
+          return _fail(req, 503, 'backendError');
+        }
         res.write(jsonEncode({'id': id}));
+      case 'multipart':
+        final boundary = req.headers.contentType!.parameters['boundary']!;
+        final parts = body.split('--$boundary');
+        String partBody(String part) => part.substring(part.indexOf('\r\n\r\n') + 4, part.length - 2);
+        final meta = jsonDecode(partBody(parts[1])) as Map<String, dynamic>;
+        final content = partBody(parts[2]);
+        final existing = path.length > '/upload/drive/v3/files/'.length ? path.split('/').last : null;
+        final id = existing ?? _newId();
+        if (existing == null) {
+          items[id] = {'name': meta['name'], 'mimeType': 'text/plain', 'parent': (meta['parents'] as List).first};
+        }
+        items[id]!['size'] = content.length;
+        items[id]!['md5'] = md5.convert(utf8.encode(content)).toString();
+        if (multipartStoredButFails > 0) {
+          multipartStoredButFails--;
+          return _fail(req, 503, 'backendError');
+        }
+        res.write(jsonEncode({'id': id, 'mimeType': 'text/plain'}));
       case 'session':
         final sid = 's${nextId++}';
         final existing = path.length > '/upload/drive/v3/files/'.length ? path.split('/').last : null;
@@ -200,7 +228,8 @@ void main() {
     expect(drive.childrenOf(out).length, 200);
     // One listing of / to find the parent of /out, none per file
     expect(drive.counts['list'] ?? 0, lessThanOrEqualTo(1));
-    expect(drive.counts['session'], 200);
+    expect(drive.counts['multipart'], 200); // one request per file
+    expect(drive.counts['session'], isNull);
   });
 
   test('existing folder: listed once, then names are known', () async {
@@ -225,7 +254,7 @@ void main() {
 
   test('rate limit (403 userRateLimitExceeded, 429) is retried', () async {
     drive.failures['mkdir'] = [(403, 'userRateLimitExceeded'), (429, 'rateLimitExceeded')];
-    drive.failures['session'] = [(429, 'rateLimitExceeded')];
+    drive.failures['multipart'] = [(429, 'rateLimitExceeded')];
     await client.createDirectory('/rl');
     await client.uploadFile(await localFile('a.txt', 'a'), '/rl/a.txt', (_) {});
     expect(drive.items.values.where((v) => v['name'] == 'rl').length, 1);
@@ -240,10 +269,39 @@ void main() {
     expect(drive.counts['mkdir'], 1);
   });
 
-  test('folder create is not retried on a server error (could make two)', () async {
+  test('folder create after a server error: looked up, then sent again', () async {
     drive.failures['mkdir'] = [(503, 'backendError')];
-    await expectLater(client.createDirectory('/x'), throwsA(isA<GoogleDriveException>()));
+    await client.createDirectory('/x');
+    expect(drive.items.values.where((v) => v['name'] == 'x').length, 1);
+    expect(drive.counts['mkdir'], 2);
+  });
+
+  test('folder made but its answer lost (503): not made twice', () async {
+    drive.mkdirStoredButFails = 1;
+    await client.createDirectory('/x2');
+    expect(drive.items.values.where((v) => v['name'] == 'x2').length, 1);
     expect(drive.counts['mkdir'], 1);
+    await client.uploadFile(await localFile('in.txt', 'i'), '/x2/in.txt', (_) {}); // and usable
+    expect(drive.items.values.where((v) => v['name'] == 'in.txt').length, 1);
+  });
+
+  test('small file stored but its answer lost (503): replaced, no second file', () async {
+    await client.createDirectory('/q');
+    drive.multipartStoredButFails = 1;
+    await client.uploadFile(await localFile('q.txt', 'qq'), '/q/q.txt', (_) {});
+    expect(drive.items.values.where((v) => v['name'] == 'q.txt').length, 1);
+    expect(drive.counts['multipart'], 2); // the retry found it and replaced it
+  });
+
+  test('files over the limit go up in a resumable session', () async {
+    final before = GoogleDriveClient.multipartMax;
+    GoogleDriveClient.multipartMax = 3;
+    addTearDown(() => GoogleDriveClient.multipartMax = before);
+    await client.createDirectory('/big2');
+    await client.uploadFile(await localFile('s.txt', 'abc'), '/big2/s.txt', (_) {}); // 3 bytes: one request
+    await client.uploadFile(await localFile('l.txt', 'abcd'), '/big2/l.txt', (_) {}); // 4: session
+    expect(drive.counts['multipart'], 1);
+    expect(drive.counts['session'], 1);
   });
 
   test('listing is retried on a server error', () async {
@@ -257,6 +315,9 @@ void main() {
   });
 
   test('upload content refused (503): started over, one file', () async {
+    final before = GoogleDriveClient.multipartMax;
+    GoogleDriveClient.multipartMax = 0; // (resumable sessions)
+    addTearDown(() => GoogleDriveClient.multipartMax = before);
     await client.createDirectory('/u');
     drive.failures['put'] = [(503, 'backendError')];
     await client.uploadFile(await localFile('b.txt', 'bbb'), '/u/b.txt', (_) {});
@@ -266,6 +327,9 @@ void main() {
   });
 
   test('upload stored but its answer lost (503): session says done, no second file', () async {
+    final before = GoogleDriveClient.multipartMax;
+    GoogleDriveClient.multipartMax = 0; // (resumable sessions)
+    addTearDown(() => GoogleDriveClient.multipartMax = before);
     await client.createDirectory('/v');
     drive.putStoredButFails = 1;
     await client.uploadFile(await localFile('c.txt', 'ccc'), '/v/c.txt', (_) {});
@@ -288,6 +352,9 @@ void main() {
   });
 
   test('upload status unknown: the retry lists the folder again', () async {
+    final before = GoogleDriveClient.multipartMax;
+    GoogleDriveClient.multipartMax = 0; // (resumable sessions)
+    addTearDown(() => GoogleDriveClient.multipartMax = before);
     await client.createDirectory('/s');
     final listsBefore = drive.counts['list'] ?? 0;
     drive.failures['put'] = [(503, 'backendError')];

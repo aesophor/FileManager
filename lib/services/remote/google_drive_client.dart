@@ -187,6 +187,7 @@ class GoogleDriveClient implements RemoteClient {
     Map<String, String> headers = const {},
     Future<void> Function(HttpClientRequest req)? body,
     bool idempotent = true,
+    bool resendable = false, // [body] can be written again (a token renewal)
   }) async {
     var fresh = false;
     var refreshed = false;
@@ -209,7 +210,7 @@ class GoogleDriveClient implements RemoteClient {
         req.contentLength = 0;
       }
       final res = await req.close();
-      if (res.statusCode == 401 && !refreshed && body == null) {
+      if (res.statusCode == 401 && !refreshed && (body == null || resendable)) {
         await res.drain<void>();
         _token = null;
         fresh = true;
@@ -583,11 +584,17 @@ class GoogleDriveClient implements RemoteClient {
     }
   }
 
+  /// Files up to this size go up in one request (details and content
+  /// together, "multipart"); larger ones in a resumable session (2+
+  /// requests). Google: multipart is for files of 5 MB or less.
+  static int multipartMax = 5000000;
+
   Future<void> _uploadOnce(String localPath, String remotePath, Function(double progress) onProgress) async {
     final file = File(localPath);
     final size = await file.length();
     final existing = await _tryResolve(remotePath);
     final replace = existing != null && !existing.isFolder && !_exports.containsKey(existing.mimeType);
+    if (size <= multipartMax) return _uploadMultipart(file, size, remotePath, replace ? existing : null, onProgress);
 
     final Uri start;
     final Map<String, Object> meta;
@@ -636,6 +643,57 @@ class GoogleDriveClient implements RemoteClient {
         throw _UploadAgain(e, e.retryAfter);
       }
       res = done;
+    }
+    final created = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
+    _nodes[remotePath] = _DriveNode(created['id'] as String, '${created['mimeType']}');
+    _cache.edits++;
+  }
+
+  /// A small file in one request. [existing]: the file it replaces, or null
+  /// (a new file).
+  Future<void> _uploadMultipart(
+      File file, int size, String remotePath, _DriveNode? existing, Function(double progress) onProgress) async {
+    final Uri url;
+    final Map<String, Object> meta;
+    if (existing != null) {
+      url = _uri(_upload, '/files/${existing.id}', {'uploadType': 'multipart', 'fields': 'id,mimeType'});
+      meta = {};
+    } else {
+      final parent = await _resolve(p.posix.dirname(remotePath));
+      url = _uri(_upload, '/files', {'uploadType': 'multipart', 'fields': 'id,mimeType'});
+      meta = {
+        'name': _driveName(p.posix.basename(remotePath), ''),
+        'parents': [parent.id],
+      };
+    }
+    final boundary = 'nfile_${DateTime.now().microsecondsSinceEpoch}_${_random.nextInt(1 << 30)}';
+    final head = utf8.encode('--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${jsonEncode(meta)}'
+        '\r\n--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n');
+    final tail = utf8.encode('\r\n--$boundary--\r\n');
+    HttpClientResponse res;
+    try {
+      res = await _send(existing != null ? 'PATCH' : 'POST', url,
+          // (A new file isn't sent again blindly: see below)
+          idempotent: existing != null,
+          resendable: true,
+          headers: {'Content-Type': 'multipart/related; boundary=$boundary'}, body: (req) async {
+        req.contentLength = head.length + size + tail.length;
+        req.add(head);
+        var sent = 0;
+        await req.addStream(file.openRead().map((chunk) {
+          sent += chunk.length;
+          if (size > 0) onProgress(sent / size);
+          return chunk;
+        }));
+        req.add(tail);
+      });
+    } on GoogleDriveException catch (e) {
+      if (!e.isServerError && !e.isRateLimit) rethrow;
+      // Rate limited: nothing was made. A server error: maybe it was. The
+      // retry lists the folder first, so it replaces the file if it's there
+      // rather than making a second one
+      _cache.listed.remove(p.posix.dirname(remotePath));
+      throw _UploadAgain(e, e.retryAfter);
     }
     final created = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
     _nodes[remotePath] = _DriveNode(created['id'] as String, '${created['mimeType']}');

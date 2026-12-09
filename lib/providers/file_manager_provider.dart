@@ -5485,8 +5485,18 @@ class FileManagerProvider extends ChangeNotifier {
           final name = p.basename(e.path);
           if (e is! Directory || name == 'stage') continue;
           if (RegExp(r'^[0-9]+$').hasMatch(name) && !ids.contains(name) && !NetworkConnectionsService.loadFailed) {
+            // (Edits not uploaded stay: Unsent Changes, to save or discard)
+            var kept = false;
             try {
-              await e.delete(recursive: true);
+              await for (final f in e.list(recursive: true, followLinks: false)) {
+                if (f is! File) continue;
+                if (await _isEditedCopy(f.path)) {
+                  kept = true;
+                } else {
+                  _deleteQuietly(f.path);
+                }
+              }
+              if (!kept) await e.delete(recursive: true);
             } catch (_) {}
             continue;
           }

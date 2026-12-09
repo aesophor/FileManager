@@ -486,6 +486,34 @@ Future<void> _restoreSettings(BuildContext context) async {
 
   final selectedPath = pickedPaths.first;
   if (selectedPath.toLowerCase().endsWith('.json')) {
+    // Confirm first: everything is replaced, network connections included
+    final unsent = (await context.read<FileManagerProvider>().unsentEdits()).length;
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: DialogHeader(
+          title: 'Restore settings?',
+          subtitle: 'All current settings, network connections included, are replaced by the ones in '
+              '"${p.basename(selectedPath)}".'
+              '${unsent == 0 ? '' : '\n\nYou have $unsent edited file${unsent == 1 ? '' : 's'} not uploaded yet. If the '
+                  'backup removes or changes ${unsent == 1 ? 'its' : 'their'} connection, ${unsent == 1 ? 'it stays' : 'they stay'} '
+                  'on this phone but won\'t be uploaded: save or discard ${unsent == 1 ? 'it' : 'them'} in '
+                  'Settings › Remote File Cache › Unsent Changes.'}',
+          subtitleMaxLines: null,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
     await SettingsBackupService.restoreSettings(context, selectedPath);
   } else {
     ScaffoldMessenger.of(context).showSnackBar(

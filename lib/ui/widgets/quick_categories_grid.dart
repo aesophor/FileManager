@@ -322,60 +322,45 @@ class _CustomizeCategoriesSheet extends StatelessWidget {
             final order = provider.categoryOrder;
             final categoriesMap = QuickCategoriesGrid.getAllCategoriesMap(context, isDark, onNavigateTab);
 
+            // Same look as Customize Home Sections / Drawer
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 12),
-                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.withOpacity(0.3), borderRadius: BorderRadius.circular(2))),
-                const SizedBox(height: 16),
+                // Title with its action on the right, like Customize Home Sections' Reset
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Customize Shortcuts', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                      Expanded(
+                        child: Text('Customize Shortcuts',
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          final fileManager = context.read<FileManagerProvider>();
+                          final paths = await InternalFilePickerScreen.show(context, rootPath: fileManager.rootPath);
+                          if (paths != null && paths.isNotEmpty) {
+                            for (final p in paths) {
+                              provider.addCustomShortcut(p);
+                            }
+                          }
+                        },
+                        child: const Text('Add Shortcut'),
+                      ),
                     ],
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 4.0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Drag items by the handle (=) to reorder icons on the Home Screen.',
-                      style: TextStyle(color: theme.colorScheme.onSurface.withOpacity(0.6), fontSize: 13),
-                    ),
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text('Drag to reorder; uncheck to hide a shortcut',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
                 ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: OutlinedButton.icon(
-                    icon: const NfileIcon(Icons.add, size: 20),
-                    label: const Text('Add Folder / File Shortcut', style: TextStyle(fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(46),
-                      foregroundColor: theme.colorScheme.primary,
-                      side: BorderSide(color: theme.colorScheme.primary.withOpacity(0.5)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    ),
-                    onPressed: () async {
-                      final fileManager = context.read<FileManagerProvider>();
-                      final paths = await InternalFilePickerScreen.show(context, rootPath: fileManager.rootPath);
-                      if (paths != null && paths.isNotEmpty) {
-                        for (final p in paths) {
-                          provider.addCustomShortcut(p);
-                        }
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Divider(),
                 Expanded(
                   child: ReorderableListView.builder(
                     scrollController: scrollController,
                     physics: const BouncingScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     onReorder: (oldIndex, newIndex) => provider.reorderCategory(oldIndex, newIndex),
                     itemCount: order.length,
                     itemBuilder: (context, index) {
@@ -475,72 +460,72 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
 
     final customPaths = widget.provider.customCategoryPaths[label] ?? [];
 
-    return Column(
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final dim = widget.isEnabled ? 1.0 : 0.45; // (hidden from Home)
+    // A card like Customize Home Sections' rows: handle, icon, name, check
+    return Container(
       key: ValueKey(label),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ListTile(
-          leading: Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
-            child: NfileIcon(icon, color: color, size: 22),
-          ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(widget.cat['label'] as String, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+        Row(
+          children: [
+            ReorderableDragStartListener(
+              index: widget.index,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                child: Icon(Icons.drag_indicator, color: muted),
               ),
-              if (isStandardCategory) ...[
-                IconButton(
-                  icon: Icon(
-                    _isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                    size: 20,
-                    color: theme.colorScheme.primary,
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _isExpanded = !_isExpanded;
-                    });
-                  },
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Custom Paths',
+            ),
+            Opacity(opacity: dim, child: NfileIcon(icon, color: color, size: 20)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Opacity(
+                opacity: dim,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.cat['label'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if (isCustom)
+                      Text(widget.cat['path'] as String,
+                          style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withValues(alpha: 0.5)),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis)
+                    else if (isStandardCategory && customPaths.isNotEmpty)
+                      Text('${customPaths.length} custom path(s)',
+                          style: TextStyle(fontSize: 11, color: theme.colorScheme.primary, fontWeight: FontWeight.w500)),
+                  ],
                 ),
-              ],
-            ],
-          ),
-          subtitle: isCustom
-              ? Text(widget.cat['path'] as String, style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurface.withOpacity(0.5)), maxLines: 1, overflow: TextOverflow.ellipsis)
-              : (isStandardCategory && customPaths.isNotEmpty
-                  ? Text('${customPaths.length} custom path(s)', style: TextStyle(fontSize: 11, color: theme.colorScheme.primary, fontWeight: FontWeight.w500))
-                  : null),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isCustom) ...[
-                IconButton(
-                  icon: const NfileIcon(Icons.delete_outline, color: Colors.redAccent, size: 20),
-                  tooltip: 'Delete Shortcut',
-                  onPressed: () => widget.provider.removeCustomShortcut(label),
-                ),
-                const SizedBox(width: 4),
-              ],
-              Switch(
-                value: widget.isEnabled,
-                activeColor: theme.colorScheme.primary,
-                onChanged: (val) => widget.provider.toggleCategory(label),
               ),
-              const SizedBox(width: 12),
-              ReorderableDragStartListener(
-                index: widget.index,
-                child: const Icon(Icons.drag_handle, color: Colors.grey, size: 24),
+            ),
+            if (isStandardCategory)
+              IconButton(
+                icon: Icon(_isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                    size: 20, color: theme.colorScheme.primary),
+                onPressed: () => setState(() => _isExpanded = !_isExpanded),
+                visualDensity: VisualDensity.compact,
+                tooltip: 'Scan Locations',
               ),
-            ],
-          ),
+            if (isCustom)
+              IconButton(
+                icon: const NfileIcon(Icons.delete_outline, color: Colors.redAccent, size: 20),
+                tooltip: 'Delete Shortcut',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => widget.provider.removeCustomShortcut(label),
+              ),
+            // Shown on Home
+            Checkbox(value: widget.isEnabled, onChanged: (_) => widget.provider.toggleCategory(label)),
+            const SizedBox(width: 4),
+          ],
         ),
         if (isStandardCategory && _isExpanded) ...[
           Padding(
-            padding: const EdgeInsets.only(left: 72.0, right: 16.0, bottom: 8.0),
+            padding: const EdgeInsets.only(left: 48.0, right: 16.0, bottom: 8.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -698,9 +683,10 @@ class _CategoryItemWidgetState extends State<CategoryItemWidget> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          const SizedBox(height: 4),
         ],
       ],
+      ),
     );
   }
 }

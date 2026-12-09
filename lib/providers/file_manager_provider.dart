@@ -4218,11 +4218,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (await _isEditedCopy(local)) {
       final uploaded = await _uploadEdit(local);
       if (!uploaded) {
-        // Offline: open the edited copy; retried later. Still a network file's
-        // copy (after a restart nothing else says so): Save uploads, apps get
-        // the writable URI
-        final remotePath = (await _bases())[local]?.remotePath;
-        if (remotePath != null) _localToRemote[local] = remotePath;
+        // Offline: open the edited copy; retried later (its record says it's
+        // a network file's copy: Save uploads, apps get the writable URI)
         return local;
       }
       if ((await _bases())[local]?.remotePath == path && File(local).existsSync()) {
@@ -4273,8 +4270,8 @@ class FileManagerProvider extends ChangeNotifier {
     }
     // No record while the download writes the copy: a half-written copy must
     // not look like an edit of the old one (and be uploaded)
-    await _forgetBase(local);
     _downloads[local] = path;
+    await _forgetBase(local);
 
     _isOperationCancelled = false;
     final sw = Stopwatch()..start();
@@ -4343,21 +4340,20 @@ class FileManagerProvider extends ChangeNotifier {
   /// Opens [path] in another app via Android's chooser. A cached network file
   /// goes with a writable URI (its edits are uploaded back).
   Future<void> _openExternally(String path) async {
-    if (_localToRemote.containsKey(path) && await OpenWithService.openSystem(path)) return;
+    if (remotePathOf(path) != null && await OpenWithService.openSystem(path)) return;
     await OpenFilex.open(path);
   }
 
-  /// Cached local copy → the network file it was downloaded from.
-  final Map<String, String> _localToRemote = {};
-
   /// The network file a cached copy came from, or null for ordinary files.
-  String? remotePathOf(String localPath) => _localToRemote[localPath];
+  /// From the copy's record (loaded at startup by [syncEditedRemoteCopies]).
+  /// (Being downloaded again: no record meanwhile, still that file's copy)
+  String? remotePathOf(String localPath) => _cacheBaseMap?[localPath]?.remotePath ?? _downloads[localPath];
 
   /// Text editor Save: the file is already saved on the phone; the upload runs
   /// in the background (saves of one file go up in order). A failure is shown
   /// and the edit stays pending: it's retried like any other edited copy.
   void uploadSavedCopy(String localPath) {
-    final name = p.basename(_localToRemote[localPath] ?? localPath);
+    final name = p.basename(remotePathOf(localPath) ?? localPath);
     late final Future<void> next;
     next = (_editorUploads[localPath] ?? Future<void>.value()).then((_) async {
       try {
@@ -4380,25 +4376,13 @@ class FileManagerProvider extends ChangeNotifier {
     // An earlier save of this copy is still uploading (sweep), or a rename on
     // its server is under way (it may move this file): wait, then upload
     for (Future<void>? busy;
-        (busy = _uploadingEdits[localPath] ?? _renameOf(_localToRemote[localPath])) != null;) {
+        (busy = _uploadingEdits[localPath] ?? _renameOf(bases[localPath]?.remotePath)) != null;) {
       await busy;
     }
-    final remotePath = _localToRemote[localPath];
-    if (remotePath == null) return;
-    if (bases[localPath]?.remotePath != remotePath) {
-      // Copy cached by an older version (no record of what was downloaded):
-      // upload as before (a rename waits for it too)
-      final done = Completer<void>();
-      _uploadingEdits[localPath] = done.future;
-      try {
-        final sent = _statOf(localPath);
-        await _upload(localPath, remotePath, track: true);
-        await _afterUpload(localPath, remotePath, sent);
-      } finally {
-        _uploadingEdits.remove(localPath);
-        done.complete();
-      }
-      return;
+    // No record: being downloaded again, or removed from the cache meanwhile.
+    // Not uploaded blind (no way to tell if the server's file changed)
+    if (bases[localPath] == null) {
+      throw Exception('This copy is no longer linked to the network file. Open the file again');
     }
     await _uploadEdit(localPath, throwOnError: true, quiet: true, force: true);
   }
@@ -4638,7 +4622,6 @@ class FileManagerProvider extends ChangeNotifier {
   /// [mark]: false if [local] isn't where [remotePath]'s cached copy lives (the
   /// "(edited on phone)" file of a conflict): no mark in the list.
   Future<void> _afterUpload(String local, String remotePath, ({int size, int ms})? sent, {bool mark = true}) async {
-    _localToRemote[local] = remotePath; // where the text editor's next Save goes
     final folder = p.dirname(remotePath);
     FileItemModel? after;
     try {
@@ -4790,20 +4773,6 @@ class FileManagerProvider extends ChangeNotifier {
     for (final e in _downloads.entries.toList()) {
       if (under(e.value)) _downloads[e.key] = moved(e.value);
     }
-    for (final e in _localToRemote.entries.toList()) {
-      if (!under(e.value)) continue;
-      final dest = moved(e.value);
-      _localToRemote[e.key] = dest;
-      // A current copy without a record (cached by an older version): recorded
-      // now, as it is, or it would never be found under the new path. (Not
-      // one being downloaded again: half written, and recorded once done)
-      if (!bases.containsKey(e.key) && !_downloads.containsKey(e.key)) {
-        final st = _statOf(e.key);
-        if (st == null) continue;
-        bases[e.key] = _CacheBase(remotePath: dest, size: st.size, modifiedMs: st.ms, localSize: st.size, localMs: st.ms);
-        changed = true;
-      }
-    }
     if (changed) _saveBases();
     final marks = _cachedRemote.where(under).toList();
     if (marks.isNotEmpty) {
@@ -4818,7 +4787,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// Google account replaced) and drops their ✓ marks.
   Future<void> dropRemoteCacheFor(String connId) async {
     await deleteRemoteCacheDir(connId);
-    _localToRemote.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    final bases = await _bases();
+    final records = bases.length;
+    bases.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    if (bases.length != records) _saveBases();
     final prefix = RemotePaths.make(connId, '/');
     final before = _cachedRemote.length;
     _cachedRemote.removeWhere((e) => e == prefix || e.startsWith('$prefix/'));
@@ -4868,7 +4840,6 @@ class FileManagerProvider extends ChangeNotifier {
   bool isRemoteCached(String path) => PreferencesService.getRemoteCacheEnabled() && _cachedRemote.contains(path);
 
   void _markCached(String local, String path) {
-    _localToRemote[local] = path;
     if (_cachedRemote.add(path)) notifyListeners();
   }
 
@@ -4879,14 +4850,29 @@ class FileManagerProvider extends ChangeNotifier {
     final root = (await _remoteCacheRoot()).path;
     final bases = await _bases();
     final found = <String>{};
+    var recorded = false;
     for (final f in files) {
       if (f.isDirectory) continue;
       final local = _copyIn(bases, root, conn.id, f.path);
-      if (_isFreshCopy(File(local), f.size, f.modified)) {
-        found.add(f.path);
-        _localToRemote[local] = f.path;
+      final b = bases[local];
+      if (b != null && b.remotePath != f.path) continue; // another file's copy
+      if (!_isFreshCopy(File(local), f.size, f.modified)) continue;
+      found.add(f.path);
+      // A current copy without a record (cached by an older version, or its
+      // record lost): recorded as it is, the server's version
+      if (b == null && !_downloads.containsKey(local)) {
+        final st = _statOf(local);
+        if (st == null) continue;
+        bases[local] = _CacheBase(
+            remotePath: f.path,
+            size: f.size,
+            modifiedMs: f.modified.millisecondsSinceEpoch,
+            localSize: st.size,
+            localMs: st.ms);
+        recorded = true;
       }
     }
+    if (recorded) _saveBases();
     final before = _cachedRemote.where((e) => p.dirname(e) == folder).toSet();
     if (before.length == found.length && before.containsAll(found)) return;
     _cachedRemote
@@ -4915,6 +4901,8 @@ class FileManagerProvider extends ChangeNotifier {
   /// network file (not copy / move staging). Returns the bytes freed.
   Future<int> clearRemoteCache() async {
     var freed = 0;
+    final bases = await _bases();
+    var forgot = false;
     try {
       final root = await _remoteCacheRoot();
       if (await root.exists()) {
@@ -4926,11 +4914,12 @@ class FileManagerProvider extends ChangeNotifier {
             final size = await e.length();
             await e.delete();
             freed += size;
+            forgot |= bases.remove(e.path) != null;
           } catch (_) {}
-          _localToRemote.remove(e.path);
         }
       }
     } catch (_) {}
+    if (forgot) _saveBases();
     if (_cachedRemote.isNotEmpty) {
       _cachedRemote.clear();
       notifyListeners();
@@ -4955,7 +4944,6 @@ class FileManagerProvider extends ChangeNotifier {
     }
     _deleteQuietly(local);
     await _forgetBase(local);
-    _localToRemote.remove(local);
     if (_cachedRemote.remove(path)) notifyListeners();
   }
 
@@ -5016,16 +5004,23 @@ class FileManagerProvider extends ChangeNotifier {
           files.add((file: e, size: st.size, used: st.accessed.isAfter(st.modified) ? st.accessed : st.modified));
         }
         files.sort((a, b) => a.used.compareTo(b.used));
+        final bases = await _bases();
         var unmarked = false;
+        var forgot = false;
         // Oldest first: past the limit, or not opened within the retention period
         for (final f in files) {
           final expired = expiry != null && f.used.isBefore(expiry);
           if (total <= limit && !expired) break;
           _deleteQuietly(f.file.path);
           total -= f.size;
-          final remotePath = _localToRemote.remove(f.file.path);
-          if (remotePath != null && _cachedRemote.remove(remotePath)) unmarked = true;
+          final remotePath = bases.remove(f.file.path)?.remotePath;
+          if (remotePath == null) continue;
+          forgot = true;
+          // (Another copy of it may stay: a renamed file opened again)
+          if (bases.values.any((b) => b.remotePath == remotePath)) continue;
+          if (_cachedRemote.remove(remotePath)) unmarked = true;
         }
+        if (forgot) _saveBases();
         if (unmarked) notifyListeners();
 
         // Folders of connections that no longer exist (removed before unmount

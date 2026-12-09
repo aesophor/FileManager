@@ -169,6 +169,8 @@ class RemoteSessions {
         // server would hold Cancel up
         if (aborted) unawaited(_drop(clientKey));
         rethrow;
+      } on _ConnectionChanged {
+        rethrow; // (the session is the new connection's, still fine)
       } catch (e) {
         await orCancel(_drop(clientKey));
         if (!retry) rethrow;
@@ -195,9 +197,23 @@ class RemoteSessions {
     }
   }
 
+  // Where each client connects (server, account, folder, type)
+  static final Map<String, String> _targets = {};
+  static String _targetOf(NetworkConnectionModel c) =>
+      [c.type, c.host, c.port, c.username, c.rootPath, c.protocol].join('\u0000');
+
   static Future<RemoteClient> _clientFor(NetworkConnectionModel conn, String key) async {
+    // A call that started before its connection was changed (edited, or a
+    // settings restore) must not reach the old server again under its id
+    final now = NetworkConnectionsService.getConnections().where((c) => c.id == conn.id).firstOrNull;
+    if (now != null && _targetOf(now) != _targetOf(conn)) {
+      throw _ConnectionChanged();
+    }
     final existing = _clients[key];
-    if (existing != null) return existing;
+    if (existing != null) {
+      if (_targets[key] == _targetOf(conn)) return existing;
+      unawaited(_drop(key)); // (of the connection as it was; a dead server mustn't hold this up)
+    }
     final client = createClient(conn);
     final drops = _drops[key];
     await client.connect();
@@ -208,6 +224,7 @@ class RemoteSessions {
       throw Exception('Connection closed');
     }
     _clients[key] = client;
+    _targets[key] = _targetOf(conn);
     return client;
   }
 
@@ -223,9 +240,8 @@ class RemoteSessions {
   /// Every lane's client of connection [id].
   static Future<void> _dropAll(String id) async {
     // (Also a lane that is still connecting: see [_drops])
-    for (final lane in RemoteLane.values) {
-      await _drop(lane == RemoteLane.main ? id : '$id#${lane.name}');
-    }
+    // (All at once: one lane's disconnect hanging doesn't keep the others)
+    await Future.wait([for (final lane in RemoteLane.values) _drop(lane == RemoteLane.main ? id : '$id#${lane.name}')]);
   }
 
   /// Closes the session for a connection (e.g. when it is unmounted / deleted).
@@ -233,6 +249,13 @@ class RemoteSessions {
     GoogleDriveClient.forgetNodes(id); // (even with no client open: the account may change)
     return _dropAll(id);
   }
+}
+
+/// A call for a connection that has been changed since it started (edited, or
+/// a settings restore): it must not reach the old server.
+class _ConnectionChanged implements Exception {
+  @override
+  String toString() => 'This network connection was changed meanwhile; try again';
 }
 
 class RemoteCancelledException implements Exception {

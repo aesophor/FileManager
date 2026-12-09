@@ -5462,6 +5462,21 @@ class FileManagerProvider extends ChangeNotifier {
   /// when nobody shows a progress dialog for it (drag and drop): it then
   /// leaves the dialog state alone (a download dialog opened meanwhile shows
   /// its own progress, and its Cancel stops only that download).
+  /// Whether [e] means the connection (or the whole storage) is gone rather
+  /// than one item failing: a copy then stops.
+  static bool _connectionGone(Object e) {
+    if (e is SocketException || e is TimeoutException || e is TlsException || e is HttpException) return true;
+    if (e is GoogleDriveException) {
+      return e.status == 401 || e.reason == 'storageQuotaExceeded' || e.reason == 'quotaExceeded';
+    }
+    final t = e.toString().toLowerCase();
+    return t.contains('broken pipe') ||
+        t.contains('not connected') ||
+        t.contains('timed out') ||
+        t.contains('no space left') ||
+        (t.contains('connection') && (t.contains('closed') || t.contains('reset') || t.contains('refused') || t.contains('lost')));
+  }
+
   Future<bool> _transferRemote(List<String> sources, String destDir,
       {required bool isCut,
       bool quiet = false,
@@ -5577,15 +5592,20 @@ class FileManagerProvider extends ChangeNotifier {
         // unreadable file doesn't stop the folder); listed at the end
         final failed = <String>[];
         String? firstError;
-        var inARow = 0;
         final failedDirs = <String>[];
         bool underFailedDir(String rel) => failedDirs.any((d) => rel.startsWith('$d/'));
         void itemFailed(_TransferItem item, Object e) {
           if (run.cancelled) throw e;
           failed.add(item.rel);
           firstError ??= '${item.rel}: ${_errorText(e)}';
-          // The connection is gone, not one file: stop here
-          if (++inARow >= 3) throw Exception('$firstError (${failed.length} items failed, stopped)');
+          // The connection is gone (or the storage full), not one item's
+          // problem: stop here rather than fail every item left. Anything
+          // else (a refused name, Google's rate limit after its retries)
+          // skips this item only; all are listed at the end
+          if (_connectionGone(e)) {
+            throw Exception('${item.rel}: ${_errorText(e)} (stopped; ${failed.length} item'
+                '${failed.length == 1 ? '' : 's'} not copied)');
+          }
         }
         try {
           if (job.isDir) await _mkdirAny(job.dest, abort: abort);
@@ -5606,8 +5626,6 @@ class FileManagerProvider extends ChangeNotifier {
             if (item.isDir) {
               try {
                 await _mkdirAny(dest, abort: abort);
-                // (Not a reset of [inARow]: folders may work while every file
-                // fails, e.g. Drive full)
               } catch (e) {
                 failedDirs.add(item.rel);
                 itemFailed(item, e);
@@ -5641,7 +5659,6 @@ class FileManagerProvider extends ChangeNotifier {
             report(0);
             try {
               await _copyFileAny(src, dest, report, tempDir, abort: abort);
-              inARow = 0;
             } catch (e) {
               if (item.rel.isEmpty) rethrow; // a single file: its own error
               itemFailed(item, e);

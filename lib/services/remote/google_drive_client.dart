@@ -84,6 +84,10 @@ class GoogleDriveClient implements RemoteClient {
 
   static final Map<String, _DriveCache> _sharedCaches = {};
 
+  /// The Drive ID of [path] as known to the cache shared under [cacheKey]
+  /// (listed, downloaded or uploaded through it), or null. Never asks Drive.
+  static String? cachedIdOf(String cacheKey, String path) => _sharedCaches[cacheKey]?.nodes[_norm(path)]?.id;
+
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
   static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
 
@@ -346,6 +350,39 @@ class GoogleDriveClient implements RemoteClient {
       throw FileSystemException('Not found', path);
     }
     return node;
+  }
+
+  /// Where the item with Drive ID [id] is now, as this client names paths
+  /// (the names its listings give), or null: trashed, deleted, not in My
+  /// Drive, or not found by the listings.
+  Future<String?> pathOfId(String id) async {
+    try {
+      final rootId = (await _json('GET', _uri(_api, '/files/root', {'fields': 'id'})))['id'] as String;
+      final chain = <String>[]; // [id] and its folders up to (not incl.) My Drive
+      var current = id;
+      for (var depth = 0; current != rootId; depth++) {
+        if (depth > 64) return null;
+        final f = await _json('GET', _uri(_api, '/files/$current', {'fields': 'parents, trashed'}));
+        if (f['trashed'] == true) return null;
+        final parents = (f['parents'] as List?)?.cast<String>();
+        if (parents == null || parents.isEmpty) return null; // shared with me, other drives
+        chain.add(current);
+        current = parents.first;
+      }
+      var path = '/';
+      var parent = rootId;
+      for (final child in chain.reversed) {
+        final hit = (await _children(parent)).where((c) => c.$2['id'] == child).firstOrNull;
+        if (hit == null) return null;
+        path = p.posix.join(path, hit.$1);
+        _nodes[path] = _DriveNode(child, hit.$2['mimeType'] as String);
+        parent = child;
+      }
+      return path;
+    } on GoogleDriveException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   Future<_DriveNode?> _tryResolve(String path) async {

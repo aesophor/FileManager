@@ -32,6 +32,7 @@ import '../ui/widgets/file_action_dialogs.dart';
 import '../services/background_archive_service.dart';
 import '../services/pin_service.dart';
 import '../models/network_connection_model.dart';
+import '../services/remote/google_drive_client.dart';
 import '../services/remote/remote_client.dart';
 import '../services/remote/remote_paths.dart';
 import '../services/network_connections_service.dart';
@@ -4461,6 +4462,7 @@ class FileManagerProvider extends ChangeNotifier {
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
         localSize: f.lengthSync(),
         localMs: f.lastModifiedSync().millisecondsSinceEpoch,
+        driveId: _driveIdOf(remotePath),
       );
       _dropOlderRecords(bases, local, remotePath);
     } catch (_) {
@@ -4558,14 +4560,32 @@ class FileManagerProvider extends ChangeNotifier {
     if (_uploadingEdits.containsKey(local)) return false;
     final done = Completer<void>();
     _uploadingEdits[local] = done.future;
-    final remotePath = first.remotePath;
-    final name = p.basename(remotePath);
+    var remotePath = first.remotePath;
+    var name = p.basename(remotePath);
     try {
       if (RemotePaths.connectionFor(remotePath) == null) {
         throw Exception('This network connection no longer exists');
       }
-      final folder = p.dirname(remotePath);
-      final listed = await _listRemote(folder);
+      var folder = p.dirname(remotePath);
+      var listed = <FileItemModel>[];
+      Future<bool> follow() async {
+        final moved = await _followDriveId(local, remotePath);
+        if (moved == null) return false;
+        remotePath = moved;
+        name = p.basename(moved);
+        folder = p.dirname(moved);
+        listed = await _listRemote(folder);
+        return true;
+      }
+
+      try {
+        listed = await _listRemote(folder);
+      } catch (_) {
+        // Its folder is gone: on Google Drive the file may be elsewhere now
+        if (!await follow()) rethrow;
+      }
+      // Not in its folder any more: same (Google Drive)
+      if (!listed.any((f) => f.path == remotePath)) await follow();
       // The listing waited for the connection's other transfers: the copy may
       // have been downloaded again or evicted meanwhile
       final b = (await _bases())[local];
@@ -4668,6 +4688,7 @@ class FileManagerProvider extends ChangeNotifier {
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
         localSize: sent?.size ?? -1,
         localMs: sent?.ms ?? 0,
+        driveId: _driveIdOf(remotePath),
       );
       _dropOlderRecords(bases, local, remotePath);
       _saveBases();
@@ -4820,6 +4841,35 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Google Drive: the ID of network file [path] if its connection's client
+  /// knows it (it was just listed, downloaded or uploaded); null elsewhere.
+  static String? _driveIdOf(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || conn.type != 'GDrive') return null;
+    return GoogleDriveClient.cachedIdOf(conn.id, RemotePaths.remotePath(path));
+  }
+
+  /// Google Drive: network file [path] (local cache file [local]'s) isn't
+  /// there; if its ID is known and it was renamed or moved elsewhere (another
+  /// app, the website), its records follow it. Returns where it is now, or
+  /// null (not Drive, no ID, trashed or deleted, or still at [path]).
+  Future<String?> _followDriveId(String local, String path) async {
+    final id = (await _bases())[local]?.driveId;
+    final connId = RemotePaths.connId(path);
+    if (id == null || connId == null) return null;
+    String? now;
+    try {
+      now = await _remote(path, (c, _) async => c is GoogleDriveClient ? await c.pathOfId(id) : null);
+    } catch (_) {
+      return null;
+    }
+    if (now == null) return null;
+    final moved = RemotePaths.make(connId, now);
+    if (moved == path) return null;
+    _moveCopies(path, moved, await _bases());
+    return moved;
+  }
+
   /// Local cache files [locals] are of files replaced on the server (renamed
   /// over): superseded, and an edit still to upload goes up as a conflict
   /// copy ("(edited on phone)"), never over the file that replaced them.
@@ -4941,7 +4991,8 @@ class FileManagerProvider extends ChangeNotifier {
             size: f.size,
             modifiedMs: f.modified.millisecondsSinceEpoch,
             localSize: st.size,
-            localMs: st.ms);
+            localMs: st.ms,
+            driveId: _driveIdOf(f.path));
         _dropOlderRecords(bases, local, f.path);
         recorded = true;
       }
@@ -6050,6 +6101,9 @@ class _CacheBase {
   // A newer local cache file of the same network file is the one in use; this
   // one is kept only for edits still made to it (something had it open)
   final bool superseded;
+  // Google Drive: the file's ID (stays the same when it's renamed or moved
+  // elsewhere: an edit can follow it)
+  final String? driveId;
   const _CacheBase({
     required this.remotePath,
     required this.size,
@@ -6058,6 +6112,7 @@ class _CacheBase {
     required this.localMs,
     this.sending = false,
     this.superseded = false,
+    this.driveId,
   });
 
   _CacheBase _with({String? path, bool? sending, bool? superseded, int? size}) => _CacheBase(
@@ -6067,7 +6122,8 @@ class _CacheBase {
       localSize: localSize,
       localMs: localMs,
       sending: sending ?? this.sending,
-      superseded: superseded ?? this.superseded);
+      superseded: superseded ?? this.superseded,
+      driveId: driveId);
 
   _CacheBase asSending() => _with(sending: true);
   _CacheBase asSuperseded() => _with(superseded: true);
@@ -6086,6 +6142,7 @@ class _CacheBase {
         'lm': localMs,
         if (sending) 'u': 1,
         if (superseded) 'x': 1,
+        if (driveId != null) 'i': driveId,
       };
 
   factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
@@ -6096,6 +6153,7 @@ class _CacheBase {
         localMs: (j['lm'] as num).toInt(),
         sending: j['u'] == 1,
         superseded: j['x'] == 1,
+        driveId: j['i'] as String?,
       );
 }
 

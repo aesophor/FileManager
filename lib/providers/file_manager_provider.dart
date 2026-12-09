@@ -4344,6 +4344,13 @@ class FileManagerProvider extends ChangeNotifier {
     await OpenFilex.open(path);
   }
 
+  /// Whether [path] is a local cache file of a network file (not staging),
+  /// linked or not.
+  bool isRemoteCacheFile(String path) {
+    final root = _remoteCacheRootPath;
+    return root != null && p.isWithin(root, path) && !p.isWithin(p.join(root, 'stage'), path);
+  }
+
   /// The network file a cached copy came from, or null for ordinary files.
   /// From the copy's record (loaded at startup by [syncEditedRemoteCopies]).
   /// (Being downloaded again: no record meanwhile, still that file's copy)
@@ -4452,10 +4459,29 @@ class FileManagerProvider extends ChangeNotifier {
         localSize: f.lengthSync(),
         localMs: f.lastModifiedSync().millisecondsSinceEpoch,
       );
+      _dropOlderRecords(bases, local, remotePath);
     } catch (_) {
       bases.remove(local);
     }
     _saveBases();
+  }
+
+  /// One local cache file in use per network file: [local] is now
+  /// [remotePath]'s, so other local cache files of it are superseded (not
+  /// looked up, no mark). Their records stay: an editor or another app may
+  /// still have one open, and an edit saved to it later is uploaded like any
+  /// other (conflict check included). Their files go with the cache trim;
+  /// records of files already gone are removed.
+  void _dropOlderRecords(Map<String, _CacheBase> bases, String local, String remotePath) {
+    for (final e in bases.entries.toList()) {
+      final b = e.value;
+      if (e.key == local || b.remotePath != remotePath || b.superseded) continue;
+      if (!File(e.key).existsSync()) {
+        bases.remove(e.key);
+      } else {
+        bases[e.key] = b.asSuperseded();
+      }
+    }
   }
 
   Future<void> _forgetBase(String local) async {
@@ -4640,6 +4666,7 @@ class FileManagerProvider extends ChangeNotifier {
         localSize: sent?.size ?? -1,
         localMs: sent?.ms ?? 0,
       );
+      _dropOlderRecords(bases, local, remotePath);
       _saveBases();
       if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
       return;
@@ -4701,9 +4728,13 @@ class FileManagerProvider extends ChangeNotifier {
 
   String _copyIn(Map<String, _CacheBase> bases, String cacheRoot, String connId, String path) {
     final slot = _cachePathFor(cacheRoot, connId, path);
-    if (bases[slot]?.remotePath == path) return slot;
+    final there = bases[slot];
+    if (there != null && !there.superseded && there.remotePath == path) return slot;
     // Renamed or moved in the app after it was downloaded
-    final map = _remoteToLocalMap ??= {for (final e in bases.entries) e.value.remotePath: e.key};
+    final map = _remoteToLocalMap ??= {
+      for (final e in bases.entries)
+        if (!e.value.superseded) e.value.remotePath: e.key
+    };
     final moved = map[path];
     if (moved != null && moved != slot && File(moved).existsSync()) return moved;
     return slot;
@@ -4855,7 +4886,7 @@ class FileManagerProvider extends ChangeNotifier {
       if (f.isDirectory) continue;
       final local = _copyIn(bases, root, conn.id, f.path);
       final b = bases[local];
-      if (b != null && b.remotePath != f.path) continue; // another file's copy
+      if (b != null && (b.remotePath != f.path || b.superseded)) continue; // another / older local cache file
       if (!_isFreshCopy(File(local), f.size, f.modified)) continue;
       found.add(f.path);
       // A current copy without a record (cached by an older version, or its
@@ -4869,6 +4900,7 @@ class FileManagerProvider extends ChangeNotifier {
             modifiedMs: f.modified.millisecondsSinceEpoch,
             localSize: st.size,
             localMs: st.ms);
+        _dropOlderRecords(bases, local, f.path);
         recorded = true;
       }
     }
@@ -4882,7 +4914,10 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<Directory> _remoteCacheRoot() async =>
-      Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache'));
+      Directory(_remoteCacheRootPath = p.join((await getTemporaryDirectory()).path, 'remote_cache'));
+
+  /// Set once the cache root was looked up (any open of a network file does).
+  String? _remoteCacheRootPath;
 
   /// Bytes of downloaded network files kept in the cache (Settings shows it).
   Future<int> remoteCacheBytes() async {
@@ -5007,17 +5042,22 @@ class FileManagerProvider extends ChangeNotifier {
         final bases = await _bases();
         var unmarked = false;
         var forgot = false;
+        // Superseded local cache files (a newer one of the same network file is
+        // in use), not edited: kept only while something might still have them
+        // open, so a day after they were last used
+        final supersededCutoff = DateTime.now().subtract(const Duration(days: 1));
         // Oldest first: past the limit, or not opened within the retention period
         for (final f in files) {
           final expired = expiry != null && f.used.isBefore(expiry);
-          if (total <= limit && !expired) break;
+          final stale = bases[f.file.path]?.superseded == true && f.used.isBefore(supersededCutoff);
+          if (total <= limit && !expired && !stale) continue;
           _deleteQuietly(f.file.path);
           total -= f.size;
           final remotePath = bases.remove(f.file.path)?.remotePath;
           if (remotePath == null) continue;
           forgot = true;
           // (Another copy of it may stay: a renamed file opened again)
-          if (bases.values.any((b) => b.remotePath == remotePath)) continue;
+          if (bases.values.any((b) => b.remotePath == remotePath && !b.superseded)) continue;
           if (_cachedRemote.remove(remotePath)) unmarked = true;
         }
         if (forgot) _saveBases();
@@ -5965,6 +6005,9 @@ class _CacheBase {
   final int localSize;
   final int localMs; // the copy's mtime then
   final bool sending; // an upload over the server's file began and hasn't finished
+  // A newer local cache file of the same network file is the one in use; this
+  // one is kept only for edits still made to it (something had it open)
+  final bool superseded;
   const _CacheBase({
     required this.remotePath,
     required this.size,
@@ -5972,17 +6015,32 @@ class _CacheBase {
     required this.localSize,
     required this.localMs,
     this.sending = false,
+    this.superseded = false,
   });
 
-  _CacheBase asSending() => _CacheBase(
-      remotePath: remotePath, size: size, modifiedMs: modifiedMs, localSize: localSize, localMs: localMs, sending: true);
+  _CacheBase _with({String? path, bool? sending, bool? superseded}) => _CacheBase(
+      remotePath: path ?? remotePath,
+      size: size,
+      modifiedMs: modifiedMs,
+      localSize: localSize,
+      localMs: localMs,
+      sending: sending ?? this.sending,
+      superseded: superseded ?? this.superseded);
 
-  _CacheBase movedTo(String path) => _CacheBase(
-      remotePath: path, size: size, modifiedMs: modifiedMs, localSize: localSize, localMs: localMs, sending: sending);
+  _CacheBase asSending() => _with(sending: true);
+  _CacheBase asSuperseded() => _with(superseded: true);
+  _CacheBase movedTo(String path) => _with(path: path);
 
   // ('o': the key from when the field was called origin; kept so saved records load)
-  Map<String, dynamic> toJson() =>
-      {'o': remotePath, 's': size, 'm': modifiedMs, 'ls': localSize, 'lm': localMs, if (sending) 'u': 1};
+  Map<String, dynamic> toJson() => {
+        'o': remotePath,
+        's': size,
+        'm': modifiedMs,
+        'ls': localSize,
+        'lm': localMs,
+        if (sending) 'u': 1,
+        if (superseded) 'x': 1,
+      };
 
   factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
         remotePath: j['o'] as String,
@@ -5991,6 +6049,7 @@ class _CacheBase {
         localSize: (j['ls'] as num).toInt(),
         localMs: (j['lm'] as num).toInt(),
         sending: j['u'] == 1,
+        superseded: j['x'] == 1,
       );
 }
 

@@ -403,6 +403,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         final fm = context.read<FileManagerProvider>();
         if (fm.remotePathOf(_normalizedPath) != null) {
           fm.uploadSavedCopy(_normalizedPath);
+        } else if (fm.isRemoteCacheFile(_normalizedPath)) {
+          // Removed from the cache meanwhile (Clear Cache): nothing says
+          // which network file it was, so nothing to upload to
+          if (mounted) setState(() => _isModified = false);
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Saved on the phone only: this file is no longer linked to the network file. '
+                  'Copy your changes, then open the file again from its network folder')));
+          return;
         }
       }
 

@@ -137,6 +137,7 @@ class _UnsentChangesScreenState extends State<UnsentChangesScreen> {
                   subtitle: Text(
                     '${RemotePaths.display(p.dirname(e.remotePath))}\n'
                     'Saved ${_when(e.saved)}${e.partial ? ' · server copy incomplete' : ''}'
+                    '${e.stranded ? ' · can\'t be uploaded: its connection was removed or changed by a settings restore' : ''}'
                     '${e.error != null ? ' · ${e.error}' : ''}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -151,10 +152,10 @@ class _UnsentChangesScreenState extends State<UnsentChangesScreen> {
                             'save' => _save(e),
                             _ => _discard(e),
                           },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'retry', child: Text('Upload now')),
-                            PopupMenuItem(value: 'save', child: Text('Save a copy to Download')),
-                            PopupMenuItem(value: 'discard', child: Text('Discard changes')),
+                          itemBuilder: (_) => [
+                            if (!e.stranded) const PopupMenuItem(value: 'retry', child: Text('Upload now')),
+                            const PopupMenuItem(value: 'save', child: Text('Save a copy to Download')),
+                            const PopupMenuItem(value: 'discard', child: Text('Discard changes')),
                           ],
                         ),
                 );

@@ -4580,8 +4580,9 @@ class FileManagerProvider extends ChangeNotifier {
           local: e.key,
           remotePath: e.value.remotePath,
           saved: saved,
-          error: _editErrors[e.key],
-          partial: e.value.sending));
+          error: e.value.stranded ? null : _editErrors[e.key],
+          partial: e.value.sending,
+          stranded: e.value.stranded));
     }
     out.sort((a, b) => b.saved.compareTo(a.saved));
     return out;
@@ -4677,6 +4678,12 @@ class FileManagerProvider extends ChangeNotifier {
     }
     final first = bases[local];
     if (first == null) return false;
+    if (first.stranded) {
+      const why = 'Its connection was removed or changed by a settings restore: save a copy or discard it';
+      _editErrors[local] = why;
+      if (throwOnError) throw Exception(why);
+      return false;
+    }
     if (_uploadingEdits.containsKey(local)) return false;
     final done = Completer<void>();
     _uploadingEdits[local] = done.future;
@@ -5366,6 +5373,52 @@ class FileManagerProvider extends ChangeNotifier {
     }
     if (done > 0) _notifyRemote('Restored $done item${done == 1 ? '' : 's'}');
     await loadDirectory(currentPath, showLoading: false);
+  }
+
+  /// After a settings restore replaced the saved connections ([before]: the
+  /// ones until then). A connection removed, or pointed elsewhere (another
+  /// server, account, folder or type), is closed and forgotten; its local
+  /// cache files go, but edits not uploaded stay, never to be uploaded (they
+  /// could land on the wrong server): Unsent Changes, to save or discard. A
+  /// changed password only closes the session (it reconnects with the new one).
+  Future<void> connectionsRestored(Map<String, NetworkConnectionModel> before) async {
+    await NetworkConnectionsService.init();
+    final after = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
+    final bases = await _bases();
+    final root = (await _remoteCacheRoot()).path;
+    var changed = false;
+    for (final old in before.values) {
+      final now = after[old.id];
+      final same = now != null &&
+          now.type == old.type &&
+          now.host == old.host &&
+          now.port == old.port &&
+          now.username == old.username &&
+          now.rootPath == old.rootPath &&
+          now.protocol == old.protocol;
+      if (same && now.password == old.password) continue;
+      await RemoteSessions.close(old.id);
+      GoogleDriveClient.forgetNodes(old.id);
+      forgetRemoteState(old.id);
+      if (same) continue;
+      _cachedRemote.removeWhere((path) => RemotePaths.connId(path) == old.id);
+      final dir = Directory(p.join(root, old.id));
+      if (!RegExp(r'^[0-9]+$').hasMatch(old.id) || !await dir.exists()) continue;
+      await for (final f in dir.list(recursive: true, followLinks: false)) {
+        if (f is! File) continue;
+        final b = bases[f.path];
+        if (b != null && !_unedited(f.path, b) && File(f.path).existsSync()) {
+          bases[f.path] = b._with(stranded: true, superseded: true);
+        } else {
+          _deleteQuietly(f.path);
+          bases.remove(f.path);
+        }
+        changed = true;
+      }
+    }
+    if (changed) _saveBases();
+    notifyListeners();
+    await trimRemoteCacheNow(); // (restored cache settings, removed connections)
   }
 
   /// Context menu > Evict: deletes the cached copy of network file [path]; the
@@ -6462,6 +6515,11 @@ class _CacheBase {
   // local cache file holds): tells a rename (new time, same content) from an
   // edit there without reading the file
   final String? md5;
+  // Its connection was removed or changed (another server or account) by a
+  // settings restore: an edit to it is never uploaded (it could land on the
+  // wrong server); it can only be saved elsewhere or discarded. Also
+  // superseded, so nothing else uses it
+  final bool stranded;
   const _CacheBase({
     required this.remotePath,
     required this.size,
@@ -6472,6 +6530,7 @@ class _CacheBase {
     this.superseded = false,
     this.driveId,
     this.md5,
+    this.stranded = false,
   });
 
   _CacheBase _with({
@@ -6485,6 +6544,7 @@ class _CacheBase {
     String? driveId,
     String? md5,
     bool dropMd5 = false,
+    bool? stranded,
   }) =>
       _CacheBase(
           remotePath: path ?? remotePath,
@@ -6495,7 +6555,8 @@ class _CacheBase {
           sending: sending ?? this.sending,
           superseded: superseded ?? this.superseded,
           driveId: driveId ?? this.driveId,
-          md5: dropMd5 ? null : (md5 ?? this.md5));
+          md5: dropMd5 ? null : (md5 ?? this.md5),
+          stranded: stranded ?? this.stranded);
 
   _CacheBase asSending() => _with(sending: true);
   _CacheBase asSuperseded() => _with(superseded: true);
@@ -6522,6 +6583,7 @@ class _CacheBase {
         if (superseded) 'x': 1,
         if (driveId != null) 'i': driveId,
         if (md5 != null) 'h': md5,
+        if (stranded) 'z': 1,
       };
 
   factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
@@ -6534,6 +6596,7 @@ class _CacheBase {
         superseded: j['x'] == 1,
         driveId: j['i'] as String?,
         md5: j['h'] as String?,
+        stranded: j['z'] == 1,
       );
 }
 
@@ -6584,6 +6647,13 @@ class UnsentEdit {
   final String? error; // last upload error (this run of the app)
   // An upload of it was cut short: the server's file is incomplete
   final bool partial;
+  // Its connection was removed or changed by a settings restore: can't be uploaded
+  final bool stranded;
   const UnsentEdit(
-      {required this.local, required this.remotePath, required this.saved, this.error, this.partial = false});
+      {required this.local,
+      required this.remotePath,
+      required this.saved,
+      this.error,
+      this.partial = false,
+      this.stranded = false});
 }

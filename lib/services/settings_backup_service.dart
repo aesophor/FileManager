@@ -117,6 +117,12 @@ class SettingsBackupService {
       }
       if (restored.isEmpty) throw Exception('The backup has no settings');
 
+      // Connections until now: the ones the backup removes or changes are
+      // closed afterwards
+      final fm = Provider.of<FileManagerProvider>(context, listen: false);
+      await NetworkConnectionsService.init();
+      final connectionsBefore = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
+
       final prefs = await SharedPreferences.getInstance();
       final snapshot = {for (final k in prefs.getKeys()) k: prefs.get(k)};
 
@@ -155,6 +161,7 @@ class SettingsBackupService {
       // Saved connections are kept decrypted in memory: re-read the restored ones
       // (older backups with plain-text passwords get encrypted on the way)
       await NetworkConnectionsService.reload();
+      await fm.connectionsRestored(connectionsBefore);
 
       // Reload preferences in providers to update the active UI instantly
       if (context.mounted) {

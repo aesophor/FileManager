@@ -14,6 +14,7 @@ import '../widgets/default_apps_sheet.dart';
 import '../../services/recycle_bin_service.dart';
 import 'package:path/path.dart' as p;
 import 'internal_file_picker_screen.dart';
+import 'unsent_changes_screen.dart';
 import '../widgets/dialog_header.dart';
 import '../../services/settings_backup_service.dart';
 
@@ -875,6 +876,9 @@ class RemoteStorageSettingsScreen extends StatefulWidget {
 }
 
 class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScreen> {
+  /// Edits not on the server yet (the Unsent Changes tile), counted once.
+  Future<List<UnsentEdit>>? _unsent;
+
   static String _cacheLabel(int mb) {
     if (mb == 0) return 'Only the last opened file';
     if (mb >= 1024 && mb % 1024 == 0) return '${mb ~/ 1024} GB';
@@ -1097,6 +1101,24 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
                       onTap: _editRetention,
                     ),
                   ],
+                  FutureBuilder<List<UnsentEdit>>(
+                    future: _unsent ??= context.read<FileManagerProvider>().unsentEdits(),
+                    builder: (context, unsent) => SettingsTile(
+                      icon: Icons.cloud_upload_outlined,
+                      title: 'Unsent Changes',
+                      subtitle: !unsent.hasData
+                          ? 'Edits not on the server yet'
+                          : unsent.data!.isEmpty
+                              ? 'None: all your changes are on the servers'
+                              : '${unsent.data!.length} edited file${unsent.data!.length == 1 ? '' : 's'} not on the server yet',
+                      warning: unsent.hasData && unsent.data!.isNotEmpty,
+                      onTap: () async {
+                        await Navigator.push(
+                            context, MaterialPageRoute(builder: (_) => const UnsentChangesScreen()));
+                        if (mounted) setState(() => _unsent = null); // counted again
+                      },
+                    ),
+                  ),
                   SettingsTile(
                     icon: Icons.delete_sweep_outlined,
                     title: 'Clear Cache Now',

@@ -4223,8 +4223,15 @@ class FileManagerProvider extends ChangeNotifier {
         // a network file's copy: Save uploads, apps get the writable URI)
         return local;
       }
-      if ((await _bases())[local]?.remotePath == path && File(local).existsSync()) {
+      final now = (await _bases())[local]?.remotePath;
+      if (now == path && File(local).existsSync()) {
         return local; // now the server's version
+      }
+      // Moved elsewhere on Google Drive (the edit followed it there)
+      if (now != null && !p.basename(now).contains('(edited on phone')) {
+        _notifyRemote('"${p.basename(path)}" was moved to ${RemotePaths.display(now)}; your changes were uploaded there');
+        await loadDirectory(currentPath, showLoading: false);
+        return null;
       }
       // (Changed on the server too: the edit went up as a copy, and [local]
       // is now that copy's: download beside it)
@@ -4507,6 +4514,73 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Last upload error per local cache file with an edit (this run of the app).
+  final Map<String, String> _editErrors = {};
+
+  /// Settings › Remote File Cache › Unsent Changes: edits to local cache files
+  /// not on the server yet (offline, or their file / folder is gone there).
+  Future<List<UnsentEdit>> unsentEdits() async {
+    final bases = await _bases();
+    final out = <UnsentEdit>[];
+    for (final e in bases.entries.toList()) {
+      if (!await _isEditedCopy(e.key)) continue;
+      DateTime saved;
+      try {
+        saved = File(e.key).lastModifiedSync();
+      } catch (_) {
+        continue;
+      }
+      out.add(UnsentEdit(
+          local: e.key,
+          remotePath: e.value.remotePath,
+          saved: saved,
+          error: _editErrors[e.key],
+          partial: e.value.sending));
+    }
+    out.sort((a, b) => b.saved.compareTo(a.saved));
+    return out;
+  }
+
+  /// Uploads it now. Throws with the reason if it can't.
+  Future<void> retryUnsent(String local) async {
+    if (!await _uploadEdit(local, throwOnError: true, quiet: true)) {
+      throw Exception('It is being uploaded or was replaced meanwhile. Try again');
+    }
+  }
+
+  /// Copies the edited file to the Download folder (a free name; its date
+  /// kept). Returns the new file's path. The edit stays unsent.
+  Future<String> saveUnsentToPhone(String local) async {
+    final b = (await _bases())[local];
+    // (Names that shared storage refuses: Google Drive allows any)
+    final name = p.basename(b?.remotePath ?? local).replaceAll(RegExp(r'[\\:*?"<>|]'), '_');
+    const dir = '/storage/emulated/0/Download';
+    var dest = p.join(dir, name);
+    for (var i = 1; File(dest).existsSync() || Directory(dest).existsSync(); i++) {
+      dest = p.join(dir, '${p.basenameWithoutExtension(name)} ($i)${p.extension(name)}');
+    }
+    final src = File(local);
+    final copy = await src.copy(dest);
+    try {
+      await copy.setLastModified(await src.lastModified());
+      await copy.setLastAccessed(await src.lastAccessed());
+    } catch (_) {}
+    return dest;
+  }
+
+  /// Throws the edit away: the local cache file and its record go.
+  Future<void> discardUnsent(String local) async {
+    for (Future<void>? busy; (busy = _uploadingEdits[local]) != null;) {
+      await busy;
+    }
+    final b = (await _bases())[local];
+    _deleteQuietly(local);
+    await _forgetBase(local);
+    _editErrors.remove(local);
+    _editFailures.remove(local);
+    if (b != null && _cachedRemote.remove(b.remotePath)) notifyListeners();
+  }
+
   /// Uploads edited copies (app back in the foreground, startup). Forgets
   /// records of copies that are gone.
   Future<void> syncEditedRemoteCopies() async {
@@ -4571,6 +4645,9 @@ class FileManagerProvider extends ChangeNotifier {
       Future<bool> follow() async {
         final moved = await _followDriveId(local, remotePath);
         if (moved == null) return false;
+        // A rename that started before the record moved there didn't wait
+        // for this upload: not now (retried by the next sweep)
+        if (_renameOf(moved) != null) throw Exception('A rename is under way there; will retry');
         remotePath = moved;
         name = p.basename(moved);
         folder = p.dirname(moved);
@@ -4618,6 +4695,7 @@ class FileManagerProvider extends ChangeNotifier {
         });
         await _afterUpload(local, remotePath, sent);
         _editFailures.remove(local);
+        _editErrors.remove(local);
         if (!quiet) _notifyRemote('Uploaded your changes to "$name"');
         return true;
       }
@@ -4639,15 +4717,18 @@ class FileManagerProvider extends ChangeNotifier {
       if (_cachedRemote.remove(remotePath)) notifyListeners();
       await _afterUpload(local, copyPath, sent, mark: false);
       _editFailures.remove(local);
+      _editErrors.remove(local);
       _notifyRemote('"$name" also changed on the server. Your changes were saved as "$copyName"');
       return true;
     } catch (e) {
       if (throwOnError) rethrow;
       final edit = _statOf(local);
       if (!sweep || !_editFailures.containsKey(local) || _editFailures[local] != edit) {
-        _notifyRemote('Could not upload your changes to "$name" (will retry): ${_errorText(e)}');
+        _notifyRemote('Could not upload your changes to "$name" (will retry; see Settings › Remote File Cache › '
+            'Unsent Changes): ${_errorText(e)}');
       }
       _editFailures[local] = edit;
+      _editErrors[local] = _errorText(e);
       return false;
     } finally {
       _uploadingEdits.remove(local);
@@ -4866,7 +4947,14 @@ class FileManagerProvider extends ChangeNotifier {
     if (now == null) return null;
     final moved = RemotePaths.make(connId, now);
     if (moved == path) return null;
-    _moveCopies(path, moved, await _bases());
+    // Only this record: others at [path] may be another file's (one that
+    // replaced it there)
+    final bases = await _bases();
+    final b = bases[local];
+    if (b == null || b.remotePath != path) return null;
+    bases[local] = b.movedTo(moved);
+    _saveBases();
+    if (!b.superseded && _cachedRemote.remove(path)) notifyListeners();
     return moved;
   }
 
@@ -4979,6 +5067,14 @@ class FileManagerProvider extends ChangeNotifier {
       final local = _copyIn(bases, root, conn.id, f.path);
       final b = bases[local];
       if (b != null && (b.remotePath != f.path || b.superseded)) continue; // another / older local cache file
+      if (b != null && b.driveId == null) {
+        // (Recorded by an older version, or while the Drive client didn't know it)
+        final id = _driveIdOf(f.path);
+        if (id != null) {
+          bases[local] = b.withDriveId(id);
+          recorded = true;
+        }
+      }
       if (!_isFreshCopy(File(local), f.size, f.modified)) continue;
       found.add(f.path);
       // A current copy without a record (cached by an older version, or its
@@ -6132,6 +6228,15 @@ class _CacheBase {
   /// server size, so an edit to it always counts as a conflict.
   _CacheBase replaced() => _with(superseded: true, size: -1, sending: false);
   _CacheBase movedTo(String path) => _with(path: path);
+  _CacheBase withDriveId(String id) => _CacheBase(
+      remotePath: remotePath,
+      size: size,
+      modifiedMs: modifiedMs,
+      localSize: localSize,
+      localMs: localMs,
+      sending: sending,
+      superseded: superseded,
+      driveId: id);
 
   // ('o': the key from when the field was called origin; kept so saved records load)
   Map<String, dynamic> toJson() => {
@@ -6194,4 +6299,16 @@ class _TransferRun {
     ProgressNotifications.endWork();
   }
   _TransferRun({required this.hideable, required this.isCut});
+}
+
+/// An edit to a local cache file that isn't on the server yet.
+class UnsentEdit {
+  final String local;
+  final String remotePath; // where it goes
+  final DateTime saved; // when the edit was saved on the phone
+  final String? error; // last upload error (this run of the app)
+  // An upload of it was cut short: the server's file is incomplete
+  final bool partial;
+  const UnsentEdit(
+      {required this.local, required this.remotePath, required this.saved, this.error, this.partial = false});
 }

@@ -307,7 +307,12 @@ class AboutNFileScreen extends StatelessWidget {
 
                   // ── Footer ──
                   Text(
-                    'Copyright © 2026 aesophor\nBased on NFile, copyright © 2026 Rubex\nLicensed under GPL-3.0',
+                    'File Manager by @aesophor,\n'
+                    'based on NFile by @Senzme.\n'
+                    '\n'
+                    'Copyright (C) 2026 aesophor\n'
+                    'Copyright (C) 2026 Rubex\n'
+                    'Licensed under GPL-3.0',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,

@@ -18,13 +18,24 @@ class InternalFilePickerScreen extends StatefulWidget {
   final String? confirmLabel;
   final String? title;
 
+  /// Folder under [rootPath] to start in (if it exists), e.g. the last one picked.
+  final String? initialPath;
 
-  const InternalFilePickerScreen({super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title});
 
-  static Future<List<String>?> show(BuildContext context, {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title}) {
+  const InternalFilePickerScreen(
+      {super.key, required this.rootPath, this.pickDirectory = false, this.confirmLabel, this.title, this.initialPath});
+
+  static Future<List<String>?> show(BuildContext context,
+      {required String rootPath, bool pickDirectory = false, String? confirmLabel, String? title, String? initialPath}) {
     return Navigator.push<List<String>>(
       context,
-      MaterialPageRoute(builder: (_) => InternalFilePickerScreen(rootPath: rootPath, pickDirectory: pickDirectory, confirmLabel: confirmLabel, title: title)),
+      MaterialPageRoute(
+          builder: (_) => InternalFilePickerScreen(
+              rootPath: rootPath,
+              pickDirectory: pickDirectory,
+              confirmLabel: confirmLabel,
+              title: title,
+              initialPath: initialPath)),
     );
   }
 
@@ -45,7 +56,10 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
   void initState() {
     super.initState();
     _activeRootPath = widget.rootPath;
-    _currentPath = widget.rootPath;
+    final start = widget.initialPath;
+    _currentPath = start != null && p.isWithin(widget.rootPath, start) && Directory(start).existsSync()
+        ? start
+        : widget.rootPath;
     _scrollController.addListener(() {
       _scrollOffsets[_currentPath] = _scrollController.offset;
     });

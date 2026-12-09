@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../widgets/home_sections_sheet.dart';
@@ -465,8 +467,9 @@ List<SettingsTile> _backupTiles(BuildContext context, FileManagerProvider fm, Vo
       SettingsTile(
         icon: Icons.file_upload_outlined,
         title: 'Backup Settings',
-        subtitle: 'Save all your current settings to NFile/Backups/Settings/',
-        onTap: () => SettingsBackupService.backupSettings(context),
+        subtitle: 'Save all your current settings to ${SettingsBackupService.displayDir(PreferencesService.getSettingsBackupDir())}/',
+        searchText: 'backup folder location path',
+        onTap: () => _backupSettings(context, refresh),
       ),
       SettingsTile(
         icon: Icons.file_download_outlined,
@@ -475,6 +478,36 @@ List<SettingsTile> _backupTiles(BuildContext context, FileManagerProvider fm, Vo
         onTap: () => _restoreSettings(context),
       ),
     ];
+
+/// Asks where to save the backup (starting in the folder used last time),
+/// remembers it, and saves there.
+Future<void> _backupSettings(BuildContext context, VoidCallback refresh) async {
+  final last = PreferencesService.getSettingsBackupDir();
+  // (Start in the nearest folder of it that still exists)
+  var start = last;
+  while (!Directory(start).existsSync() && p.dirname(start) != start) {
+    start = p.dirname(start);
+  }
+  // Its volume: internal storage, or an SD card / USB drive (/storage/XXXX-XXXX)
+  const internal = '/storage/emulated/0';
+  final parts = p.split(start);
+  final root = p.isWithin(internal, start) || start == internal
+      ? internal
+      : (parts.length >= 3 && parts[1] == 'storage' ? p.joinAll(parts.take(3)) : internal);
+  final picked = await InternalFilePickerScreen.show(
+    context,
+    rootPath: root,
+    initialPath: start,
+    pickDirectory: true,
+    confirmLabel: 'Back Up Here',
+    title: 'Back Up To',
+  );
+  if (picked == null || picked.isEmpty || !context.mounted) return;
+  final dir = picked.first;
+  await PreferencesService.saveSettingsBackupDir(dir);
+  refresh();
+  if (context.mounted) await SettingsBackupService.backupSettings(context, dir: dir);
+}
 
 Future<void> _restoreSettings(BuildContext context) async {
   final pickedPaths = await InternalFilePickerScreen.show(

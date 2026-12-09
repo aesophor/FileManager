@@ -395,6 +395,17 @@ class PreferencesService {
     await _prefs?.setStringList(_keyRemoteCacheOffTypes, off.toList()..sort());
   }
 
+  static const String settingsBackupDirKey = 'settings_backup_dir';
+  static const String defaultSettingsBackupDir = '/storage/emulated/0/NFile/Backups/Settings';
+
+  /// Settings > Backup & Restore > Backup Settings: the folder backups are
+  /// saved to (the one picked last time).
+  static String getSettingsBackupDir() => _prefs?.getString(settingsBackupDirKey) ?? defaultSettingsBackupDir;
+
+  static Future<void> saveSettingsBackupDir(String dir) async {
+    await _prefs?.setString(settingsBackupDirKey, dir);
+  }
+
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
   /// Settings > Remote File Cache > Cache Size: MB of downloaded remote files

@@ -19,18 +19,21 @@ class SettingsBackupService {
   /// - the open tabs: the app keeps its own in memory and saves them over a
   ///   restored list
   /// - cached storage totals: re-measured anyway
+  /// - the backup folder: a path of this phone (another may have no such SD card)
   static bool _isExcluded(String key) => key.startsWith('vault_') || _excluded.contains(key);
   static final Set<String> _excluded = {
     RecycleBinService.itemsKey,
     PreferencesService.tabsListKey,
+    PreferencesService.settingsBackupDirKey,
     'cached_total_storage',
     'cached_used_storage',
   };
 
-  static const String _backupDir = '/storage/emulated/0/NFile/Backups/Settings';
   static const String _defaultBackupFileName = 'nfile_settings_backup.json';
 
-  static Future<void> backupSettings(BuildContext context) async {
+  /// Saves the settings to [dir] (default: the backup folder in Settings).
+  static Future<void> backupSettings(BuildContext context, {String? dir}) async {
+    final backupDir = dir ?? PreferencesService.getSettingsBackupDir();
     try {
       final prefs = await SharedPreferences.getInstance();
       final keys = prefs.getKeys();
@@ -45,7 +48,7 @@ class SettingsBackupService {
       }
 
       // Create backup directory if it doesn't exist
-      final directory = Directory(_backupDir);
+      final directory = Directory(backupDir);
       if (!directory.existsSync()) {
         directory.createSync(recursive: true);
       }
@@ -53,19 +56,19 @@ class SettingsBackupService {
       final jsonStr = const JsonEncoder.withIndent('  ').convert(backupData);
 
       // Write to default backup file
-      final defaultFile = File('$_backupDir/$_defaultBackupFileName');
+      final defaultFile = File('$backupDir/$_defaultBackupFileName');
       await defaultFile.writeAsString(jsonStr);
 
       // Write to timestamped backup file
       final now = DateTime.now();
       final timestamp = '${now.year}${_twoDigits(now.month)}${_twoDigits(now.day)}_${_twoDigits(now.hour)}${_twoDigits(now.minute)}${_twoDigits(now.second)}';
-      final timestampedFile = File('$_backupDir/nfile_settings_backup_$timestamp.json');
+      final timestampedFile = File('$backupDir/nfile_settings_backup_$timestamp.json');
       await timestampedFile.writeAsString(jsonStr);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Settings backed up to NFile/Backups/Settings/nfile_settings_backup.json'),
+          SnackBar(
+            content: Text('Settings backed up to ${displayDir(backupDir)}/$_defaultBackupFileName'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -81,6 +84,13 @@ class SettingsBackupService {
         );
       }
     }
+  }
+
+  /// [dir] as shown: without the internal storage's "/storage/emulated/0/".
+  static String displayDir(String dir) {
+    const internal = '/storage/emulated/0';
+    if (dir == internal) return 'Internal Storage';
+    return dir.startsWith('$internal/') ? dir.substring(internal.length + 1) : dir;
   }
 
   static String _twoDigits(int n) {

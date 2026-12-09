@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,11 @@ class FakeDrive {
 
   /// PUTs that store the file but still answer 503 (the response got lost).
   var putStoredButFails = 0;
+
+  /// A listing of this folder id waits for [hold] ([held] completes when it does).
+  String? holdParent;
+  Completer<void>? hold;
+  final held = Completer<void>();
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -73,6 +79,10 @@ class FakeDrive {
       case 'list':
         final q = req.uri.queryParameters['q']!;
         final parent = RegExp(r"'([^']+)' in parents").firstMatch(q)!.group(1)!;
+        if (parent == holdParent && hold != null) {
+          if (!held.isCompleted) held.complete();
+          await hold!.future;
+        }
         res.write(jsonEncode({
           'files': [
             for (final c in childrenOf(parent))
@@ -267,6 +277,65 @@ void main() {
     await client.uploadFile(await localFile('d.txt', 'ddd'), '/s/d.txt', (_) {});
     expect(drive.counts['list'], listsBefore + 1);
     expect(drive.items.values.where((v) => v['name'] == 'd.txt').length, 1);
+  });
+
+  test('size limit: the cache is emptied, names are looked up again (no duplicates)', () async {
+    final before = GoogleDriveClient.maxCachedPaths;
+    GoogleDriveClient.maxCachedPaths = 20;
+    addTearDown(() => GoogleDriveClient.maxCachedPaths = before);
+    await client.createDirectory('/big');
+    for (var round = 0; round < 2; round++) {
+      for (var i = 0; i < 60; i++) {
+        await client.uploadFile(await localFile('b$i.txt', 'r$round'), '/big/b$i.txt', (_) {});
+        // (A listing adds its whole folder at once: up to one folder over)
+        expect(client.cachedPaths, lessThanOrEqualTo(GoogleDriveClient.maxCachedPaths + 60 + 2));
+      }
+    }
+    expect(drive.counts['list'], greaterThan(2)); // emptied, and /big listed again
+    final big = drive.items.entries.firstWhere((e) => e.value['name'] == 'big').key;
+    expect(drive.childrenOf(big).length, 60); // second round replaced, not duplicated
+    expect((await client.listDirectory('/big')).length, 60);
+  });
+
+  test('move check looks Google Docs up even when the cache was emptied', () async {
+    await client.createDirectory('/m');
+    final m = drive.items.entries.firstWhere((e) => e.value['name'] == 'm').key;
+    drive.items['doc1'] = {'name': 'notes', 'mimeType': 'application/vnd.google-apps.document', 'parent': m};
+    client = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok'); // nothing cached
+    await client.connect();
+    expect(await client.moveProblem('/m'), contains('Google Docs'));
+    final names = (await client.listDirectory('/m')).map((e) => e.name).toList();
+    client = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok');
+    await client.connect();
+    expect(await client.moveProblem('/m/${names.single}'), contains('Google Docs'));
+  });
+
+  test('cache emptied by another client while a listing is under way', () async {
+    final before = GoogleDriveClient.maxCachedPaths;
+    addTearDown(() => GoogleDriveClient.maxCachedPaths = before);
+    await client.createDirectory('/d');
+    await client.uploadFile(await localFile('f.txt', 'v1'), '/d/f.txt', (_) {});
+    final d = drive.items.entries.firstWhere((e) => e.value['name'] == 'd').key;
+    // Two clients of one connection (e.g. upload and main lanes): one cache
+    final a = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok', cacheKey: 'race');
+    final b = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok', cacheKey: 'race');
+    addTearDown(() => GoogleDriveClient.forgetNodes('race'));
+    await a.connect();
+    await b.connect();
+    await b.listDirectory('/'); // /d known, its contents not
+    drive.holdParent = d;
+    drive.hold = Completer<void>();
+    final upload = a.uploadFile(await localFile('f2.txt', 'version2'), '/d/f.txt', (_) {});
+    await drive.held.future; // a is listing /d
+    GoogleDriveClient.maxCachedPaths = -1000000; // any operation now empties the cache
+    await b.listDirectory('/'); // emptied mid-listing
+    GoogleDriveClient.maxCachedPaths = before;
+    drive.hold!.complete();
+    await upload;
+    final kids = drive.childrenOf(d);
+    expect(kids.length, 1); // replaced, not a second f.txt
+    expect(kids.single['size'], 'version2'.length);
+    expect(await a.moveProblem('/d/f.txt'), isNull); // still found after the emptying
   });
 
   test('a subfolder replaced elsewhere: its old contents are forgotten', () async {

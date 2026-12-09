@@ -1,3 +1,4 @@
+import 'dart:async';
 
 class RemoteFileItem {
   final String name;
@@ -60,8 +61,8 @@ abstract class RemoteClient {
   /// Why [path] can't be moved off this storage as copy + delete, from what its
   /// last listing showed (a folder: items that listing left out, which deleting
   /// the folder would take along uncopied; a file: one that's only an export).
-  /// Null when nothing is in the way.
-  String? moveProblem(String path);
+  /// Null when nothing is in the way. (May look it up first: Google Drive)
+  FutureOr<String?> moveProblem(String path);
   /// Total / free space of the volume holding [path], or null when the protocol
   /// can't tell (FTP) or [path] isn't on one volume (the SMB share list).
   Future<RemoteSpace?> getSpace(String path);

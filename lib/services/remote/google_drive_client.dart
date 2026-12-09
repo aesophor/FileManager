@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 
 import 'remote_client.dart';
@@ -24,9 +25,17 @@ class _DriveCache {
   /// delete): a listing that ran meanwhile may not show it.
   int edits = 0;
 
+  /// Bumped by [clear]: a lookup that ran meanwhile looks again.
+  int generation = 0;
+
+  /// Items of the biggest folder listed: the limit stays above it, or working
+  /// in that folder would empty the cache at every step.
+  int biggestFolder = 0;
+
   void clear() {
     nodes.removeWhere((k, _) => k != '/');
     listed.clear();
+    generation++;
   }
 }
 
@@ -82,6 +91,19 @@ class GoogleDriveClient implements RemoteClient {
   /// Uploading many files into one folder needs no listing per file; a file
   /// added by someone else within this time can get a second item of that name.
   static const listingTrust = Duration(seconds: 60);
+
+  /// Most paths remembered (about 150 bytes each, so ~3 MB). Past it all are
+  /// forgotten, and folders are listed again as they're needed.
+  static int maxCachedPaths = 20000;
+
+  @visibleForTesting
+  int get cachedPaths => _nodes.length;
+
+  /// (Only at the start of an operation: never while one is adding a
+  /// listing's items)
+  void _limitCache() {
+    if (_nodes.length > maxCachedPaths + _cache.biggestFolder) _cache.clear();
+  }
 
   /// Retries of a request Google refused for now (rate limit, server error),
   /// waiting 1, 2, 4, 8, 16 s (+ up to 1 s) in between, or what Retry-After says.
@@ -277,32 +299,33 @@ class GoogleDriveClient implements RemoteClient {
   /// Per folder id: items its last listing left out (Forms, Sites, shortcuts...).
   final Map<String, int> _leftOutById = {};
 
+  /// Looked up now, not from the cache: the cache may have been emptied
+  /// (size limit), and an unknown item must not pass as "nothing in the way".
   @override
-  String? moveProblem(String path) {
+  Future<String?> moveProblem(String path) async {
     path = _norm(path);
-    final node = _nodes[path];
-    if (node == null) return null;
+    final node = await _tryResolve(path);
+    if (node == null) return null; // gone: the move itself fails
     final name = p.posix.basename(path);
     if (!node.isFolder) {
       return _exports.containsKey(node.mimeType)
           ? '"$name" is a Google Docs file: it can be copied (exported), not moved'
           : null;
     }
+    final children = await _children(node.id); // (also counts what it leaves out)
     final leftOut = _leftOutById[node.id] ?? 0;
     if (leftOut > 0) {
       return '"$name" holds $leftOut Google item${leftOut == 1 ? '' : 's'} that can\'t be copied (Forms, Sites, shortcuts...), so it can\'t be moved';
     }
     // Google Docs inside: only exports of them would arrive
-    final exports = _nodes.entries
-        .where((e) => p.posix.dirname(e.key) == path && _exports.containsKey(e.value.mimeType))
-        .length;
+    final exports = children.where((c) => _exports.containsKey(c.$2['mimeType'])).length;
     if (exports > 0) {
       return '"$name" holds $exports Google Docs file${exports == 1 ? '' : 's'}: they can be copied (exported), not moved';
     }
     return null;
   }
 
-  Future<_DriveNode> _resolve(String path) async {
+  Future<_DriveNode> _resolve(String path, {bool again = false}) async {
     path = _norm(path);
     final cached = _nodes[path];
     if (cached != null) return cached;
@@ -314,9 +337,14 @@ class GoogleDriveClient implements RemoteClient {
     if (listed != null && DateTime.now().difference(listed) < listingTrust) {
       throw FileSystemException('Not found', path);
     }
+    final generation = _cache.generation;
     await listDirectory(folder);
     final node = _nodes[path];
-    if (node == null) throw FileSystemException('Not found', path);
+    if (node == null) {
+      // Everything was forgotten meanwhile (size limit): look again
+      if (_cache.generation != generation && !again) return _resolve(path, again: true);
+      throw FileSystemException('Not found', path);
+    }
     return node;
   }
 
@@ -338,10 +366,12 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<List<RemoteFileItem>> listDirectory(String path) async {
     path = _norm(path);
+    _limitCache();
     final dir = await _resolve(path);
     final started = DateTime.now();
     final edits = _cache.edits;
     final children = await _children(dir.id);
+    _cache.biggestFolder = max(_cache.biggestFolder, children.length);
     final fresh = {for (final (name, f) in children) p.posix.join(path, name): f['id'] as String};
     // Changed through another client (upload lane) while this listing ran:
     // what it made may be missing here. Keep what's known, trust nothing.
@@ -385,6 +415,7 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<void> createDirectory(String path) async {
     path = _norm(path);
+    _limitCache();
     final parent = await _resolve(p.posix.dirname(path));
     // (Sent again after a server error, it could make a second folder)
     final res = await _json('POST', _uri(_api, '/files', {'fields': 'id'}), idempotent: false, json: {
@@ -477,6 +508,7 @@ class GoogleDriveClient implements RemoteClient {
   @override
   Future<void> uploadFile(String localPath, String remotePath, Function(double progress) onProgress) async {
     remotePath = _norm(remotePath);
+    _limitCache();
     for (var retries = 0;; retries++) {
       try {
         await _uploadOnce(localPath, remotePath, onProgress);

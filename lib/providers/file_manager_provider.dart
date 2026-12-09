@@ -4863,7 +4863,9 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Network files with a current copy in the cache (the list shows a mark).
   final Set<String> _cachedRemote = {};
-  bool isRemoteCached(String path) => _cachedRemote.contains(path);
+  /// (Cache off: the copy of the file just opened stays until the next open,
+  /// but it isn't a cached file to the user: no mark)
+  bool isRemoteCached(String path) => PreferencesService.getRemoteCacheEnabled() && _cachedRemote.contains(path);
 
   void _markCached(String local, String path) {
     _localToRemote[local] = path;
@@ -4958,7 +4960,10 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Applies the cache limit now (after it was changed in Settings).
-  Future<void> trimRemoteCacheNow() async => _trimRemoteCache(await _remoteCacheRoot());
+  Future<void> trimRemoteCacheNow() async {
+    _trimRemoteCache(await _remoteCacheRoot());
+    notifyListeners(); // (marks follow the Cache Remote Files switch)
+  }
 
   /// LRU cache of downloaded network files: past the size limit (Settings >
   /// Remote File Cache > Cache Size) the least recently opened go first,

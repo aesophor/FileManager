@@ -396,7 +396,7 @@ class PreferencesService {
   }
 
   static const String settingsBackupDirKey = 'settings_backup_dir';
-  static const String defaultSettingsBackupDir = '/storage/emulated/0/NFile/Backups/Settings';
+  static const String defaultSettingsBackupDir = '/storage/emulated/0';
 
   /// Settings > Backup & Restore > Backup Settings: the folder backups are
   /// saved to (the one picked last time).

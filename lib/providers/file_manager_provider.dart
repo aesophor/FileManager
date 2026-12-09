@@ -4222,7 +4222,7 @@ class FileManagerProvider extends ChangeNotifier {
         // copy (after a restart nothing else says so): Save uploads, apps get
         // the writable URI
         final remotePath = (await _bases())[local]?.remotePath;
-        if (remotePath != null) _copyRemotePaths[local] = remotePath;
+        if (remotePath != null) _localToRemote[local] = remotePath;
         return local;
       }
       if ((await _bases())[local]?.remotePath == path && File(local).existsSync()) {
@@ -4317,21 +4317,21 @@ class FileManagerProvider extends ChangeNotifier {
   /// Opens [path] in another app via Android's chooser. A cached network file
   /// goes with a writable URI (its edits are uploaded back).
   Future<void> _openExternally(String path) async {
-    if (_copyRemotePaths.containsKey(path) && await OpenWithService.openSystem(path)) return;
+    if (_localToRemote.containsKey(path) && await OpenWithService.openSystem(path)) return;
     await OpenFilex.open(path);
   }
 
   /// Cached local copy → the network file it was downloaded from.
-  final Map<String, String> _copyRemotePaths = {};
+  final Map<String, String> _localToRemote = {};
 
   /// The network file a cached copy came from, or null for ordinary files.
-  String? remotePathOf(String localPath) => _copyRemotePaths[localPath];
+  String? remotePathOf(String localPath) => _localToRemote[localPath];
 
   /// Text editor Save: the file is already saved on the phone; the upload runs
   /// in the background (saves of one file go up in order). A failure is shown
   /// and the edit stays pending: it's retried like any other edited copy.
   void uploadSavedCopy(String localPath) {
-    final name = p.basename(_copyRemotePaths[localPath] ?? localPath);
+    final name = p.basename(_localToRemote[localPath] ?? localPath);
     late final Future<void> next;
     next = (_editorUploads[localPath] ?? Future<void>.value()).then((_) async {
       try {
@@ -4355,7 +4355,7 @@ class FileManagerProvider extends ChangeNotifier {
     for (Future<void>? busy; (busy = _uploadingEdits[localPath]) != null;) {
       await busy;
     }
-    final remotePath = _copyRemotePaths[localPath];
+    final remotePath = _localToRemote[localPath];
     if (remotePath == null) return;
     if ((await _bases())[localPath]?.remotePath != remotePath) {
       // Copy cached by an older version (no record of what was downloaded):
@@ -4596,7 +4596,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// [mark]: false if [local] isn't where [remotePath]'s cached copy lives (the
   /// "(edited on phone)" file of a conflict): no mark in the list.
   Future<void> _afterUpload(String local, String remotePath, ({int size, int ms})? sent, {bool mark = true}) async {
-    _copyRemotePaths[local] = remotePath; // where the text editor's next Save goes
+    _localToRemote[local] = remotePath; // where the text editor's next Save goes
     final folder = p.dirname(remotePath);
     FileItemModel? after;
     try {
@@ -4656,7 +4656,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// Google account replaced) and drops their ✓ marks.
   Future<void> dropRemoteCacheFor(String connId) async {
     await deleteRemoteCacheDir(connId);
-    _copyRemotePaths.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    _localToRemote.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
     final prefix = RemotePaths.make(connId, '/');
     final before = _cachedRemote.length;
     _cachedRemote.removeWhere((e) => e == prefix || e.startsWith('$prefix/'));
@@ -4704,7 +4704,7 @@ class FileManagerProvider extends ChangeNotifier {
   bool isRemoteCached(String path) => _cachedRemote.contains(path);
 
   void _markCached(String local, String path) {
-    _copyRemotePaths[local] = path;
+    _localToRemote[local] = path;
     if (_cachedRemote.add(path)) notifyListeners();
   }
 
@@ -4719,7 +4719,7 @@ class FileManagerProvider extends ChangeNotifier {
       final local = _cachePathFor(root, conn.id, f.path);
       if (_isFreshCopy(File(local), f.size, f.modified)) {
         found.add(f.path);
-        _copyRemotePaths[local] = f.path;
+        _localToRemote[local] = f.path;
       }
     }
     final before = _cachedRemote.where((e) => p.dirname(e) == folder).toSet();
@@ -4762,7 +4762,7 @@ class FileManagerProvider extends ChangeNotifier {
             await e.delete();
             freed += size;
           } catch (_) {}
-          _copyRemotePaths.remove(e.path);
+          _localToRemote.remove(e.path);
         }
       }
     } catch (_) {}
@@ -4790,7 +4790,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
     _deleteQuietly(local);
     await _forgetBase(local);
-    _copyRemotePaths.remove(local);
+    _localToRemote.remove(local);
     if (_cachedRemote.remove(path)) notifyListeners();
   }
 
@@ -4855,7 +4855,7 @@ class FileManagerProvider extends ChangeNotifier {
           if (total <= limit && !expired) break;
           _deleteQuietly(f.file.path);
           total -= f.size;
-          final remotePath = _copyRemotePaths.remove(f.file.path);
+          final remotePath = _localToRemote.remove(f.file.path);
           if (remotePath != null && _cachedRemote.remove(remotePath)) unmarked = true;
         }
         if (unmarked) notifyListeners();

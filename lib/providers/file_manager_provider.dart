@@ -4199,7 +4199,7 @@ class FileManagerProvider extends ChangeNotifier {
     await loadDirectory(currentPath, showLoading: false);
   }
 
-  /// Downloads a remote file to the app cache and returns the local copy
+  /// Downloads a remotePath file to the app cache and returns the local copy
   /// (local paths are returned as-is). Shows the progress dialog while downloading.
   Future<String?> localPathFor(BuildContext context, String path) async {
     if (!RemotePaths.isRemote(path)) return path;
@@ -4221,18 +4221,18 @@ class FileManagerProvider extends ChangeNotifier {
         // Offline: open the edited copy; retried later. Still a network file's
         // copy (after a restart nothing else says so): Save uploads, apps get
         // the writable URI
-        final origin = (await _bases())[local]?.origin;
-        if (origin != null) _remoteCacheOrigins[local] = origin;
+        final remotePath = (await _bases())[local]?.remotePath;
+        if (remotePath != null) _copyRemotePaths[local] = remotePath;
         return local;
       }
-      if ((await _bases())[local]?.origin == path && File(local).existsSync()) {
+      if ((await _bases())[local]?.remotePath == path && File(local).existsSync()) {
         return local; // now the server's version
       }
       // (Changed on the server too: the edit went up as a copy; download)
     }
     // After such a conflict the copy holds the "(edited on phone)" file, not this one
     final base = (await _bases())[local];
-    final ours = base == null || base.origin == path;
+    final ours = base == null || base.remotePath == path;
     final size = _knownRemoteSize(path);
 
     // Cached copy of the same version (size and server time match): no download
@@ -4317,21 +4317,21 @@ class FileManagerProvider extends ChangeNotifier {
   /// Opens [path] in another app via Android's chooser. A cached network file
   /// goes with a writable URI (its edits are uploaded back).
   Future<void> _openExternally(String path) async {
-    if (_remoteCacheOrigins.containsKey(path) && await OpenWithService.openSystem(path)) return;
+    if (_copyRemotePaths.containsKey(path) && await OpenWithService.openSystem(path)) return;
     await OpenFilex.open(path);
   }
 
   /// Cached local copy → the network file it was downloaded from.
-  final Map<String, String> _remoteCacheOrigins = {};
+  final Map<String, String> _copyRemotePaths = {};
 
   /// The network file a cached copy came from, or null for ordinary files.
-  String? remoteOriginOf(String localPath) => _remoteCacheOrigins[localPath];
+  String? remotePathOf(String localPath) => _copyRemotePaths[localPath];
 
   /// Text editor Save: the file is already saved on the phone; the upload runs
   /// in the background (saves of one file go up in order). A failure is shown
   /// and the edit stays pending: it's retried like any other edited copy.
   void uploadSavedCopy(String localPath) {
-    final name = p.basename(_remoteCacheOrigins[localPath] ?? localPath);
+    final name = p.basename(_copyRemotePaths[localPath] ?? localPath);
     late final Future<void> next;
     next = (_editorUploads[localPath] ?? Future<void>.value()).then((_) async {
       try {
@@ -4355,14 +4355,14 @@ class FileManagerProvider extends ChangeNotifier {
     for (Future<void>? busy; (busy = _uploadingEdits[localPath]) != null;) {
       await busy;
     }
-    final origin = _remoteCacheOrigins[localPath];
-    if (origin == null) return;
-    if ((await _bases())[localPath]?.origin != origin) {
+    final remotePath = _copyRemotePaths[localPath];
+    if (remotePath == null) return;
+    if ((await _bases())[localPath]?.remotePath != remotePath) {
       // Copy cached by an older version (no record of what was downloaded):
       // upload as before
       final sent = _statOf(localPath);
-      await _upload(localPath, origin, track: true);
-      await _afterUpload(localPath, origin, sent);
+      await _upload(localPath, remotePath, track: true);
+      await _afterUpload(localPath, remotePath, sent);
       return;
     }
     await _uploadEdit(localPath, throwOnError: true, quiet: true, force: true);
@@ -4420,13 +4420,13 @@ class FileManagerProvider extends ChangeNotifier {
     });
   }
 
-  /// Remembers that [local] now holds the server's version of [origin].
-  Future<void> _recordBase(String local, String origin, int size, DateTime? modified) async {
+  /// Remembers that [local] now holds the server's version of [remotePath].
+  Future<void> _recordBase(String local, String remotePath, int size, DateTime? modified) async {
     final bases = await _bases();
     try {
       final f = File(local);
       bases[local] = _CacheBase(
-        origin: origin,
+        remotePath: remotePath,
         size: size,
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
         localSize: f.lengthSync(),
@@ -4503,23 +4503,23 @@ class FileManagerProvider extends ChangeNotifier {
     if (_uploadingEdits.containsKey(local)) return false;
     final done = Completer<void>();
     _uploadingEdits[local] = done.future;
-    final origin = first.origin;
-    final name = p.basename(origin);
+    final remotePath = first.remotePath;
+    final name = p.basename(remotePath);
     try {
-      if (RemotePaths.connectionFor(origin) == null) {
+      if (RemotePaths.connectionFor(remotePath) == null) {
         throw Exception('This network connection no longer exists');
       }
-      final folder = p.dirname(origin);
+      final folder = p.dirname(remotePath);
       final listed = await _listRemote(folder);
       // The listing waited for the connection's other transfers: the copy may
       // have been downloaded again or evicted meanwhile
       final b = (await _bases())[local];
-      if (b == null || b.origin != origin) {
+      if (b == null || b.remotePath != remotePath) {
         if (throwOnError) throw Exception('"$name" was replaced meanwhile. Save again');
         return false;
       }
       if (!force && !await _isEditedCopy(local)) return true; // nothing left to upload
-      final now = listed.where((f) => f.path == origin).firstOrNull;
+      final now = listed.where((f) => f.path == remotePath).firstOrNull;
       // (b.sending: an earlier upload of this edit was cut short, so what's
       // there is our own partial file, not a change made on the server)
       final changed = now != null &&
@@ -4531,8 +4531,8 @@ class FileManagerProvider extends ChangeNotifier {
         // Same version as downloaded (or deleted there meanwhile): replace it
         final sent = _statOf(local);
         // Google Drive replaces a file only once the whole upload has arrived
-        var mark = !b.sending && RemotePaths.connectionFor(origin)?.type != 'GDrive';
-        await _upload(local, origin, track: true, onProgress: (_) {
+        var mark = !b.sending && RemotePaths.connectionFor(remotePath)?.type != 'GDrive';
+        await _upload(local, remotePath, track: true, onProgress: (_) {
           // Under way: the server's file is being overwritten from now on
           if (!mark) return;
           mark = false;
@@ -4541,7 +4541,7 @@ class FileManagerProvider extends ChangeNotifier {
           bases[local] = b.asSending();
           _saveBases();
         });
-        await _afterUpload(local, origin, sent);
+        await _afterUpload(local, remotePath, sent);
         _editFailures.remove(local);
         if (!quiet) _notifyRemote('Uploaded your changes to "$name"');
         return true;
@@ -4561,7 +4561,7 @@ class FileManagerProvider extends ChangeNotifier {
       // copy of that new file: an editor that still has it open saves there
       // (deleted, its next save would be a file nobody uploads). Opening the
       // original downloads over it.
-      if (_cachedRemote.remove(origin)) notifyListeners();
+      if (_cachedRemote.remove(remotePath)) notifyListeners();
       await _afterUpload(local, copyPath, sent, mark: false);
       _editFailures.remove(local);
       _notifyRemote('"$name" also changed on the server. Your changes were saved as "$copyName"');
@@ -4589,18 +4589,18 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  /// After [local] was uploaded to [origin]: the copy is the server's new
+  /// After [local] was uploaded to [remotePath]: the copy is the server's new
   /// version (server time on it, so it stays a current copy), recorded as such.
   /// [sent]: the copy's size / time when the upload started; if it was saved
   /// again meanwhile, that newer edit stays pending (uploaded next time).
-  /// [mark]: false if [local] isn't where [origin]'s cached copy lives (the
+  /// [mark]: false if [local] isn't where [remotePath]'s cached copy lives (the
   /// "(edited on phone)" file of a conflict): no mark in the list.
-  Future<void> _afterUpload(String local, String origin, ({int size, int ms})? sent, {bool mark = true}) async {
-    _remoteCacheOrigins[local] = origin; // where the text editor's next Save goes
-    final folder = p.dirname(origin);
+  Future<void> _afterUpload(String local, String remotePath, ({int size, int ms})? sent, {bool mark = true}) async {
+    _copyRemotePaths[local] = remotePath; // where the text editor's next Save goes
+    final folder = p.dirname(remotePath);
     FileItemModel? after;
     try {
-      after = (await _listRemote(folder)).where((f) => f.path == origin).firstOrNull;
+      after = (await _listRemote(folder)).where((f) => f.path == remotePath).firstOrNull;
     } catch (_) {}
     final copy = File(local);
     final modified = after?.modified;
@@ -4609,7 +4609,7 @@ class FileManagerProvider extends ChangeNotifier {
       // Changed during the upload: record what was sent, so it counts as edited
       final bases = await _bases();
       bases[local] = _CacheBase(
-        origin: origin,
+        remotePath: remotePath,
         size: after?.size ?? sent?.size ?? 0,
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
         localSize: sent?.size ?? -1,
@@ -4630,8 +4630,8 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (_) {
       size = 0;
     }
-    await _recordBase(local, origin, size, modified);
-    if (mark) _markCached(local, origin);
+    await _recordBase(local, remotePath, size, modified);
+    if (mark) _markCached(local, remotePath);
     if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
   }
 
@@ -4656,7 +4656,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// Google account replaced) and drops their ✓ marks.
   Future<void> dropRemoteCacheFor(String connId) async {
     await deleteRemoteCacheDir(connId);
-    _remoteCacheOrigins.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    _copyRemotePaths.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
     final prefix = RemotePaths.make(connId, '/');
     final before = _cachedRemote.length;
     _cachedRemote.removeWhere((e) => e == prefix || e.startsWith('$prefix/'));
@@ -4704,7 +4704,7 @@ class FileManagerProvider extends ChangeNotifier {
   bool isRemoteCached(String path) => _cachedRemote.contains(path);
 
   void _markCached(String local, String path) {
-    _remoteCacheOrigins[local] = path;
+    _copyRemotePaths[local] = path;
     if (_cachedRemote.add(path)) notifyListeners();
   }
 
@@ -4719,7 +4719,7 @@ class FileManagerProvider extends ChangeNotifier {
       final local = _cachePathFor(root, conn.id, f.path);
       if (_isFreshCopy(File(local), f.size, f.modified)) {
         found.add(f.path);
-        _remoteCacheOrigins[local] = f.path;
+        _copyRemotePaths[local] = f.path;
       }
     }
     final before = _cachedRemote.where((e) => p.dirname(e) == folder).toSet();
@@ -4762,7 +4762,7 @@ class FileManagerProvider extends ChangeNotifier {
             await e.delete();
             freed += size;
           } catch (_) {}
-          _remoteCacheOrigins.remove(e.path);
+          _copyRemotePaths.remove(e.path);
         }
       }
     } catch (_) {}
@@ -4790,7 +4790,7 @@ class FileManagerProvider extends ChangeNotifier {
     }
     _deleteQuietly(local);
     await _forgetBase(local);
-    _remoteCacheOrigins.remove(local);
+    _copyRemotePaths.remove(local);
     if (_cachedRemote.remove(path)) notifyListeners();
   }
 
@@ -4855,8 +4855,8 @@ class FileManagerProvider extends ChangeNotifier {
           if (total <= limit && !expired) break;
           _deleteQuietly(f.file.path);
           total -= f.size;
-          final origin = _remoteCacheOrigins.remove(f.file.path);
-          if (origin != null && _cachedRemote.remove(origin)) unmarked = true;
+          final remotePath = _copyRemotePaths.remove(f.file.path);
+          if (remotePath != null && _cachedRemote.remove(remotePath)) unmarked = true;
         }
         if (unmarked) notifyListeners();
 
@@ -5796,14 +5796,14 @@ class _TransferJob {
 
 /// What a cached network file copy was when downloaded (or last uploaded).
 class _CacheBase {
-  final String origin; // virtual path of the network file
+  final String remotePath; // virtual path of the network file
   final int size; // on the server
   final int modifiedMs; // on the server; 0 = unknown
   final int localSize;
   final int localMs; // the copy's mtime then
   final bool sending; // an upload over the server's file began and hasn't finished
   const _CacheBase({
-    required this.origin,
+    required this.remotePath,
     required this.size,
     required this.modifiedMs,
     required this.localSize,
@@ -5812,13 +5812,14 @@ class _CacheBase {
   });
 
   _CacheBase asSending() => _CacheBase(
-      origin: origin, size: size, modifiedMs: modifiedMs, localSize: localSize, localMs: localMs, sending: true);
+      remotePath: remotePath, size: size, modifiedMs: modifiedMs, localSize: localSize, localMs: localMs, sending: true);
 
+  // ('o': the key from when the field was called origin; kept so saved records load)
   Map<String, dynamic> toJson() =>
-      {'o': origin, 's': size, 'm': modifiedMs, 'ls': localSize, 'lm': localMs, if (sending) 'u': 1};
+      {'o': remotePath, 's': size, 'm': modifiedMs, 'ls': localSize, 'lm': localMs, if (sending) 'u': 1};
 
   factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
-        origin: j['o'] as String,
+        remotePath: j['o'] as String,
         size: (j['s'] as num).toInt(),
         modifiedMs: (j['m'] as num).toInt(),
         localSize: (j['ls'] as num).toInt(),

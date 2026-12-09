@@ -401,7 +401,7 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       // in the background (Save doesn't wait for the network)
       if (mounted) {
         final fm = context.read<FileManagerProvider>();
-        if (fm.remoteOriginOf(_normalizedPath) != null) {
+        if (fm.remotePathOf(_normalizedPath) != null) {
           fm.uploadSavedCopy(_normalizedPath);
         }
       }

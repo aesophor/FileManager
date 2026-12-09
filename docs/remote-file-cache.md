@@ -38,9 +38,21 @@ Code: `lib/providers/file_manager_provider.dart`.
 ## Current or not
 
 A local cache file is current if its size and modified time (within 2 s) match the
-listing. Google Drive changes the time on a rename, so there the content is
-compared instead: the record's `h` with the listed MD5, without reading the file.
-Records without `h` are hashed if ≤ 64 MB; larger ones are downloaded again.
+listing (SMB, FTP, SFTP, WebDAV).
+
+Google Drive changes the time on a rename, so it compares content instead:
+
+1. You open a file: it downloads, and its record is saved with the MD5 Drive reported (`h`) and its Drive file ID (`i`).
+2. Later the folder is listed: Drive sends each child's MD5 and ID.
+3. For files that have a record, the app compares:
+   - ID (`i`) finds the right record, even if the file was renamed or moved.
+   - MD5 (`h`) says whether the content is unchanged. If it matches, the file is still current (✓), and the app accepts Drive's new mtime.
+
+Files you never opened have no record, so a listing just shows them with no ✓.
+
+In short: the ID says it's the same file, and the MD5 says it has the same content.
+
+Old records without `h` are hashed if ≤ 64 MB; larger ones are downloaded again.
 
 ## Edits
 

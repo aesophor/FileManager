@@ -4225,7 +4225,10 @@ class FileManagerProvider extends ChangeNotifier {
       if ((await _bases())[local]?.remotePath == path && File(local).existsSync()) {
         return local; // now the server's version
       }
-      // (Changed on the server too: the edit went up as a copy; download)
+      // (Changed on the server too: the edit went up as a copy, and [local]
+      // is now that copy's: download beside it)
+      local = await _copyFor(cacheRoot.path, conn.id, path);
+      await Directory(p.dirname(local)).create(recursive: true);
     }
     final size = _knownRemoteSize(path);
     final modified = _remoteInfo[path]?.modified;
@@ -4237,7 +4240,7 @@ class FileManagerProvider extends ChangeNotifier {
     // name, so a copy under the new one is made if the name changed (or
     // downloaded there if out of date); the old copy stays (an editor may
     // still have it open)
-    final slot = _cachePathFor(cacheRoot.path, conn.id, path);
+    final slot = _freeSlot(await _bases(), cacheRoot.path, conn.id, path);
     if (local != slot && (!fresh || p.basename(local) != p.basename(slot)) && !await _isEditedCopy(slot)) {
       if (fresh) {
         try {
@@ -4698,10 +4701,28 @@ class FileManagerProvider extends ChangeNotifier {
   /// remote_cache/<connection id>/<folder key>/<name>. The folder key is the
   /// first 16 hex digits of SHA-1(connection id + folder path), the same in
   /// every app version (String.hashCode isn't guaranteed to be).
-  static String _cachePathFor(String cacheRoot, String connId, String path) {
+  /// [n] > 1: the n-th slot beside it, "<folder key>-<n>" (see [_freeSlot]).
+  static String _cachePathFor(String cacheRoot, String connId, String path, {int n = 1}) {
     final folder = RemotePaths.remotePath(p.dirname(path));
     final folderKey = sha1.convert(utf8.encode('$connId\n$folder')).toString().substring(0, 16);
-    return p.join(cacheRoot, connId, folderKey, p.basename(path));
+    return p.join(cacheRoot, connId, n > 1 ? '$folderKey-$n' : folderKey, p.basename(path));
+  }
+
+  /// Folder names in a connection's cache folder: a folder key, maybe "-<n>".
+  static final _slotFolder = RegExp(r'^[0-9a-f]{16}(-[0-9]+)?$');
+
+  /// Where a new local cache file of [path] goes: its slot, unless that holds
+  /// another network file's local cache file (one renamed in the app away
+  /// from this name, the "(edited on phone)" file of a conflict) or a
+  /// superseded one something may still have open. Then the next free slot
+  /// beside it: never written over.
+  String _freeSlot(Map<String, _CacheBase> bases, String cacheRoot, String connId, String path) {
+    for (var n = 1; n < 100; n++) {
+      final slot = _cachePathFor(cacheRoot, connId, path, n: n);
+      final b = bases[slot];
+      if (b == null || (b.remotePath == path && !b.superseded)) return slot;
+    }
+    return _cachePathFor(cacheRoot, connId, path);
   }
 
   // ─── Renamed / moved in the app: cached copies follow ─────────────────────
@@ -4737,7 +4758,7 @@ class FileManagerProvider extends ChangeNotifier {
     };
     final moved = map[path];
     if (moved != null && moved != slot && File(moved).existsSync()) return moved;
-    return slot;
+    return _freeSlot(bases, cacheRoot, connId, path);
   }
 
   /// The rename under way on the server of network file [path], if any.
@@ -4767,6 +4788,13 @@ class FileManagerProvider extends ChangeNotifier {
         await Future.any([Future.wait(uploads), ?abort]);
         if (aborted) throw Exception('Cancelled');
       }
+      // Local cache files of what's at [to] now (renamed over, where the
+      // server allows it): not [from]'s (a case-only rename)
+      bool atTo(String r) => (r == to || r.startsWith('$to/')) && !under(r);
+      final replaced = [
+        for (final e in bases.entries)
+          if (atTo(e.value.remotePath)) e.key
+      ];
       try {
         await _remote(from, (c, rp) => c.rename(rp, RemotePaths.remotePath(to)), abort: abort);
       } catch (_) {
@@ -4774,6 +4802,7 @@ class FileManagerProvider extends ChangeNotifier {
         // on the server: then the copies follow anyway
         if (!await _renamedAnyway(from, to)) rethrow;
       }
+      _replacedOnServer(replaced, bases);
       _moveCopies(from, to, bases);
     } finally {
       _renaming.remove(connId);
@@ -4789,6 +4818,19 @@ class FileManagerProvider extends ChangeNotifier {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Local cache files [locals] are of files replaced on the server (renamed
+  /// over): superseded, and an edit still to upload goes up as a conflict
+  /// copy ("(edited on phone)"), never over the file that replaced them.
+  void _replacedOnServer(List<String> locals, Map<String, _CacheBase> bases) {
+    for (final local in locals) {
+      final b = bases[local];
+      if (b == null) continue;
+      bases[local] = b.replaced();
+      if (_cachedRemote.remove(b.remotePath)) notifyListeners();
+    }
+    if (locals.isNotEmpty) _saveBases();
   }
 
   /// [from] (a file or folder) is now [to] on the server.
@@ -5028,7 +5070,7 @@ class FileManagerProvider extends ChangeNotifier {
           // Copies under the old hashCode folder keys (8 hex digits or fewer) are
           // never found again: delete them
           final parts = p.split(p.relative(e.path, from: cacheRoot.path));
-          if (parts.length == 3 && parts[1].length != 16) {
+          if (parts.length == 3 && !_slotFolder.hasMatch(parts[1])) {
             _deleteQuietly(e.path);
             continue;
           }
@@ -6018,9 +6060,9 @@ class _CacheBase {
     this.superseded = false,
   });
 
-  _CacheBase _with({String? path, bool? sending, bool? superseded}) => _CacheBase(
+  _CacheBase _with({String? path, bool? sending, bool? superseded, int? size}) => _CacheBase(
       remotePath: path ?? remotePath,
-      size: size,
+      size: size ?? this.size,
       modifiedMs: modifiedMs,
       localSize: localSize,
       localMs: localMs,
@@ -6029,6 +6071,10 @@ class _CacheBase {
 
   _CacheBase asSending() => _with(sending: true);
   _CacheBase asSuperseded() => _with(superseded: true);
+
+  /// The server's file was replaced by another: superseded, and an unknown
+  /// server size, so an edit to it always counts as a conflict.
+  _CacheBase replaced() => _with(superseded: true, size: -1, sending: false);
   _CacheBase movedTo(String path) => _with(path: path);
 
   // ('o': the key from when the field was called origin; kept so saved records load)

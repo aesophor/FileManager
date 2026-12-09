@@ -40,6 +40,10 @@ class BackgroundOperation {
   String? nativeId;
   bool cancelled = false;
 
+  /// Runs once if the job is cancelled (onComplete doesn't run then): its
+  /// caller's temporary files can go.
+  void Function()? onCancelled;
+
   /// Extraction in Dart (ZIP / TAR): this job's own worker and its messages (a
   /// job started later must not take them over)
   Isolate? isolate;
@@ -165,6 +169,7 @@ class BackgroundArchiveService {
     String? password,
     bool separateArchives = false,
     Future<void> Function(bool success, bool hidden)? onComplete,
+    void Function()? onCancelled,
     // Where the operations list shows it (network folders: not the cache copies)
     List<String>? listFor,
     String? listDest,
@@ -175,7 +180,7 @@ class BackgroundArchiveService {
       title: 'Compressing Files',
       archiveName: archiveName,
       isCompression: true,
-    );
+    )..onCancelled = onCancelled;
 
     activeOperation.value = operation;
     _running.add(operation);
@@ -206,6 +211,7 @@ class BackgroundArchiveService {
     required String destinationDir,
     String? password,
     Future<void> Function(bool success, bool hidden)? onComplete,
+    void Function()? onCancelled,
     List<String>? listFor,
     String? listDest,
   }) async {
@@ -215,7 +221,7 @@ class BackgroundArchiveService {
       title: 'Extracting Archive',
       archiveName: archiveName,
       isCompression: false,
-    );
+    )..onCancelled = onCancelled;
 
     activeOperation.value = operation;
     _running.add(operation);
@@ -456,6 +462,16 @@ class BackgroundArchiveService {
   void _cancel(BackgroundOperation operation) {
     if (operation.cancelled) return;
     operation.cancelled = true;
+    final cancelled = operation.onCancelled;
+    operation.onCancelled = null;
+    if (cancelled != null) {
+      // After the worker has stopped writing into its folder
+      Future.delayed(const Duration(seconds: 3), () {
+        try {
+          cancelled();
+        } catch (_) {}
+      });
+    }
     _running.remove(operation);
     OperationsTracker.instance.remove(operation.entry);
     _releaseWork(operation);
@@ -549,6 +565,8 @@ class BackgroundArchiveService {
   /// meanwhile keeps its own.
   void _onOperationComplete(BuildContext context, BackgroundOperation operation, String message, {bool isError = false, Future<void> Function(bool success, bool hidden)? onComplete, bool native = false}) async {
     // (Whatever fails below: the background service must be let go)
+    // Done: onComplete takes care of its files, not a late Cancel
+    operation.onCancelled = null;
     try {
       // Its own worker only (another job's is untouched)
       operation.port?.close();
@@ -561,52 +579,56 @@ class BackgroundArchiveService {
       // follow-up upload doesn't hold it up)
       operation.releaseSlot?.call();
 
-      if (operation.isRunningInBackground) {
-        if (Platform.isAndroid) {
-          final id = operation.id.hashCode;
-          // Right after a progress update Android may drop this one: wait a bit
-          final since = DateTime.now().difference(operation.notifiedAt);
-          if (since < const Duration(seconds: 1)) await Future.delayed(const Duration(seconds: 1) - since);
-          // (A failure here mustn't skip the rest: the dialog, the upload)
-          try {
-            await _channel.invokeMethod('showProgressNotification', {
-              'id': id,
-              'title': isError ? 'Operation Failed' : 'Successful',
-              'message': isError ? 'Compression/extraction failed.' : '${operation.archiveName} processed successfully.',
-              // (progress == max: not ongoing, no Cancel; 0 of 0: no bar either)
-              'progress': isError ? 0 : 100,
-              'max': isError ? 0 : 100,
-              'indeterminate': false,
-            });
-          } catch (_) {}
-          // A failure stays until dismissed: nothing else may tell about it
-          // (the toast is missed while the app is in the background)
-          if (!isError) {
-            Future.delayed(const Duration(seconds: 5), () {
-              _channel.invokeMethod('cancelNotification', {'id': id}).catchError((_) => null);
-            });
+      // (The notification, list refresh and toast must not keep onComplete
+      // from running: it uploads the result and deletes the temporary files)
+      try {
+        if (operation.isRunningInBackground) {
+          if (Platform.isAndroid) {
+            final id = operation.id.hashCode;
+            // Right after a progress update Android may drop this one: wait a bit
+            final since = DateTime.now().difference(operation.notifiedAt);
+            if (since < const Duration(seconds: 1)) await Future.delayed(const Duration(seconds: 1) - since);
+            // (A failure here mustn't skip the rest: the dialog, the upload)
+            try {
+              await _channel.invokeMethod('showProgressNotification', {
+                'id': id,
+                'title': isError ? 'Operation Failed' : 'Successful',
+                'message': isError ? 'Compression/extraction failed.' : '${operation.archiveName} processed successfully.',
+                // (progress == max: not ongoing, no Cancel; 0 of 0: no bar either)
+                'progress': isError ? 0 : 100,
+                'max': isError ? 0 : 100,
+                'indeterminate': false,
+              });
+            } catch (_) {}
+            // A failure stays until dismissed: nothing else may tell about it
+            // (the toast is missed while the app is in the background)
+            if (!isError) {
+              Future.delayed(const Duration(seconds: 5), () {
+                _channel.invokeMethod('cancelNotification', {'id': id}).catchError((_) => null);
+              });
+            }
           }
         }
-      }
 
-      // The screen that started this may be gone ("Run in background", then left):
-      // finish the bookkeeping anyway, just skip the UI bits
-      if (context.mounted) {
-        try {
-          final provider = Provider.of<FileManagerProvider>(context, listen: false);
-          await provider.loadDirectory(provider.currentPath, showLoading: false);
-        } catch (_) {}
-      }
+        // The screen that started this may be gone ("Run in background", then left):
+        // finish the bookkeeping anyway, just skip the UI bits
+        if (context.mounted) {
+          try {
+            final provider = Provider.of<FileManagerProvider>(context, listen: false);
+            await provider.loadDirectory(provider.currentPath, showLoading: false);
+          } catch (_) {}
+        }
 
-      if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            // White: the default dark-mode toast text is dark
-            content: Text(message, style: const TextStyle(color: Colors.white)),
-            backgroundColor: isError ? Colors.redAccent : Colors.green,
-          ),
-        );
-      }
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              // White: the default dark-mode toast text is dark
+              content: Text(message, style: const TextStyle(color: Colors.white)),
+              backgroundColor: isError ? Colors.redAccent : Colors.green,
+            ),
+          );
+        }
+      } catch (_) {}
 
       // Not a newer operation that took over the dialog
       if (activeOperation.value == operation) activeOperation.value = null;

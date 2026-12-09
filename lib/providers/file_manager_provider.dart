@@ -4810,17 +4810,30 @@ class FileManagerProvider extends ChangeNotifier {
     Future(() async {
       try {
         if (!await cacheRoot.exists()) return;
-        final stage = '${p.join(cacheRoot.path, 'stage')}/';
+        final stageRoot = Directory(p.join(cacheRoot.path, 'stage'));
+        final stage = '${stageRoot.path}/';
+        // Operation folders, as a whole: left by an earlier run of the app (a
+        // job can't still be using them), or over a day old and not in use.
+        // By when the folder was made, not its files' times: extracted files
+        // keep the archive's (often old) dates.
         final stageCutoff = DateTime.now().subtract(const Duration(days: 1));
+        if (await stageRoot.exists()) {
+          await for (final d in stageRoot.list(followLinks: false)) {
+            if (_activeStages.contains(d.path)) continue;
+            final made = _stageMadeAt(p.basename(d.path)) ?? (await d.stat()).modified;
+            if (made.isBefore(_startedAt) || made.isBefore(stageCutoff)) {
+              try {
+                await d.delete(recursive: true);
+              } catch (_) {}
+            }
+          }
+        }
         final files = <({File file, int size, DateTime used})>[];
         var total = 0;
         await for (final e in cacheRoot.list(recursive: true, followLinks: false)) {
           if (e is! File) continue;
+          if (e.path.startsWith(stage)) continue;
           final st = await e.stat();
-          if (e.path.startsWith(stage)) {
-            if (st.modified.isBefore(stageCutoff)) _deleteQuietly(e.path);
-            continue;
-          }
           // Copies under the old hashCode folder keys (8 hex digits or fewer) are
           // never found again: delete them
           final parts = p.split(p.relative(e.path, from: cacheRoot.path));
@@ -5141,12 +5154,44 @@ class FileManagerProvider extends ChangeNotifier {
     return ok;
   }
 
-  /// A new empty folder in the remote cache (trimmed after a day).
+  /// A new empty folder for one operation's temporary files, deleted with
+  /// [_dropStage] when the operation is over. One it leaves behind (app killed)
+  /// goes at the next start; the cache trim never touches one still in use.
   Future<Directory> _newStageDir(String kind) async {
     final dir = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache', 'stage',
         '${kind}_${DateTime.now().microsecondsSinceEpoch}'));
     await dir.create(recursive: true);
+    _activeStages.add(dir.path);
     return dir;
+  }
+
+  /// Stage folders an operation is still using.
+  final Set<String> _activeStages = {};
+
+  /// When this app process started: stage folders made before belong to
+  /// operations that can't be running any more.
+  final DateTime _startedAt = DateTime.now();
+
+  /// An operation is done with its stage folder: deleted now.
+  void _dropStage(Directory dir) {
+    _activeStages.remove(dir.path);
+    unawaited(() async {
+      // Again a bit later if it fails (a cancelled job still finishing its
+      // last write into it)
+      for (final wait in const [Duration.zero, Duration(seconds: 10), Duration(seconds: 60)]) {
+        await Future<void>.delayed(wait);
+        try {
+          if (await dir.exists()) await dir.delete(recursive: true);
+          return;
+        } catch (_) {}
+      }
+    }());
+  }
+
+  /// When stage folder [name] (kind_microseconds) was made, or null.
+  static DateTime? _stageMadeAt(String name) {
+    final m = RegExp(r'_([0-9]{10,})$').firstMatch(name);
+    return m == null ? null : DateTime.fromMicrosecondsSinceEpoch(int.parse(m.group(1)!));
   }
 
   /// Local copies of [paths]: network items are downloaded (with progress) into a
@@ -5155,9 +5200,17 @@ class FileManagerProvider extends ChangeNotifier {
     final remote = paths.where(RemotePaths.isRemote).toList();
     if (remote.isEmpty) return paths;
     final stage = await _newStageDir('copy');
-    if (!context.mounted) return null;
+    if (!context.mounted) {
+      _dropStage(stage);
+      return null;
+    }
     final ok = await _withProgress(context, () => _transferRemote(remote, stage.path, isCut: false, quiet: true));
-    if (!ok) return null;
+    if (!ok) {
+      _dropStage(stage);
+      return null;
+    }
+    // (The caller deletes the copies when it's done with them)
+    _activeStages.remove(stage.path);
     return paths.map((x) => RemotePaths.isRemote(x) ? p.join(stage.path, p.basename(x)) : x).toList();
   }
 
@@ -5215,43 +5268,62 @@ class FileManagerProvider extends ChangeNotifier {
     selectedPaths.clear();
     notifyListeners();
     final stage = await _newStageDir('archive');
-    if (!context.mounted) return;
+    if (!context.mounted) return _dropStage(stage);
     final ok = await _withProgress(context, () => _transferRemote(paths, stage.path, isCut: false, quiet: true));
-    if (!ok || !context.mounted) return;
+    if (!ok || !context.mounted) return _dropStage(stage);
     final staged = paths.map((x) => p.join(stage.path, p.basename(x))).toList();
     // Archives in a folder of their own: next to the staged copies, one named
     // like the archive (backup.zip) would make it "backup (2).zip"
     final out = await _newStageDir('archive_out');
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      _dropStage(stage);
+      return _dropStage(out);
+    }
     final archive = p.join(out.path, '$archiveName.$format');
-    await BackgroundArchiveService.instance.startCompression(
-      context: context,
-      sourcePaths: staged,
-      destinationPath: archive,
-      format: format,
-      level: compressionLevel,
-      deleteSource: false,
-      password: password,
-      splitSizeMB: splitSizeMB,
-      separateArchives: separateArchives,
-      listFor: [...paths, destFolder],
-      listDest: destFolder,
-      onComplete: (success, hidden) async {
-        if (!success) return;
-        // (The screen may be gone, also if the job was hidden and brought back
-        // from another one: the upload still has to happen, without a dialog)
-        if (!context.mounted) hidden = true;
-        // Everything the job wrote: one archive, split parts or one per item
-        final made = out.listSync().whereType<File>().map((f) => f.path).toList();
-        if (made.isEmpty) return;
-        final up = await _withProgress(
-            context, () => _transferRemote(made, destFolder, isCut: false, quiet: true, hideable: true, startHidden: hidden),
-            dialog: !hidden);
-        if (up && deleteSource) await _deleteRemotePaths(paths);
-        if (up) _notifyRemote('Archive saved to ${RemotePaths.display(destFolder)}');
-        if (currentPath == destFolder) await loadDirectory(currentPath, showLoading: false);
-      },
-    );
+    try {
+      await BackgroundArchiveService.instance.startCompression(
+        context: context,
+        sourcePaths: staged,
+        destinationPath: archive,
+        format: format,
+        level: compressionLevel,
+        deleteSource: false,
+        password: password,
+        splitSizeMB: splitSizeMB,
+        separateArchives: separateArchives,
+        listFor: [...paths, destFolder],
+        listDest: destFolder,
+        onCancelled: () {
+          _dropStage(stage);
+          _dropStage(out);
+        },
+        onComplete: (success, hidden) async {
+          _dropStage(stage); // the downloaded originals are in the archive now
+          try {
+            if (!success) return;
+            // (The screen may be gone, also if the job was hidden and brought back
+            // from another one: the upload still has to happen, without a dialog)
+            if (!context.mounted) hidden = true;
+            // Everything the job wrote: one archive, split parts or one per item
+            final made = out.listSync().whereType<File>().map((f) => f.path).toList();
+            if (made.isEmpty) return;
+            final up = await _withProgress(
+                context, () => _transferRemote(made, destFolder, isCut: false, quiet: true, hideable: true, startHidden: hidden),
+                dialog: !hidden);
+            if (up && deleteSource) await _deleteRemotePaths(paths);
+            if (up) _notifyRemote('Archive saved to ${RemotePaths.display(destFolder)}');
+            if (currentPath == destFolder) await loadDirectory(currentPath, showLoading: false);
+          } finally {
+            _dropStage(out);
+          }
+        },
+      );
+    } catch (_) {
+      // Failed to start: no hook will run
+      _dropStage(stage);
+      _dropStage(out);
+      rethrow;
+    }
   }
 
   /// Extract a network archive: download it, extract in the cache and upload the
@@ -5289,26 +5361,37 @@ class FileManagerProvider extends ChangeNotifier {
     }
     final stage = await _newStageDir('extract');
     final out = p.join(stage.path, p.basename(remoteDest));
-    if (!context.mounted) return;
-    await BackgroundArchiveService.instance.startExtraction(
-      context: context,
-      archivePath: local,
-      destinationDir: out,
-      password: res.password,
-      listFor: [path, remoteDest],
-      listDest: p.dirname(remoteDest),
-      onComplete: (success, hidden) async {
-        if (!success) return;
-        if (!context.mounted) hidden = true; // (as for Compress)
-        final up = await _withProgress(
-            context,
-            () => _transferRemote([out], p.dirname(remoteDest),
-                isCut: false, quiet: true, hideable: true, startHidden: hidden),
-            dialog: !hidden);
-        if (up) _notifyRemote('Extracted to ${RemotePaths.display(p.dirname(remoteDest))}');
-        await loadDirectory(currentPath, showLoading: false);
-      },
-    );
+    if (!context.mounted) return _dropStage(stage);
+    try {
+      await BackgroundArchiveService.instance.startExtraction(
+        context: context,
+        archivePath: local,
+        destinationDir: out,
+        password: res.password,
+        listFor: [path, remoteDest],
+        listDest: p.dirname(remoteDest),
+        onCancelled: () => _dropStage(stage),
+        onComplete: (success, hidden) async {
+          try {
+            if (!success) return;
+            if (!context.mounted) hidden = true; // (as for Compress)
+            final up = await _withProgress(
+                context,
+                () => _transferRemote([out], p.dirname(remoteDest),
+                    isCut: false, quiet: true, hideable: true, startHidden: hidden),
+                dialog: !hidden);
+            if (up) _notifyRemote('Extracted to ${RemotePaths.display(p.dirname(remoteDest))}');
+            await loadDirectory(currentPath, showLoading: false);
+          } finally {
+            // Uploaded, failed or cancelled: the extracted copy goes
+            _dropStage(stage);
+          }
+        },
+      );
+    } catch (_) {
+      _dropStage(stage); // failed to start: no hook will run
+      rethrow;
+    }
   }
 
   bool _sameSmbShareOrNotSmb(String a, String b) {

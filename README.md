@@ -10,7 +10,7 @@ The ultimate file manager for Android. Fork of [NFile](https://github.com/Senzme
 ## Features
 - Local storage: internal storage, SD cards, USB drives and SAF folders
 - Remote storage: SMB, FTP / FTPS, SFTP, WebDAV and Google Drive, browsed like local folders
-- Remote Storage Cache: opened remote files are cached; edits made on the phone upload back to the server
+- Remote File Cache: opened remote files are cached; edits made on the phone upload back to the server
 - Background operations: copy, move, compress, extract and uploads can be hidden, with progress in a notification and in each storage's ⇅ operations list
 - Archives (native, via libarchive): open ZIP, RAR, 7z and TAR; create ZIP (AES-256 password), 7z, TAR, TAR.GZ, TAR.BZ2, TAR.LZ4 and TAR.ZSTD
 - Recents and categories from MediaStore

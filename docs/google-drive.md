@@ -55,6 +55,6 @@ The in-app guide walks through the setup once. It takes about 10 minutes:
   another account.
 - **Opened files** stay in the remote file cache, which is LRU with a 5 GB
   default. To change the limit or clear the cache, go to
-  **Settings → Remote Storage Cache**.
+  **Settings → Remote File Cache**.
 - **Cost:** the Drive API is free. Only the user's own Drive storage counts
   against their quota.

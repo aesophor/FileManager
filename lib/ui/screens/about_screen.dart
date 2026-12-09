@@ -207,7 +207,7 @@ class AboutNFileScreen extends StatelessWidget {
                       _buildFeatureTile(context, icon: Icons.lan_outlined, title: 'Remote Storage', subtitle: 'SMB, FTP(S), SFTP, WebDAV & Google Drive'),
                     ],
                     [
-                      _buildFeatureTile(context, icon: Icons.cloud_done_outlined, title: 'Remote Storage Cache', subtitle: 'Cache frequently used remote files for low-latency access'),
+                      _buildFeatureTile(context, icon: Icons.cloud_done_outlined, title: 'Remote File Cache', subtitle: 'Cache frequently used remote files for low-latency access'),
                       _buildFeatureTile(context, icon: Icons.pie_chart_outline_rounded, title: 'Storage Analyzer', subtitle: 'See what fills your space'),
                     ],
                     [

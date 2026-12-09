@@ -4746,7 +4746,7 @@ class FileManagerProvider extends ChangeNotifier {
     return total;
   }
 
-  /// Settings > Hybrid Cloud Storage > Clear Local Cache Now: deletes every cached
+  /// Settings > Remote File Cache > Clear Local Cache Now: deletes every cached
   /// network file (not copy / move staging). Returns the bytes freed.
   Future<int> clearRemoteCache() async {
     var freed = 0;
@@ -4798,7 +4798,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> trimRemoteCacheNow() async => _trimRemoteCache(await _remoteCacheRoot());
 
   /// LRU cache of downloaded network files: past the size limit (Settings >
-  /// Hybrid Cloud Storage > Cache Size) the least recently opened go first,
+  /// Remote File Cache > Cache Size) the least recently opened go first,
   /// and files not opened within the retention period go regardless; [keep]
   /// (the file being opened) stays. Copy / move staging folders go after a day.
   void _trimRemoteCache(Directory cacheRoot, {String? keep}) {

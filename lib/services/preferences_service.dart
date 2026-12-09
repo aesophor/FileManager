@@ -372,7 +372,7 @@ class PreferencesService {
 
   static const String _keyRemoteCacheEnabled = 'remote_cache_enabled';
 
-  /// Settings > Remote Storage Cache > Cache Remote Files: off, every open
+  /// Settings > Remote File Cache > Cache Remote Files: off, every open
   /// downloads the file again and only the last opened copy is kept.
   static bool getRemoteCacheEnabled() => _prefs?.getBool(_keyRemoteCacheEnabled) ?? true;
 
@@ -382,13 +382,13 @@ class PreferencesService {
 
   static const String _keyRemoteCacheLimitMB = 'remote_cache_limit_mb';
 
-  /// Settings > Hybrid Cloud Storage > Cache Size: MB of downloaded remote files
+  /// Settings > Remote File Cache > Cache Size: MB of downloaded remote files
   /// kept for reopening (least recently used go first). 0 keeps only the last one.
   static int getRemoteCacheLimitMB() => _prefs?.getInt(_keyRemoteCacheLimitMB) ?? 5120; // 5 GB
 
   static const String _keyRemoteCacheRetentionDays = 'remote_cache_retention_days';
 
-  /// Settings > Hybrid Cloud Storage > Retention Period: cached files not opened
+  /// Settings > Remote File Cache > Retention Period: cached files not opened
   /// for this many days are deleted. 0: kept until the size limit needs room.
   static int getRemoteCacheRetentionDays() => _prefs?.getInt(_keyRemoteCacheRetentionDays) ?? 0;
 

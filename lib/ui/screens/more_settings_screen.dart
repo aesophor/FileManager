@@ -86,7 +86,7 @@ final List<SettingsCategory> settingsCategories = [
   ),
   const SettingsCategory(
     icon: Icons.cloud_outlined,
-    title: 'Remote Storage Cache',
+    title: 'Remote File Cache',
     description: 'Cache frequently used remote files for low-latency access',
     screen: RemoteStorageSettingsScreen(),
   ),
@@ -1057,7 +1057,7 @@ class _RemoteStorageSettingsScreenState extends State<RemoteStorageSettingsScree
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Remote Storage Cache'),
+        title: const Text('Remote File Cache'),
         leading: IconButton(
           icon: const NfileIcon(Icons.arrow_back),
           onPressed: () => Navigator.pop(context),

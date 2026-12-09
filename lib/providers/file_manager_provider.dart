@@ -4274,11 +4274,32 @@ class FileManagerProvider extends ChangeNotifier {
     // still have it open)
     final slot = _freeSlot(await _bases(), cacheRoot.path, conn.id, path);
     if (local != slot && (!fresh || p.basename(local) != p.basename(slot)) && !await _isEditedCopy(slot)) {
-      if (fresh) {
+      final bases = await _bases();
+      final rec = bases[local];
+      final big = (_statOf(local)?.size ?? 0) > 64 * 1024 * 1024;
+      if (big &&
+          rec != null &&
+          rec.remotePath == path &&
+          !rec.superseded &&
+          _unedited(local, rec) &&
+          !_uploadingEdits.containsKey(local)) {
+        // A large file (a disc image, a video): moved under the new name, not
+        // copied (instant, no second copy of gigabytes); out of date, it's
+        // then downloaded over there. (Another app saving to the old name
+        // meanwhile: unlikely for such files)
         try {
           await Directory(p.dirname(slot)).create(recursive: true);
-          final copy = File(local).copySync(slot);
-          copy.setLastModifiedSync(File(local).lastModifiedSync());
+          await File(local).rename(slot);
+          bases.remove(local);
+          bases[slot] = rec;
+          _saveBases();
+          local = slot;
+        } catch (_) {}
+      } else if (fresh) {
+        try {
+          await Directory(p.dirname(slot)).create(recursive: true);
+          final copy = await File(local).copy(slot); // (async: off the UI thread)
+          await copy.setLastModified(await File(local).lastModified());
           local = slot;
         } catch (_) {}
       } else {

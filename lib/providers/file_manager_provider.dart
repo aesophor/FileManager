@@ -4544,7 +4544,8 @@ class FileManagerProvider extends ChangeNotifier {
     // (During a restore: [endRestore] marks the records of connections it moved)
     final id = RemotePaths.connId(remotePath);
     final during = _restoring != null && _restoreMoving.contains(id);
-    final stale = during || (since != null && movedAt != null && since <= movedAt);
+    // (or stranded meanwhile: an upload finishing after its connection changed)
+    final stale = during || (since != null && movedAt != null && since <= movedAt) || bases[local]?.stranded == true;
     try {
       final f = File(local);
       final b = _CacheBase(
@@ -4726,7 +4727,7 @@ class FileManagerProvider extends ChangeNotifier {
     final first = bases[local];
     if (first == null) return false;
     if (first.stranded) {
-      const why = 'Its connection was removed or changed by a settings restore: save a copy or discard it';
+      const why = 'Its connection was removed or now points elsewhere: save a copy or discard it';
       _editErrors[local] = why;
       if (throwOnError) throw Exception(why);
       return false;
@@ -4865,7 +4866,8 @@ class FileManagerProvider extends ChangeNotifier {
     if (sent == null || now == null || now.size != sent.size || now.ms != sent.ms) {
       // Changed during the upload: record what was sent, so it counts as edited
       final bases = await _bases();
-      bases[local] = _CacheBase(
+      final wasStranded = bases[local]?.stranded == true;
+      final b = _CacheBase(
         remotePath: remotePath,
         size: after?.size ?? sent?.size ?? 0,
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
@@ -4874,7 +4876,15 @@ class FileManagerProvider extends ChangeNotifier {
         driveId: _driveIdOf(remotePath),
         md5: _driveMd5Of(remotePath),
       );
-      _dropOlderRecords(bases, local, remotePath);
+      // (Stranded meanwhile: its connection was removed or now points
+      // elsewhere; the rest of this edit must not go there)
+      if (wasStranded) {
+        bases[local] = b._with(stranded: true, superseded: true);
+        if (_cachedRemote.remove(remotePath)) notifyListeners();
+      } else {
+        bases[local] = b;
+        _dropOlderRecords(bases, local, remotePath);
+      }
       _saveBases();
       if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
       return;
@@ -4891,7 +4901,8 @@ class FileManagerProvider extends ChangeNotifier {
       size = 0;
     }
     await _recordBase(local, remotePath, size, modified);
-    if (mark) _markCached(local, remotePath);
+    // (Not when it's stranded: not that network file's current copy any more)
+    if (mark && (await _bases())[local]?.stranded != true) _markCached(local, remotePath);
     if (currentPath == folder) await loadDirectory(currentPath, showLoading: false);
   }
 
@@ -5101,7 +5112,7 @@ class FileManagerProvider extends ChangeNotifier {
     String moved(String r) => to + r.substring(from.length);
     var changed = false;
     for (final e in bases.entries.toList()) {
-      // (Stranded: of a connection a settings restore replaced, not this one)
+      // (Stranded: of the connection as it was before, not this one)
       if (e.value.stranded || !under(e.value.remotePath)) continue;
       bases[e.key] = e.value.movedTo(moved(e.value.remotePath));
       changed = true;
@@ -5119,13 +5130,94 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
-  /// Deletes every cached copy of connection [connId] (unmounted, or its
-  /// Google account replaced) and drops their ✓ marks.
+  /// Changed files of connection [connId] not uploaded yet (Unmount says so first).
+  Future<int> unsentCountFor(String connId) async =>
+      (await unsentEdits()).where((e) => RemotePaths.connId(e.remotePath) == connId).length;
+
+  /// Connection [connId] is about to be removed, or to become another Google
+  /// account: edits of its files not uploaded yet are marked stranded, never
+  /// to be uploaded (they'd reach the wrong account), only saved elsewhere or
+  /// discarded (Unsent Changes). [strict]: throws (nothing marked) if the
+  /// marks couldn't be saved, so the caller doesn't go on.
+  Future<void> strandConnectionEdits(String connId, {bool strict = false}) async {
+    // Downloads of it that started before now get stranded records ([_recordBase])
+    _movedAtGen[connId] = _restoreGen++;
+    final bases = await _bases();
+    final marked = <String, _CacheBase>{};
+    for (final e in bases.entries.toList()) {
+      if (e.value.stranded || RemotePaths.connId(e.value.remotePath) != connId) continue;
+      marked[e.key] = e.value;
+      bases[e.key] = e.value._with(stranded: true, superseded: true);
+    }
+    if (marked.isEmpty) return;
+    try {
+      await _saveBasesNow();
+    } catch (_) {
+      if (!strict) return;
+      marked.forEach((local, b) {
+        final now = bases[local];
+        if (now != null && now.stranded) bases[local] = now._with(stranded: false, superseded: b.superseded);
+      });
+      _saveBases();
+      throw Exception('Couldn\'t save the network file cache records (storage full?)');
+    }
+  }
+
+  /// Waits for running uploads of edits of connection [connId]: before it
+  /// becomes another account, they finish to the one they started on. Throws
+  /// if they haven't within 30 s (the switch doesn't happen).
+  Future<void> waitForUploadsOf(String connId) async {
+    final bases = await _bases();
+    final until = DateTime.now().add(const Duration(seconds: 30));
+    while (true) {
+      final running = [
+        for (final e in _uploadingEdits.entries)
+          if (RemotePaths.connId(bases[e.key]?.remotePath ?? '') == connId) e.value
+      ];
+      if (running.isEmpty) return;
+      final left = until.difference(DateTime.now());
+      try {
+        if (left.isNegative) throw TimeoutException(null);
+        await Future.wait(running).timeout(left);
+      } on TimeoutException {
+        throw Exception('Changes to a Google Drive file are still uploading; try again when that\'s done');
+      }
+    }
+  }
+
+
+  /// Deletes the local cache files of connection [connId] (unmounted, or its
+  /// Google account replaced) and drops their ✓ marks. Edits not uploaded yet
+  /// stay, stranded: Unsent Changes, to save a copy or discard.
   Future<void> dropRemoteCacheFor(String connId) async {
-    await deleteRemoteCacheDir(connId);
+    await strandConnectionEdits(connId);
     final bases = await _bases();
     final records = bases.length;
-    bases.removeWhere((local, _) => local.contains('/remote_cache/$connId/'));
+    var kept = false;
+    // Connection ids are millisecond timestamps; anything else could reach
+    // outside one connection's folder (".", "stage", "../x")
+    if (RegExp(r'^[0-9]+$').hasMatch(connId)) {
+      try {
+        final dir = Directory(p.join((await _remoteCacheRoot()).path, connId));
+        if (await dir.exists()) {
+          final cutoff = DateTime.now().subtract(const Duration(days: 1));
+          await for (final f in dir.list(recursive: true, followLinks: false)) {
+            if (f is! File) continue;
+            // Edited, or used within a day: an app may still have it open (an
+            // edit saved there later shows up in Unsent Changes); the trim
+            // deletes it after a day
+            if (await _isEditedCopy(f.path) || (bases[f.path]?.stranded == true && await _usedSince(f, cutoff))) {
+              kept = true;
+            } else {
+              _deleteQuietly(f.path);
+            }
+          }
+          if (!kept) await dir.delete(recursive: true);
+        }
+      } catch (_) {}
+    }
+    // (Records of the files kept stay)
+    bases.removeWhere((local, b) => local.contains('/remote_cache/$connId/') && !(b.stranded && File(local).existsSync()));
     if (bases.length != records) _saveBases();
     final prefix = RemotePaths.make(connId, '/');
     final before = _cachedRemote.length;
@@ -5143,17 +5235,6 @@ class FileManagerProvider extends ChangeNotifier {
     final prefix = RemotePaths.make(connId, '/');
     _remoteInfo.removeWhere((k, _) => k == prefix || k.startsWith('$prefix/'));
     notifyListeners();
-  }
-
-  /// [dropRemoteCacheFor] without the marks, for code without the provider.
-  static Future<void> deleteRemoteCacheDir(String connId) async {
-    // Connection ids are millisecond timestamps; anything else could reach
-    // outside one connection's folder (".", "stage", "../x")
-    if (!RegExp(r'^[0-9]+$').hasMatch(connId)) return;
-    try {
-      final dir = Directory(p.join((await getTemporaryDirectory()).path, 'remote_cache', connId));
-      if (await dir.exists()) await dir.delete(recursive: true);
-    } catch (_) {}
   }
 
   /// Whether [copy] is the current version of a network file of [size] bytes
@@ -5744,7 +5825,7 @@ class FileManagerProvider extends ChangeNotifier {
           for (final c in NetworkConnectionsService.getConnections())
             if (c.type == 'saf' || !PreferencesService.getRemoteCacheTypeEnabled(c.type)) c.id
         };
-        // Of a connection a settings restore replaced, used within a day: an
+        // Of a connection removed or replaced, used within a day: an
         // app may still have it open (an edit saved there later shows up in
         // Unsent Changes, instead of being lost). Not counted toward the limit;
         // after a day, as superseded
@@ -5789,7 +5870,7 @@ class FileManagerProvider extends ChangeNotifier {
                 if (await _isEditedCopy(f.path)) {
                   kept = true;
                 } else if (bases[f.path]?.stranded == true && await _usedSince(f, supersededCutoff)) {
-                  // Removed by a settings restore, used within a day: an app
+                  // Its connection removed or replaced, used within a day: an app
                   // may still have it open, and an edit saved there later
                   // shows up in Unsent Changes
                   kept = true;
@@ -6765,10 +6846,10 @@ class _CacheBase {
   // local cache file holds): tells a rename (new time, same content) from an
   // edit there without reading the file
   final String? md5;
-  // Its connection was removed or changed (another server or account) by a
-  // settings restore: an edit to it is never uploaded (it could land on the
-  // wrong server); it can only be saved elsewhere or discarded. Also
-  // superseded, so nothing else uses it
+  // Its connection was removed or changed (another server or account), by
+  // Unmount, a settings restore or a Google account switch: an edit to it is
+  // never uploaded (it could land on the wrong server); it can only be saved
+  // elsewhere or discarded. Also superseded, so nothing else uses it
   final bool stranded;
   const _CacheBase({
     required this.remotePath,
@@ -6897,7 +6978,7 @@ class UnsentEdit {
   final String? error; // last upload error (this run of the app)
   // An upload of it was cut short: the server's file is incomplete
   final bool partial;
-  // Its connection was removed or changed by a settings restore: can't be uploaded
+  // Its connection was removed or now points elsewhere: can't be uploaded
   final bool stranded;
   const UnsentEdit(
       {required this.local,

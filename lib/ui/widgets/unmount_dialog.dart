@@ -16,6 +16,9 @@ import 'package:provider/provider.dart';
 Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) async {
   // Read now: the caller (e.g. the drawer) may be gone once the dialog closes
   final provider = context.read<FileManagerProvider>();
+  // Changed files not uploaded yet: kept on the phone, said here
+  final unsent = conn.type == 'saf' ? 0 : await provider.unsentCountFor(conn.id);
+  if (!context.mounted) return false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -27,7 +30,13 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
               title: 'Remove "${conn.displayName}"?',
               subtitle: 'It will be removed from Local Storage. The folder and its files stay on your phone.',
               subtitleMaxLines: null)
-          : DialogHeader(title: 'Unmount "${conn.displayName}"?', subtitle: 'The connection will be removed from your saved connections.', subtitleMaxLines: null),
+          : DialogHeader(
+              title: 'Unmount "${conn.displayName}"?',
+              subtitle: 'The connection will be removed from your saved connections.'
+                  '${unsent == 0 ? '' : '\n\n$unsent changed file${unsent == 1 ? '' : 's'} not uploaded yet '
+                      '${unsent == 1 ? 'stays' : 'stay'} on this phone: save or discard '
+                      '${unsent == 1 ? 'it' : 'them'} in Settings › Remote File Cache › Unsent Changes.'}',
+              subtitleMaxLines: null),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
         FilledButton(

@@ -12,12 +12,14 @@ import '../../providers/file_manager_provider.dart';
 
 /// Saves the Google Drive connection. One Google Drive at a time: signing in
 /// again replaces the current one (same id; its cache stays for the same
-/// account, and goes for another one).
-Future<void> saveGoogleDriveConnection(
+/// account, and goes for another one). [wanted]: false once the sign-in was
+/// cancelled meanwhile: nothing is saved, and it returns false.
+Future<bool> saveGoogleDriveConnection(
   FileManagerProvider provider,
   String email, {
   required String clientId,
   required ByoCredentials byo,
+  bool Function()? wanted,
 }) async {
   final existing = NetworkConnectionsService.getConnections().where((c) => c.type == 'GDrive').firstOrNull;
   final conn = NetworkConnectionModel(
@@ -31,6 +33,22 @@ Future<void> saveGoogleDriveConnection(
     rootPath: '/',
     protocol: 'byo',
   );
+  // Another account under the same id: edits of the old one's files not
+  // uploaded yet must never go to the new one (running uploads finish first)
+  final otherAccount = existing != null && existing.host.toLowerCase() != email.toLowerCase();
+  if (otherAccount) {
+    try {
+      await provider.waitForUploadsOf(existing.id); // (throws after 30 s)
+      if (wanted != null && !wanted()) return false;
+      await provider.strandConnectionEdits(existing.id, strict: true);
+    } catch (_) {
+      // Not switched: don't leave the new sign-in valid
+      unawaited(GoogleByoAuth.revoke(byo.refreshToken));
+      rethrow;
+    }
+  } else if (wanted != null && !wanted()) {
+    return false;
+  }
   // Save first: anything reconnecting meanwhile must get the new credentials
   await NetworkConnectionsService.saveConnection(conn);
   if (existing != null) {
@@ -38,13 +56,14 @@ Future<void> saveGoogleDriveConnection(
     provider.forgetRemoteState(existing.id);
     // Another account's files under the same id: drop its cached copies and
     // revoke its sign-in
-    if (existing.host.toLowerCase() != email.toLowerCase()) {
+    if (otherAccount) {
       await provider.dropRemoteCacheFor(existing.id);
       if (existing.protocol == 'byo') {
         unawaited(GoogleByoAuth.revoke(ByoCredentials.decode(existing.password).refreshToken));
       }
     }
   }
+  return true;
 }
 
 /// Google Drive with the user's own Google Cloud OAuth client: the client ID /
@@ -148,8 +167,15 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
         return;
       }
       if (tokens.email.isEmpty) throw const ByoAuthException('Google did not say which account signed in');
-      await saveGoogleDriveConnection(provider, tokens.email,
-          clientId: id, byo: ByoCredentials(secret, tokens.refreshToken));
+      final saved = await saveGoogleDriveConnection(provider, tokens.email,
+          clientId: id,
+          byo: ByoCredentials(secret, tokens.refreshToken),
+          // (It may wait for uploads to the account it replaces: Cancel meanwhile)
+          wanted: () => my == _attempt && mounted);
+      if (!saved) {
+        unawaited(GoogleByoAuth.revoke(tokens.refreshToken));
+        return;
+      }
       if (!mounted) return;
       _snack('Google Drive (${tokens.email}) added');
       widget.onAdded();

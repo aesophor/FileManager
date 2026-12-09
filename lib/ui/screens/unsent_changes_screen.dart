@@ -137,7 +137,7 @@ class _UnsentChangesScreenState extends State<UnsentChangesScreen> {
                   subtitle: Text(
                     '${RemotePaths.display(p.dirname(e.remotePath))}\n'
                     'Saved ${_when(e.saved)}${e.partial ? ' · server copy incomplete' : ''}'
-                    '${e.stranded ? ' · can\'t be uploaded: its connection was removed or changed by a settings restore' : ''}'
+                    '${e.stranded ? ' · can\'t be uploaded: its connection was removed or now points elsewhere' : ''}'
                     '${e.error != null ? ' · ${e.error}' : ''}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,

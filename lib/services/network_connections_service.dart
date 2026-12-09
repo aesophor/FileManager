@@ -67,6 +67,25 @@ class NetworkConnectionsService {
     if (migrate) await _persist();
   }
 
+  /// The connections in settings [values] (a backup about to be restored),
+  /// without passwords; throws if they aren't a saved list at all. [partial]: some couldn't be read (as with [loadFailed],
+  /// the app then won't have those after loading them).
+  static ({List<NetworkConnectionModel> list, bool partial}) parseSaved(Map<String, Object?> values) {
+    final list = <NetworkConnectionModel>[];
+    final str = values[_keyConnections];
+    if (str != null && str is! String) throw Exception('Unexpected value for "$_keyConnections"; is this a settings backup?');
+    if (str is! String || str.isEmpty) return (list: list, partial: false);
+    try {
+      for (final e in json.decode(str) as List<dynamic>) {
+        final m = Map<String, dynamic>.from(e as Map)..['password'] = '';
+        list.add(NetworkConnectionModel.fromJson(m));
+      }
+    } catch (_) {
+      return (list: list, partial: true);
+    }
+    return (list: list, partial: false);
+  }
+
   /// The saved list couldn't be read completely: [getConnections] may be
   /// missing some (the cache trim then keeps every connection's folder).
   static bool loadFailed = false;

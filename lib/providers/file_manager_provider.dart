@@ -4205,6 +4205,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// (local paths are returned as-is). Shows the progress dialog while downloading.
   Future<String?> localPathFor(BuildContext context, String path) async {
     if (!RemotePaths.isRemote(path)) return path;
+    final since = _restoreGen; // (a settings restore may move its connection meanwhile)
     final NetworkConnectionModel conn;
     try {
       conn = _remoteConn(path);
@@ -4320,7 +4321,7 @@ class FileManagerProvider extends ChangeNotifier {
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
       _markCached(local, path);
-      await _recordBase(local, path, size, modified);
+      await _recordBase(local, path, size, modified, since: since);
       _trimRemoteCache(cacheRoot, keep: local);
       return local;
     }
@@ -4375,7 +4376,7 @@ class FileManagerProvider extends ChangeNotifier {
       // (Renamed or moved meanwhile: the copy is the new path's)
       final now = _downloads[local] ?? path;
       _markCached(local, now);
-      await _recordBase(local, now, size, modified);
+      await _recordBase(local, now, size, modified, since: since);
       _trimRemoteCache(cacheRoot, keep: local);
       return local;
     } catch (e) {
@@ -4484,8 +4485,39 @@ class FileManagerProvider extends ChangeNotifier {
           });
         }
       } catch (_) {}
+      await _recoverRestore(map);
       return _cacheBaseMap = map;
     }();
+  }
+
+  /// The app was killed during a settings restore ([beginRestore]): edits
+  /// whose connection still points where it did before it are uploadable again.
+  Future<void> _recoverRestore(Map<String, _CacheBase> map) async {
+    try {
+      final pending = await _restorePendingFile();
+      if (!await pending.exists()) return;
+      final j = jsonDecode(await pending.readAsString()) as Map<String, dynamic>;
+      final before = Map<String, dynamic>.from(j['before'] as Map);
+      final marked = Map<String, dynamic>.from(j['marked'] as Map);
+      await NetworkConnectionsService.init();
+      if (NetworkConnectionsService.loadFailed) return; // (kept for a later start)
+      final now = {for (final c in NetworkConnectionsService.getConnections()) c.id: _targetOf(c)};
+      var undone = false;
+      marked.forEach((local, wasSuperseded) {
+        final b = map[local];
+        final id = b == null ? null : RemotePaths.connId(b.remotePath);
+        if (b == null || !b.stranded || id == null || now[id] == null || now[id] != before[id]) return;
+        map[local] = b._with(stranded: false, superseded: wasSuperseded == true);
+        undone = true;
+      });
+      if (undone) {
+        final f = await _cacheBaseFile();
+        final tmp = File('${f.path}.tmp');
+        await tmp.writeAsString(jsonEncode(map.map((k, v) => MapEntry(k, v.toJson()))), flush: true);
+        await tmp.rename(f.path);
+      }
+      await pending.delete();
+    } catch (_) {}
   }
 
   void _saveBases() {
@@ -4504,11 +4536,18 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Remembers that [local] now holds the server's version of [remotePath].
-  Future<void> _recordBase(String local, String remotePath, int size, DateTime? modified) async {
+  /// [since]: [_restoreGen] when the download started: if a settings restore
+  /// moved the connection since, this content is of its old server (stranded).
+  Future<void> _recordBase(String local, String remotePath, int size, DateTime? modified, {int? since}) async {
     final bases = await _bases();
+    final movedAt = _movedAtGen[RemotePaths.connId(remotePath)];
+    // (During a restore: [endRestore] marks the records of connections it moved)
+    final id = RemotePaths.connId(remotePath);
+    final during = _restoring != null && _restoreMoving.contains(id);
+    final stale = during || (since != null && movedAt != null && since <= movedAt);
     try {
       final f = File(local);
-      bases[local] = _CacheBase(
+      final b = _CacheBase(
         remotePath: remotePath,
         size: size,
         modifiedMs: modified?.millisecondsSinceEpoch ?? 0,
@@ -4517,7 +4556,14 @@ class FileManagerProvider extends ChangeNotifier {
         driveId: _driveIdOf(remotePath),
         md5: _driveMd5Of(remotePath),
       );
-      _dropOlderRecords(bases, local, remotePath);
+      if (stale) {
+        bases[local] = b._with(stranded: true, superseded: true);
+        if (during) _strandedByRestore[local] = b; // (undone if the restore fails)
+        if (_cachedRemote.remove(remotePath)) notifyListeners();
+      } else {
+        bases[local] = b;
+        _dropOlderRecords(bases, local, remotePath);
+      }
     } catch (_) {
       bases.remove(local);
     }
@@ -4673,7 +4719,8 @@ class FileManagerProvider extends ChangeNotifier {
     final bases = await _bases();
     // A rename on its server first (it may move this file: then the edit goes
     // to the new path)
-    for (Future<void>? r; (r = _renameOf(bases[local]?.remotePath)) != null;) {
+    // (and for a settings restore: it may strand this edit)
+    for (Future<void>? r; (r = _renameOf(bases[local]?.remotePath) ?? _restoring?.future) != null;) {
       await r;
     }
     final first = bases[local];
@@ -4719,7 +4766,7 @@ class FileManagerProvider extends ChangeNotifier {
       // The listing waited for the connection's other transfers: the copy may
       // have been downloaded again or evicted meanwhile
       final b = (await _bases())[local];
-      if (b == null || b.remotePath != remotePath) {
+      if (b == null || b.remotePath != remotePath || b.stranded) {
         if (throwOnError) throw Exception('"$name" was replaced meanwhile. Save again');
         return false;
       }
@@ -5054,7 +5101,8 @@ class FileManagerProvider extends ChangeNotifier {
     String moved(String r) => to + r.substring(from.length);
     var changed = false;
     for (final e in bases.entries.toList()) {
-      if (!under(e.value.remotePath)) continue;
+      // (Stranded: of a connection a settings restore replaced, not this one)
+      if (e.value.stranded || !under(e.value.remotePath)) continue;
       bases[e.key] = e.value.movedTo(moved(e.value.remotePath));
       changed = true;
     }
@@ -5282,6 +5330,16 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether [f] was used (read or written) after [t].
+  static Future<bool> _usedSince(File f, DateTime t) async {
+    try {
+      final st = await f.stat();
+      return (st.accessed.isAfter(st.modified) ? st.accessed : st.modified).isAfter(t);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Whether local cache file [local] is as its record [b] says (not edited).
   static bool _unedited(String local, _CacheBase b) {
     final st = _statOf(local);
@@ -5375,50 +5433,224 @@ class FileManagerProvider extends ChangeNotifier {
     await loadDirectory(currentPath, showLoading: false);
   }
 
-  /// After a settings restore replaced the saved connections ([before]: the
-  /// ones until then). A connection removed, or pointed elsewhere (another
-  /// server, account, folder or type), is closed and forgotten; its local
-  /// cache files go, but edits not uploaded stay, never to be uploaded (they
-  /// could land on the wrong server): Unsent Changes, to save or discard. A
-  /// changed password only closes the session (it reconnects with the new one).
-  Future<void> connectionsRestored(Map<String, NetworkConnectionModel> before) async {
-    await NetworkConnectionsService.init();
-    final after = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
-    final bases = await _bases();
-    final root = (await _remoteCacheRoot()).path;
-    var changed = false;
-    for (final old in before.values) {
-      final now = after[old.id];
-      final same = now != null &&
-          now.type == old.type &&
-          now.host == old.host &&
-          now.port == old.port &&
-          now.username == old.username &&
-          now.rootPath == old.rootPath &&
-          now.protocol == old.protocol;
-      if (same && now.password == old.password) continue;
-      await RemoteSessions.close(old.id);
-      GoogleDriveClient.forgetNodes(old.id);
-      forgetRemoteState(old.id);
-      if (same) continue;
-      _cachedRemote.removeWhere((path) => RemotePaths.connId(path) == old.id);
-      final dir = Directory(p.join(root, old.id));
-      if (!RegExp(r'^[0-9]+$').hasMatch(old.id) || !await dir.exists()) continue;
-      await for (final f in dir.list(recursive: true, followLinks: false)) {
-        if (f is! File) continue;
-        final b = bases[f.path];
-        if (b != null && !_unedited(f.path, b) && File(f.path).existsSync()) {
-          bases[f.path] = b._with(stranded: true, superseded: true);
-        } else {
-          _deleteQuietly(f.path);
-          bases.remove(f.path);
-        }
-        changed = true;
-      }
+  // A settings restore is under way: uploads of edits wait for it (they could
+  // go to a server it replaces). Set by [beginRestore], cleared by [endRestore]
+  Completer<void>? _restoring;
+  // Connections before the restore, and the records [beginRestore] marked
+  // stranded as they were (put back if the restore fails)
+  Map<String, NetworkConnectionModel> _restoreBefore = {};
+  Map<String, _CacheBase> _strandedByRestore = {};
+  // Connections the restore under way removes or points elsewhere
+  Set<String> _restoreMoving = {};
+
+  // Restores so far (this run): a download that started before one that moved
+  // its connection gets a stranded record ([_recordBase])
+  int _restoreGen = 0;
+  final Map<String, int> _movedAtGen = {};
+
+  /// Where connection [c] points (server, account, folder, type): what a
+  /// restore must keep for edits of its files to stay uploadable.
+  static String _targetOf(NetworkConnectionModel c) =>
+      jsonEncode([c.type, c.host, c.port, c.username, c.rootPath, c.protocol]);
+
+  static bool _sameTarget(NetworkConnectionModel a, NetworkConnectionModel b) => _targetOf(a) == _targetOf(b);
+
+  /// Written by [beginRestore], deleted by [endRestore]: if the app is killed
+  /// in between, the next start undoes the marks of edits whose connection
+  /// still points where it did (the restore didn't happen, or kept it).
+  Future<File> _restorePendingFile() async =>
+      File(p.join((await getApplicationSupportDirectory()).path, 'remote_cache_restore_pending.json'));
+
+  /// [_saveBases], but awaited and failing if the records couldn't be written.
+  Future<void> _saveBasesNow() async {
+    _remoteToLocalMap = null;
+    final m = _cacheBaseMap;
+    if (m == null) return;
+    final text = jsonEncode(m.map((k, v) => MapEntry(k, v.toJson())));
+    final before = _cacheBaseSave;
+    final write = () async {
+      await before;
+      final f = await _cacheBaseFile();
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(text, flush: true);
+      await tmp.rename(f.path);
+    }();
+    _cacheBaseSave = write.catchError((_) {});
+    await write;
+  }
+
+  /// Settings restore, step 1, before it writes anything. Holds uploads of
+  /// edits (running ones finish first, to the current servers), then marks the
+  /// records of every connection the backup removes or points elsewhere
+  /// (another server, account, folder or type) stranded and superseded: an
+  /// edit there is never uploaded (it could land on the wrong server), only
+  /// saved elsewhere or discarded (Unsent Changes). So are leftovers of
+  /// connections removed earlier, as the backup could bring their id back.
+  /// Saved before it returns, so even if the app is killed mid-restore nothing
+  /// goes to the wrong server. [restored]: the backup's connections;
+  /// [partial]: some couldn't be read (left alone: the app won't have them).
+  /// Returns the connections to close in [endRestore], which must follow.
+  /// Throws (nothing changed) if an upload doesn't finish within 30 s.
+  Future<Set<String>> beginRestore(List<NetworkConnectionModel> restored, {required bool partial}) async {
+    while (_restoring != null) {
+      await _restoring!.future;
     }
-    if (changed) _saveBases();
+    final hold = _restoring = Completer<void>();
+    try {
+      try {
+        while (_uploadingEdits.isNotEmpty) {
+          await Future.wait(_uploadingEdits.values.toList()).timeout(const Duration(seconds: 30));
+        }
+      } on TimeoutException {
+        throw Exception('Changes to a network file are still uploading; try again when that\'s done');
+      }
+      await NetworkConnectionsService.init();
+      final before = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
+      final after = {for (final c in restored) c.id: c};
+      bool moving(String id) {
+        final now = after[id];
+        if (now == null) return !partial;
+        final old = before[id];
+        return old == null || !_sameTarget(old, now);
+      }
+
+      // (From now on a finished download of these gets a stranded record)
+      _restoreMoving = {
+        for (final id in {...before.keys, ...after.keys}) if (moving(id)) id
+      };
+      _strandedByRestore = {}; // (downloads recorded from now on are added)
+      final bases = await _bases();
+      final marked = <String, _CacheBase>{};
+      for (final e in bases.entries) {
+        if (!e.value.stranded && moving(RemotePaths.connId(e.value.remotePath) ?? '')) marked[e.key] = e.value;
+      }
+      _restoreGen++;
+      if (marked.isNotEmpty) {
+        // What to undo if the app is killed before the settings are written
+        final pending = await _restorePendingFile();
+        final tmp = File('${pending.path}.tmp');
+        await tmp.writeAsString(
+            jsonEncode({
+              'before': {for (final c in before.values) c.id: _targetOf(c)},
+              'marked': {for (final e in marked.entries) e.key: e.value.superseded},
+            }),
+            flush: true);
+        await tmp.rename(pending.path);
+        // (The records as they are now: a download may have rewritten one meanwhile)
+        for (final local in marked.keys.toList()) {
+          final b = bases[local];
+          if (b == null || b.stranded) {
+            marked.remove(local);
+            continue;
+          }
+          marked[local] = b;
+          bases[local] = b._with(stranded: true, superseded: true);
+        }
+        try {
+          await _saveBasesNow();
+        } catch (_) {
+          marked.forEach((local, b) {
+            final now = bases[local];
+            if (now != null && now.stranded) bases[local] = now._with(stranded: false, superseded: b.superseded);
+          });
+          _saveBases();
+          try {
+            await pending.delete();
+          } catch (_) {}
+          throw Exception('Couldn\'t save the network file cache records (storage full?)');
+        }
+      }
+      _restoreBefore = before;
+      _strandedByRestore.addAll(marked);
+      return {for (final id in before.keys) if (moving(id)) id};
+    } catch (_) {
+      _restoreMoving = {};
+      _strandedByRestore = {};
+      _restoring = null;
+      hold.complete();
+      rethrow;
+    }
+  }
+
+  /// Settings restore, step 2: after it wrote the backup's settings
+  /// ([applied]), or put the old ones back (the marks of step 1 are undone).
+  /// Closes and forgets connections [moved] by it, closes sessions whose
+  /// password changed (they reconnect with the new one), lets uploads go on
+  /// and trims the cache (restored cache settings, removed connections).
+  /// Never throws.
+  Future<void> endRestore(Set<String> moved, {required bool applied}) async {
+    var keepMarker = false;
+    try {
+      final bases = await _bases();
+      if (!applied) {
+        var undone = false;
+        for (final e in _strandedByRestore.entries) {
+          final now = bases[e.key];
+          if (now == null || !now.stranded) continue;
+          bases[e.key] = now._with(stranded: false, superseded: e.value.superseded);
+          undone = true;
+        }
+        if (undone) {
+          try {
+            await _saveBasesNow();
+          } catch (_) {
+            keepMarker = true; // (the next start undoes them)
+          }
+        }
+      } else {
+        for (final id in moved) {
+          _movedAtGen[id] = _restoreGen;
+        }
+        // Downloads that finished during the restore: their records are of
+        // the old server too
+        var more = false;
+        for (final e in bases.entries.toList()) {
+          if (e.value.stranded || !moved.contains(RemotePaths.connId(e.value.remotePath))) continue;
+          bases[e.key] = e.value._with(stranded: true, superseded: true);
+          more = true;
+        }
+        if (more) {
+          try {
+            await _saveBasesNow();
+          } catch (_) {}
+        }
+        var after = <String, NetworkConnectionModel>{};
+        try {
+          await NetworkConnectionsService.init();
+          after = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
+        } catch (_) {}
+        for (final old in _restoreBefore.values) {
+          // (Not in the app now: removed, or unreadable in the backup)
+          final gone = moved.contains(old.id) || after[old.id] == null;
+          if (!gone && after[old.id]?.password == old.password) continue;
+          try {
+            // (An unreachable server must not keep uploads on hold)
+            await RemoteSessions.close(old.id).timeout(const Duration(seconds: 5));
+          } catch (_) {}
+          GoogleDriveClient.forgetNodes(old.id);
+          forgetRemoteState(old.id);
+          if (gone) _cachedRemote.removeWhere((path) => RemotePaths.connId(path) == old.id);
+        }
+      }
+      if (!keepMarker) {
+        try {
+          await (await _restorePendingFile()).delete();
+        } catch (_) {}
+      }
+    } catch (_) {
+    } finally {
+      _restoreGen++; // (downloads from now on: connections as restored)
+      _restoreBefore = {};
+      _strandedByRestore = {};
+      _restoreMoving = {};
+      final hold = _restoring;
+      _restoring = null;
+      hold?.complete();
+    }
     notifyListeners();
-    await trimRemoteCacheNow(); // (restored cache settings, removed connections)
+    try {
+      await trimRemoteCacheNow();
+    } catch (_) {}
   }
 
   /// Context menu > Evict: deletes the cached copy of network file [path]; the
@@ -5512,12 +5744,22 @@ class FileManagerProvider extends ChangeNotifier {
           for (final c in NetworkConnectionsService.getConnections())
             if (c.type == 'saf' || !PreferencesService.getRemoteCacheTypeEnabled(c.type)) c.id
         };
+        // Of a connection a settings restore replaced, used within a day: an
+        // app may still have it open (an edit saved there later shows up in
+        // Unsent Changes, instead of being lost). Not counted toward the limit;
+        // after a day, as superseded
+        bool keptStranded(({File file, int size, DateTime used}) f) =>
+            bases[f.file.path]?.stranded == true && f.used.isAfter(supersededCutoff);
+        for (final f in files) {
+          if (keptStranded(f)) total -= f.size;
+        }
         // Oldest first: past the limit, or not opened within the retention period
         for (final f in files) {
           final expired = expiry != null && f.used.isBefore(expiry);
           final stale = bases[f.file.path]?.superseded == true && f.used.isBefore(supersededCutoff);
           final off = offIds.contains(p.split(p.relative(f.file.path, from: cacheRoot.path)).first);
           if (total <= limit && !expired && !stale && !off) continue;
+          if (keptStranded(f)) continue;
           _deleteQuietly(f.file.path);
           total -= f.size;
           final remotePath = bases.remove(f.file.path)?.remotePath;
@@ -5534,6 +5776,7 @@ class FileManagerProvider extends ChangeNotifier {
         // cleaned up after itself), and folders left empty
         await NetworkConnectionsService.init(); // loaded, even right after a Restore
         final ids = NetworkConnectionsService.getConnections().map((c) => c.id).toSet();
+        var forgotThere = false;
         await for (final e in cacheRoot.list(followLinks: false)) {
           final name = p.basename(e.path);
           if (e is! Directory || name == 'stage') continue;
@@ -5545,8 +5788,14 @@ class FileManagerProvider extends ChangeNotifier {
                 if (f is! File) continue;
                 if (await _isEditedCopy(f.path)) {
                   kept = true;
+                } else if (bases[f.path]?.stranded == true && await _usedSince(f, supersededCutoff)) {
+                  // Removed by a settings restore, used within a day: an app
+                  // may still have it open, and an edit saved there later
+                  // shows up in Unsent Changes
+                  kept = true;
                 } else {
                   _deleteQuietly(f.path);
+                  if (bases.remove(f.path) != null) forgotThere = true;
                 }
               }
               if (!kept) await e.delete(recursive: true);
@@ -5566,6 +5815,7 @@ class FileManagerProvider extends ChangeNotifier {
             }
           }
         }
+        if (forgotThere) _saveBases();
       } catch (_) {}
     });
   }

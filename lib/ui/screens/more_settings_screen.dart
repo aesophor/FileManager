@@ -487,7 +487,7 @@ Future<void> _restoreSettings(BuildContext context) async {
   final selectedPath = pickedPaths.first;
   if (selectedPath.toLowerCase().endsWith('.json')) {
     // Confirm first: everything is replaced, network connections included
-    final unsent = (await context.read<FileManagerProvider>().unsentEdits()).length;
+    final unsent = (await context.read<FileManagerProvider>().unsentEdits()).where((e) => !e.stranded).length;
     if (!context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,

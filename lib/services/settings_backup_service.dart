@@ -117,51 +117,64 @@ class SettingsBackupService {
       }
       if (restored.isEmpty) throw Exception('The backup has no settings');
 
-      // Connections until now: the ones the backup removes or changes are
-      // closed afterwards
+      // Edits of network files whose connection the backup removes or points
+      // elsewhere are never uploaded: marked before anything is written
+      // (throws, nothing changed, if an upload doesn't finish)
       final fm = Provider.of<FileManagerProvider>(context, listen: false);
-      await NetworkConnectionsService.init();
-      final connectionsBefore = {for (final c in NetworkConnectionsService.getConnections()) c.id: c};
+      final backupConnections = NetworkConnectionsService.parseSaved(restored);
+      final moved = await fm.beginRestore(backupConnections.list, partial: backupConnections.partial);
+      // (The marks stay unless the old settings are surely back)
+      var applied = false;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final snapshot = {for (final k in prefs.getKeys()) k: prefs.get(k)};
 
-      final prefs = await SharedPreferences.getInstance();
-      final snapshot = {for (final k in prefs.getKeys()) k: prefs.get(k)};
-
-      Future<void> writeAll(Map<String, Object?> values) async {
-        for (final e in values.entries) {
-          final v = e.value;
-          if (v is bool) {
-            await prefs.setBool(e.key, v);
-          } else if (v is int) {
-            await prefs.setInt(e.key, v);
-          } else if (v is double) {
-            await prefs.setDouble(e.key, v);
-          } else if (v is String) {
-            await prefs.setString(e.key, v);
-          } else if (v is List) {
-            await prefs.setStringList(e.key, List<String>.from(v));
+        Future<void> writeAll(Map<String, Object?> values) async {
+          for (final e in values.entries) {
+            final v = e.value;
+            if (v is bool) {
+              await prefs.setBool(e.key, v);
+            } else if (v is int) {
+              await prefs.setInt(e.key, v);
+            } else if (v is double) {
+              await prefs.setDouble(e.key, v);
+            } else if (v is String) {
+              await prefs.setString(e.key, v);
+            } else if (v is List) {
+              await prefs.setStringList(e.key, List<String>.from(v));
+            }
           }
         }
+
+        try {
+          applied = true;
+          await prefs.clear();
+          await writeAll(restored);
+          // Excluded keys keep their current values
+          await writeAll({for (final k in snapshot.keys) if (_isExcluded(k)) k: snapshot[k]});
+        } catch (e) {
+          // Put everything back as it was
+          await prefs.clear();
+          await writeAll(snapshot);
+          applied = false;
+          rethrow;
+        }
+
+        // Services that keep settings in memory: re-read them (a failure
+        // there doesn't undo the restore)
+        try {
+          await PinService.init();
+        } catch (_) {}
+
+        // Saved connections are kept decrypted in memory: re-read the restored ones
+        // (older backups with plain-text passwords get encrypted on the way)
+        try {
+          await NetworkConnectionsService.reload();
+        } catch (_) {}
+      } finally {
+        // Closes the replaced connections, lets uploads go on (never throws)
+        await fm.endRestore(moved, applied: applied);
       }
-
-      try {
-        await prefs.clear();
-        await writeAll(restored);
-        // Excluded keys keep their current values
-        await writeAll({for (final k in snapshot.keys) if (_isExcluded(k)) k: snapshot[k]});
-      } catch (e) {
-        // Put everything back as it was
-        await prefs.clear();
-        await writeAll(snapshot);
-        rethrow;
-      }
-
-      // Services that keep settings in memory: re-read them
-      await PinService.init();
-
-      // Saved connections are kept decrypted in memory: re-read the restored ones
-      // (older backups with plain-text passwords get encrypted on the way)
-      await NetworkConnectionsService.reload();
-      await fm.connectionsRestored(connectionsBefore);
 
       // Reload preferences in providers to update the active UI instantly
       if (context.mounted) {

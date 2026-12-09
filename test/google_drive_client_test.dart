@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nfile/services/remote/google_drive_client.dart';
 
@@ -58,6 +59,8 @@ class FakeDrive {
     String kind;
     if (req.method == 'GET' && path == '/drive/v3/files') {
       kind = 'list';
+    } else if (req.method == 'GET' && path.startsWith('/drive/v3/files/')) {
+      kind = 'get';
     } else if (req.method == 'POST' && path == '/drive/v3/files') {
       kind = 'mkdir';
     } else if (path.startsWith('/upload/drive/v3/files')) {
@@ -92,9 +95,23 @@ class FakeDrive {
                 'mimeType': c['mimeType'],
                 'size': '${c['size'] ?? 0}',
                 'modifiedTime': '2026-01-01T00:00:00Z',
+                if (c['md5'] != null) 'md5Checksum': c['md5'],
               }
           ]
         }));
+      case 'get':
+        final id = path.split('/').last;
+        if (id == 'root') {
+          res.write(jsonEncode({'id': 'root'}));
+        } else if (items[id] == null) {
+          return _fail(req, 404, 'notFound');
+        } else {
+          res.write(jsonEncode({
+            'id': id,
+            'parents': [items[id]!['parent']],
+            'trashed': items[id]!['trashed'] == true,
+          }));
+        }
       case 'mkdir':
         final meta = jsonDecode(body) as Map<String, dynamic>;
         final id = _newId();
@@ -121,6 +138,7 @@ class FakeDrive {
           };
         }
         items[id]!['size'] = body.length;
+        items[id]!['md5'] = md5.convert(utf8.encode(body)).toString();
         s['fileId'] = id;
         s['done'] = true;
         if (putStoredButFails > 0) {
@@ -336,6 +354,35 @@ void main() {
     expect(kids.length, 1); // replaced, not a second f.txt
     expect(kids.single['size'], 'version2'.length);
     expect(await a.moveProblem('/d/f.txt'), isNull); // still found after the emptying
+  });
+
+  test('pathOfId: a file moved and renamed elsewhere is found; trashed or deleted is null', () async {
+    await client.createDirectory('/x');
+    await client.createDirectory('/y');
+    await client.createDirectory('/y/z');
+    await client.uploadFile(await localFile('w.txt', 'w'), '/x/w.txt', (_) {});
+    final id = GoogleDriveClient.cachedIdOf('k', '/x/w.txt') ?? drive.items.entries.firstWhere((e) => e.value['name'] == 'w.txt').key;
+    expect(await client.pathOfId(id), '/x/w.txt');
+    // Elsewhere: moved into /y/z and renamed
+    final z = drive.items.entries.firstWhere((e) => e.value['name'] == 'z').key;
+    drive.items[id]!['parent'] = z;
+    drive.items[id]!['name'] = 'v.txt';
+    expect(await client.pathOfId(id), '/y/z/v.txt');
+    drive.items[id]!['trashed'] = true;
+    expect(await client.pathOfId(id), isNull);
+    drive.items.remove(id);
+    expect(await client.pathOfId(id), isNull);
+  });
+
+  test('listing gives each file MD5 (to tell a rename from an edit)', () async {
+    final a = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok', cacheKey: 'md5');
+    addTearDown(() => GoogleDriveClient.forgetNodes('md5'));
+    await a.connect();
+    await a.createDirectory('/h');
+    await a.uploadFile(await localFile('h.txt', 'hash me'), '/h/h.txt', (_) {});
+    await a.listDirectory('/h');
+    expect(GoogleDriveClient.cachedMd5Of('md5', '/h/h.txt'), md5.convert(utf8.encode('hash me')).toString());
+    expect(GoogleDriveClient.cachedIdOf('md5', '/h/h.txt'), isNotNull);
   });
 
   test('a subfolder replaced elsewhere: its old contents are forgotten', () async {

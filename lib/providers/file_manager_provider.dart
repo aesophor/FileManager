@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -4241,7 +4242,30 @@ class FileManagerProvider extends ChangeNotifier {
     final size = _knownRemoteSize(path);
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
-    final fresh = PreferencesService.getRemoteCacheEnabled() && _isFreshCopy(File(local), size, modified);
+    var fresh = PreferencesService.getRemoteCacheEnabled() && _isFreshCopy(File(local), size, modified);
+    // Google Drive: renamed (new time, same content): still current
+    final listedMd5 = _driveMd5Of(path);
+    final rec = (await _bases())[local];
+    if (!fresh &&
+        known &&
+        listedMd5 != null &&
+        rec != null &&
+        rec.remotePath == path &&
+        !rec.superseded &&
+        rec.localSize == size &&
+        _unedited(local, rec) &&
+        PreferencesService.getRemoteCacheEnabled() &&
+        await _sameContent(local, rec, listedMd5) &&
+        identical(_cacheBaseMap?[local], rec) && // (changed meanwhile: edited)
+        _unedited(local, rec)) {
+      try {
+        File(local).setLastModifiedSync(modified);
+        (await _bases())[local] =
+            rec.rebased(modifiedMs: modified.millisecondsSinceEpoch, localMs: _statOf(local)!.ms, md5: listedMd5);
+        _saveBases();
+        fresh = true;
+      } catch (_) {}
+    }
 
     // Renamed or moved in the app since it was downloaded: the copy is still
     // under the old path's name and folder. Viewers and other apps go by its
@@ -4470,6 +4494,7 @@ class FileManagerProvider extends ChangeNotifier {
         localSize: f.lengthSync(),
         localMs: f.lastModifiedSync().millisecondsSinceEpoch,
         driveId: _driveIdOf(remotePath),
+        md5: _driveMd5Of(remotePath),
       );
       _dropOlderRecords(bases, local, remotePath);
     } catch (_) {
@@ -4674,7 +4699,9 @@ class FileManagerProvider extends ChangeNotifier {
       final now = listed.where((f) => f.path == remotePath).firstOrNull;
       // (b.sending: an earlier upload of this edit was cut short, so what's
       // there is our own partial file, not a change made on the server)
+      final sameOnServer = b.md5 != null && _driveMd5Of(remotePath) == b.md5; // (Drive: only renamed / time changed)
       final changed = now != null &&
+          !sameOnServer &&
           (now.isDirectory ||
               (!b.sending &&
                   (now.size != b.size ||
@@ -4770,6 +4797,7 @@ class FileManagerProvider extends ChangeNotifier {
         localSize: sent?.size ?? -1,
         localMs: sent?.ms ?? 0,
         driveId: _driveIdOf(remotePath),
+        md5: _driveMd5Of(remotePath),
       );
       _dropOlderRecords(bases, local, remotePath);
       _saveBases();
@@ -4930,6 +4958,27 @@ class FileManagerProvider extends ChangeNotifier {
     return GoogleDriveClient.cachedIdOf(conn.id, RemotePaths.remotePath(path));
   }
 
+  /// Google Drive: the MD5 of network file [path]'s content from its last
+  /// listing; null elsewhere.
+  static String? _driveMd5Of(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || conn.type != 'GDrive') return null;
+    return GoogleDriveClient.cachedMd5Of(conn.id, RemotePaths.remotePath(path));
+  }
+
+  /// Whether unedited local cache file [local] (record [b]) holds the content
+  /// whose MD5 is [md5]: from the record (no reading), or, for a record without
+  /// one (older versions), by reading the file if it's small.
+  /// [memo]: MD5s already computed (one listing's scan hashes a file once).
+  Future<bool> _sameContent(String local, _CacheBase b, String md5, [Map<String, String?>? memo]) async {
+    if (b.md5 != null) return b.md5 == md5;
+    if (b.localSize > 64 * 1024 * 1024) return false; // (a large file: downloaded again instead)
+    if (memo != null && memo.containsKey(local)) return memo[local] == md5;
+    final h = await _md5Of(local);
+    memo?[local] = h;
+    return h == md5;
+  }
+
   /// Google Drive: network file [path] (local cache file [local]'s) isn't
   /// there; if its ID is known and it was renamed or moved elsewhere (another
   /// app, the website), its records follow it. Returns where it is now, or
@@ -5055,17 +5104,81 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// Finds which files of a just-listed network folder have a cached copy.
+  /// Scans started per folder ([_scanRemoteCache]).
+  final Map<String, int> _scans = {};
+
   Future<void> _scanRemoteCache(String folder, List<FileItemModel> files) async {
     final conn = RemotePaths.connectionFor(folder);
     if (conn == null) return;
+    // (A newer scan of this folder may finish first: then this one's marks
+    // don't count)
+    final scan = _scans[folder] = (_scans[folder] ?? 0) + 1;
     final root = (await _remoteCacheRoot()).path;
     final bases = await _bases();
     final found = <String>{};
+    final hashed = <String, String?>{};
     var recorded = false;
+    // Google Drive: local cache files by the file's ID, to follow files
+    // renamed or moved elsewhere (the website, another app)
+    final byId = conn.type != 'GDrive'
+        ? const <String, String>{}
+        : {
+            for (final e in bases.entries)
+              if (!e.value.superseded && e.value.driveId != null && RemotePaths.connId(e.value.remotePath) == conn.id)
+                e.value.driveId!: e.key
+          };
+    final isDrive = conn.type == 'GDrive';
+    String? md5Of(String path) => isDrive ? GoogleDriveClient.cachedMd5Of(conn.id, RemotePaths.remotePath(path)) : null;
+    // Google Drive, records without an ID (older versions) of files no longer
+    // listed here under their name: renamed elsewhere, maybe; found by content
+    final listedPaths = {for (final f in files) f.path};
+    final noId = !isDrive
+        ? <String>[]
+        : [
+            for (final e in bases.entries)
+              if (!e.value.superseded &&
+                  e.value.driveId == null &&
+                  p.dirname(e.value.remotePath) == folder &&
+                  !listedPaths.contains(e.value.remotePath))
+                e.key
+          ];
     for (final f in files) {
       if (f.isDirectory) continue;
-      final local = _copyIn(bases, root, conn.id, f.path);
-      final b = bases[local];
+      var local = _copyIn(bases, root, conn.id, f.path);
+      var b = bases[local];
+      final listedMd5 = md5Of(f.path);
+      if (byId.isNotEmpty && (b == null || b.remotePath != f.path)) {
+        final id = _driveIdOf(f.path);
+        final other = id == null ? null : byId[id];
+        final ob = other == null ? null : bases[other];
+        if (other != null && ob != null && ob.remotePath != f.path) {
+          // Same file (same ID) under a new name or folder: its record follows
+          if (_cachedRemote.remove(ob.remotePath)) recorded = true;
+          bases[other] = ob.movedTo(f.path);
+          _remoteToLocalMap = null;
+          recorded = true;
+          local = other;
+          b = bases[other];
+        }
+      }
+      if (b == null && listedMd5 != null && noId.isNotEmpty) {
+        for (final other in noId.toList()) {
+          final ob = bases[other];
+          if (ob == null || ob.localSize != f.size || !_unedited(other, ob)) continue;
+          if (!await _sameContent(other, ob, listedMd5, hashed)) continue;
+          // (Changed meanwhile: edited, downloaded again)
+          if (!identical(bases[other], ob) || !_unedited(other, ob)) continue;
+          // Same content, its old name gone from the folder: renamed elsewhere
+          noId.remove(other);
+          if (_cachedRemote.remove(ob.remotePath)) recorded = true;
+          bases[other] = ob.movedTo(f.path);
+          _remoteToLocalMap = null;
+          recorded = true;
+          local = other;
+          b = bases[other];
+          break;
+        }
+      }
       if (b != null && (b.remotePath != f.path || b.superseded)) continue; // another / older local cache file
       if (b != null && b.driveId == null) {
         // (Recorded by an older version, or while the Drive client didn't know it)
@@ -5075,7 +5188,28 @@ class FileManagerProvider extends ChangeNotifier {
           recorded = true;
         }
       }
-      if (!_isFreshCopy(File(local), f.size, f.modified)) continue;
+      var fresh = _isFreshCopy(File(local), f.size, f.modified);
+      // Google Drive changes a file's modified time when it's only renamed (or
+      // its details change): same size and content (MD5), not edited here →
+      // still current; the new time is taken over
+      if (!fresh && b != null && listedMd5 != null && f.size > 0 && _unedited(local, b) && b.localSize == f.size) {
+        final same = await _sameContent(local, b, listedMd5, hashed);
+        // (Changed meanwhile: edited by another app, downloaded again)
+        if (same && identical(bases[local], b) && _unedited(local, b) && !_downloads.containsKey(local)) {
+          try {
+            File(local).setLastModifiedSync(f.modified);
+            final st = _statOf(local)!;
+            bases[local] = b.rebased(modifiedMs: f.modified.millisecondsSinceEpoch, localMs: st.ms, md5: listedMd5);
+            recorded = true;
+            fresh = true;
+          } catch (_) {}
+        }
+      }
+      if (isDrive && !fresh && b != null) {
+        debugPrint('remote cache: ${f.path} not current: size ${f.size}/${b.localSize}, '
+            'mtime ${f.modified.millisecondsSinceEpoch}/${_statOf(local)?.ms}, md5 $listedMd5, id ${b.driveId}');
+      }
+      if (!fresh) continue;
       found.add(f.path);
       // A current copy without a record (cached by an older version, or its
       // record lost): recorded as it is, the server's version
@@ -5088,18 +5222,35 @@ class FileManagerProvider extends ChangeNotifier {
             modifiedMs: f.modified.millisecondsSinceEpoch,
             localSize: st.size,
             localMs: st.ms,
-            driveId: _driveIdOf(f.path));
+            driveId: _driveIdOf(f.path),
+            md5: md5Of(f.path));
         _dropOlderRecords(bases, local, f.path);
         recorded = true;
       }
     }
     if (recorded) _saveBases();
+    if (_scans[folder] != scan) return;
     final before = _cachedRemote.where((e) => p.dirname(e) == folder).toSet();
     if (before.length == found.length && before.containsAll(found)) return;
     _cachedRemote
       ..removeAll(before)
       ..addAll(found);
     notifyListeners();
+  }
+
+  /// Whether local cache file [local] is as its record [b] says (not edited).
+  static bool _unedited(String local, _CacheBase b) {
+    final st = _statOf(local);
+    return st != null && st.size == b.localSize && st.ms == b.localMs;
+  }
+
+  /// MD5 of a local file, computed off the UI thread; null if unreadable.
+  static Future<String?> _md5Of(String path) async {
+    try {
+      return await Isolate.run(() async => (await md5.bind(File(path).openRead()).first).toString());
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Directory> _remoteCacheRoot() async =>
@@ -6200,6 +6351,10 @@ class _CacheBase {
   // Google Drive: the file's ID (stays the same when it's renamed or moved
   // elsewhere: an edit can follow it)
   final String? driveId;
+  // Google Drive: the MD5 of the server's content then (what an unedited
+  // local cache file holds): tells a rename (new time, same content) from an
+  // edit there without reading the file
+  final String? md5;
   const _CacheBase({
     required this.remotePath,
     required this.size,
@@ -6209,34 +6364,45 @@ class _CacheBase {
     this.sending = false,
     this.superseded = false,
     this.driveId,
+    this.md5,
   });
 
-  _CacheBase _with({String? path, bool? sending, bool? superseded, int? size}) => _CacheBase(
-      remotePath: path ?? remotePath,
-      size: size ?? this.size,
-      modifiedMs: modifiedMs,
-      localSize: localSize,
-      localMs: localMs,
-      sending: sending ?? this.sending,
-      superseded: superseded ?? this.superseded,
-      driveId: driveId);
+  _CacheBase _with({
+    String? path,
+    bool? sending,
+    bool? superseded,
+    int? size,
+    int? modifiedMs,
+    int? localSize,
+    int? localMs,
+    String? driveId,
+    String? md5,
+    bool dropMd5 = false,
+  }) =>
+      _CacheBase(
+          remotePath: path ?? remotePath,
+          size: size ?? this.size,
+          modifiedMs: modifiedMs ?? this.modifiedMs,
+          localSize: localSize ?? this.localSize,
+          localMs: localMs ?? this.localMs,
+          sending: sending ?? this.sending,
+          superseded: superseded ?? this.superseded,
+          driveId: driveId ?? this.driveId,
+          md5: dropMd5 ? null : (md5 ?? this.md5));
 
   _CacheBase asSending() => _with(sending: true);
   _CacheBase asSuperseded() => _with(superseded: true);
 
   /// The server's file was replaced by another: superseded, and an unknown
-  /// server size, so an edit to it always counts as a conflict.
-  _CacheBase replaced() => _with(superseded: true, size: -1, sending: false);
+  /// server size and content, so an edit to it always counts as a conflict.
+  _CacheBase replaced() => _with(superseded: true, size: -1, sending: false, dropMd5: true);
   _CacheBase movedTo(String path) => _with(path: path);
-  _CacheBase withDriveId(String id) => _CacheBase(
-      remotePath: remotePath,
-      size: size,
-      modifiedMs: modifiedMs,
-      localSize: localSize,
-      localMs: localMs,
-      sending: sending,
-      superseded: superseded,
-      driveId: id);
+  _CacheBase withDriveId(String id) => _with(driveId: id);
+
+  /// The same local cache file, found to be the server's current version
+  /// (only its time changed there: Google Drive, renamed).
+  _CacheBase rebased({required int modifiedMs, required int localMs, required String md5}) =>
+      _with(modifiedMs: modifiedMs, localMs: localMs, md5: md5, sending: false);
 
   // ('o': the key from when the field was called origin; kept so saved records load)
   Map<String, dynamic> toJson() => {
@@ -6248,6 +6414,7 @@ class _CacheBase {
         if (sending) 'u': 1,
         if (superseded) 'x': 1,
         if (driveId != null) 'i': driveId,
+        if (md5 != null) 'h': md5,
       };
 
   factory _CacheBase.fromJson(Map<String, dynamic> j) => _CacheBase(
@@ -6259,6 +6426,7 @@ class _CacheBase {
         sending: j['u'] == 1,
         superseded: j['x'] == 1,
         driveId: j['i'] as String?,
+        md5: j['h'] as String?,
       );
 }
 

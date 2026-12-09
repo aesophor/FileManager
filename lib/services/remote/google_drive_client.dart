@@ -11,7 +11,8 @@ import 'remote_client.dart';
 class _DriveNode {
   final String id;
   final String mimeType;
-  const _DriveNode(this.id, this.mimeType);
+  final String? md5; // content checksum (files with content only)
+  const _DriveNode(this.id, this.mimeType, [this.md5]);
   bool get isFolder => mimeType == GoogleDriveClient._folderMime;
 }
 
@@ -87,6 +88,10 @@ class GoogleDriveClient implements RemoteClient {
   /// The Drive ID of [path] as known to the cache shared under [cacheKey]
   /// (listed, downloaded or uploaded through it), or null. Never asks Drive.
   static String? cachedIdOf(String cacheKey, String path) => _sharedCaches[cacheKey]?.nodes[_norm(path)]?.id;
+
+  /// The MD5 checksum of [path]'s content from its last listing, or null
+  /// (not listed through that cache, a folder, a Google Docs file).
+  static String? cachedMd5Of(String cacheKey, String path) => _sharedCaches[cacheKey]?.nodes[_norm(path)]?.md5;
 
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
   static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
@@ -255,7 +260,7 @@ class GoogleDriveClient implements RemoteClient {
         'GET',
         _uri(_api, '/files', {
           'q': "'$id' in parents and trashed = false",
-          'fields': 'nextPageToken, files(id, name, mimeType, size, modifiedTime)',
+          'fields': 'nextPageToken, files(id, name, mimeType, size, modifiedTime, md5Checksum)',
           'pageSize': '1000',
           'orderBy': 'folder,name',
           if (page != null) 'pageToken': page,
@@ -430,7 +435,7 @@ class GoogleDriveClient implements RemoteClient {
       final mime = f['mimeType'] as String;
       final id = f['id'] as String;
       if (_nodes[childPath]?.id != id) _forget(childPath); // (raced: replaced meanwhile)
-      _nodes[childPath] = _DriveNode(id, mime);
+      _nodes[childPath] = _DriveNode(id, mime, f['md5Checksum'] as String?);
       items.add(RemoteFileItem(
         name: name,
         path: childPath,

@@ -395,6 +395,25 @@ class PreferencesService {
     await _prefs?.setStringList(_keyRemoteCacheOffTypes, off.toList()..sort());
   }
 
+  static const String _keyAutoUpdate = 'auto_update';
+  static const String lastUpdateCheckKey = 'last_update_check';
+
+  /// About › ⋮ › Automatic update: check for a new version once a day (off by default).
+  static bool getAutoUpdate() => _prefs?.getBool(_keyAutoUpdate) ?? false;
+
+  static Future<void> saveAutoUpdate(bool on) async {
+    await _prefs?.setBool(_keyAutoUpdate, on);
+  }
+
+  static DateTime? getLastUpdateCheck() {
+    final ms = _prefs?.getInt(lastUpdateCheckKey);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  static Future<void> saveLastUpdateCheck(DateTime t) async {
+    await _prefs?.setInt(lastUpdateCheckKey, t.millisecondsSinceEpoch);
+  }
+
   static const String settingsBackupDirKey = 'settings_backup_dir';
   static const String defaultSettingsBackupDir = '/storage/emulated/0';
 

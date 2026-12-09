@@ -15,6 +15,8 @@ import '../widgets/recent_files_section.dart';
 import '../widgets/nfile_drawer.dart';
 import 'directory_screen.dart';
 import '../widgets/nfile_address_bar.dart';
+import '../../services/update_service.dart';
+
 
 class HomeScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -38,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _currentIndex = context.read<FileManagerProvider>().defaultToBrowseScreen ? 1 : 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<MediaProvider>().loadMedia();
+      UpdateService.autoCheck(context); // (Automatic update on: once a day)
     });
   }
 
@@ -53,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       context.read<MediaProvider>().refreshMediaBackground();
       // Pick up drives plugged in / removed while the app was in the background
       context.read<FileManagerProvider>().refreshStorageVolumes();
+      UpdateService.autoCheck(context);
     }
   }
 

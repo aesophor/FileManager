@@ -19,12 +19,14 @@ class SettingsBackupService {
   /// - the open tabs: the app keeps its own in memory and saves them over a
   ///   restored list
   /// - cached storage totals: re-measured anyway
+  /// - when updates were last checked for
   /// - the backup folder: a path of this phone (another may have no such SD card)
   static bool _isExcluded(String key) => key.startsWith('vault_') || _excluded.contains(key);
   static final Set<String> _excluded = {
     RecycleBinService.itemsKey,
     PreferencesService.tabsListKey,
     PreferencesService.settingsBackupDirKey,
+    PreferencesService.lastUpdateCheckKey,
     'cached_total_storage',
     'cached_used_storage',
   };

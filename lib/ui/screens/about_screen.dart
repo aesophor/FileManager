@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import '../../core/app_version.dart';
+import '../../services/preferences_service.dart';
+import '../../services/update_service.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
@@ -47,6 +51,36 @@ class AboutNFileScreen extends StatelessWidget {
             elevation: 0,
             backgroundColor: scaffoldBg.withOpacity(0.9),
             iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+            actions: [
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert),
+                tooltip: 'More',
+                onSelected: (v) async {
+                  if (v == 'auto') {
+                    await PreferencesService.saveAutoUpdate(!PreferencesService.getAutoUpdate());
+                    if (PreferencesService.getAutoUpdate() && context.mounted) unawaited(UpdateService.autoCheck(context));
+                  } else {
+                    await UpdateService.check(context);
+                  }
+                },
+                // (Built at each open: the check mark is current)
+                itemBuilder: (_) => [
+                  // (A checkbox at the end, so both labels line up)
+                  PopupMenuItem(
+                    value: 'auto',
+                    child: Row(children: [
+                      const Expanded(child: Text('Automatic update')),
+                      const SizedBox(width: 12),
+                      Icon(
+                        PreferencesService.getAutoUpdate() ? Icons.check_box : Icons.check_box_outline_blank,
+                        color: PreferencesService.getAutoUpdate() ? Theme.of(context).colorScheme.primary : null,
+                      ),
+                    ]),
+                  ),
+                  const PopupMenuItem(value: 'check', child: Text('Check for updates')),
+                ],
+              ),
+            ],
           ),
 
           // Scrollable content

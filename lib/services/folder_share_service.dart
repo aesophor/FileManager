@@ -142,6 +142,37 @@ class FolderShareService {
   /// shared to may still be reading them while it's open).
   static Future<ShareResult> shareFiles(List<XFile> files, {String? text, List<FileSystemEntity> temps = const []}) async {
     final pluginCopies = Directory(p.join((await getTemporaryDirectory()).path, 'share_plus'));
+    // The plugin copies each file to share_plus/<name>: two files with the
+    // same name (a/x.txt, b/x.txt) would become one. Share later ones as
+    // temp copies named "x (1).txt"
+    final names = {for (final f in files) p.basename(f.path)};
+    final used = <String>{};
+    Directory? renamedDir;
+    final unique = <XFile>[];
+    for (final f in files) {
+      final name = p.basename(f.path);
+      if (used.add(name)) {
+        unique.add(f);
+        continue;
+      }
+      final base = p.basenameWithoutExtension(name), ext = p.extension(name);
+      var n = 1;
+      var newName = '$base ($n)$ext';
+      while (names.contains(newName) || used.contains(newName)) {
+        newName = '$base (${++n})$ext';
+      }
+      used.add(newName);
+      try {
+        renamedDir ??= await Directory(p.join((await getTemporaryDirectory()).path, 'share_renamed')).create(recursive: true);
+        final dir = await renamedDir.createTemp();
+        unique.add(XFile((await File(f.path).copy(p.join(dir.path, newName))).path));
+      } catch (_) {
+        _deleteAll([...temps, if (renamedDir != null) renamedDir]);
+        rethrow;
+      }
+    }
+    files = unique;
+    if (renamedDir != null) temps = [...temps, renamedDir];
     final ShareResult result;
     try {
       result = await Share.shareXFiles(files, text: text);

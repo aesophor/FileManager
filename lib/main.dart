@@ -205,7 +205,7 @@ class _NFileAppState extends State<NFileApp> {
     _sharingIntentSubscription = ReceiveSharingIntent.instance.getMediaStream().listen(
       (List<SharedMediaFile> incomingFiles) {
         if (incomingFiles.isNotEmpty) {
-          _dispatchExternalMediaOpen(incomingFiles.first.path);
+          _dispatchExternalMediaOpen([for (final f in incomingFiles) f.path]);
         }
       },
       onError: (_) {},
@@ -217,7 +217,7 @@ class _NFileAppState extends State<NFileApp> {
           setState(() {
             _isResolvingIntent = true;
           });
-          _dispatchExternalMediaOpen(initialFiles.first.path);
+          _dispatchExternalMediaOpen([for (final f in initialFiles) f.path]);
           ReceiveSharingIntent.instance.reset();
         }
       },
@@ -225,47 +225,34 @@ class _NFileAppState extends State<NFileApp> {
     );
   }
 
-  void _dispatchExternalMediaOpen(String absoluteFilePath) {
-    if (absoluteFilePath.isEmpty) {
+  void _dispatchExternalMediaOpen(List<String> absoluteFilePath) {
+    if (absoluteFilePath.every((p) => p.isEmpty)) {
       if (mounted && _isResolvingIntent) {
         setState(() => _isResolvingIntent = false);
       }
       return;
     }
 
+    // Set now, before File Manager's "resumed": a share from File Manager
+    // itself deletes its shared copies then, and these may be them
+    final release = IntentHandlerService.holdShareCleanup();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final primaryContext = navigatorKey.currentContext;
-      if (primaryContext != null && primaryContext.mounted) {
-        try {
-          await IntentHandlerService.handleIncomingIntent(primaryContext, absoluteFilePath);
-        } finally {
-          if (mounted) {
-            setState(() {
-              _isResolvingIntent = false;
-            });
-          }
+      try {
+        var context = navigatorKey.currentContext;
+        if (context == null || !context.mounted) {
+          await Future.delayed(const Duration(milliseconds: 300));
+          context = navigatorKey.currentContext;
         }
-      } else {
-        Future.delayed(const Duration(milliseconds: 300), () async {
-          final fallbackContext = navigatorKey.currentContext;
-          if (fallbackContext != null && fallbackContext.mounted) {
-            try {
-              await IntentHandlerService.handleIncomingIntent(fallbackContext, absoluteFilePath);
-            } finally {
-              if (mounted) {
-                setState(() {
-                  _isResolvingIntent = false;
-                });
-              }
-            }
-          } else {
-            if (mounted) {
-              setState(() {
-                _isResolvingIntent = false;
-              });
-            }
-          }
-        });
+        if (context != null && context.mounted) {
+          await IntentHandlerService.handleIncomingIntent(context, absoluteFilePath);
+        }
+      } finally {
+        release();
+        if (mounted) {
+          setState(() {
+            _isResolvingIntent = false;
+          });
+        }
       }
     });
   }

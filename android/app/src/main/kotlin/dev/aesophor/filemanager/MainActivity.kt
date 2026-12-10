@@ -119,7 +119,58 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /// Opened through the Save As (open with) or Save (share sheet) alias: the incoming file is
+    /// saved to a picked folder instead of opened (read once by Dart)
+    @Volatile private var saveAsLaunch = false
+
+    /// That save came from File Manager itself (its own Share): stay in the app
+    @Volatile private var saveFromSelf = false
+
+    /// The files to save, as sent (the sharing plugin's copies are named by
+    /// display name, so two shared "IMG_0001.jpg" would end up as one file)
+    @Volatile private var saveUris: List<String> = emptyList()
+
+    @Suppress("DEPRECATION")
+    private fun noteLaunch(intent: Intent?) {
+        val name = intent?.component?.className ?: ""
+        saveAsLaunch = name.endsWith(".SaveAs") || name.endsWith(".Save")
+        saveFromSelf = saveAsLaunch && referrer?.host == packageName
+        // content:// URIs as they are, file:// as their path
+        // (a file:// URI not encoded by its sender, e.g. "C# 100%.txt", decodes
+        // to a path that doesn't exist: then the text as sent)
+        fun asString(u: Any?): String? = (u as? Uri)?.let {
+            if (it.scheme != "file") return@let it.toString()
+            val decoded = it.path
+            val raw = it.toString().removePrefix("file://")
+            if (decoded != null && File(decoded).exists()) decoded else if (File(raw).exists()) raw else decoded
+        }
+        saveUris = if (!saveAsLaunch || intent == null) emptyList() else try {
+            when (intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(asString(intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)))
+                Intent.ACTION_SEND_MULTIPLE ->
+                    intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM)?.mapNotNull { asString(it) } ?: emptyList()
+                else -> listOfNotNull(asString(intent.data))
+            }
+        } catch (e: Exception) {
+            emptyList() // a malformed extra: nothing to save rather than a crash
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        noteLaunch(intent) // before the sharing plugin hands the file to Dart
+        super.onNewIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // A save that already ran (the activity was recreated after the process
+        // was killed in the background, or reopened from Recents): don't offer
+        // to save the same file again
+        val name = intent?.component?.className ?: ""
+        if ((name.endsWith(".SaveAs") || name.endsWith(".Save")) &&
+            (savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0)) {
+            intent = Intent(Intent.ACTION_MAIN)
+        }
+        noteLaunch(intent)
         super.onCreate(savedInstanceState)
         try {
             Shizuku.addBinderReceivedListenerSticky {
@@ -371,6 +422,19 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                 }
+                "takeSaveAsLaunch" -> {
+                    result.success(mapOf(
+                        "mode" to (if (!saveAsLaunch) "" else if (saveFromSelf) "self" else "save"),
+                        "uris" to saveUris,
+                    ))
+                    saveAsLaunch = false
+                    saveUris = emptyList()
+                }
+                // Shows over other apps too (after a save, File Manager goes to the back)
+                "toast" -> {
+                    android.widget.Toast.makeText(applicationContext, call.argument<String>("text") ?: "", android.widget.Toast.LENGTH_SHORT).show()
+                    result.success(null)
+                }
                 "resolveContentUri" -> {
                     val uriString = call.argument<String>("uri") ?: ""
                     executor.execute {
@@ -384,7 +448,7 @@ class MainActivity : FlutterFragmentActivity() {
                             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                                 if (nameIndex != -1 && cursor.moveToFirst()) {
-                                    fileName = cursor.getString(nameIndex)
+                                    cursor.getString(nameIndex)?.takeIf { it.isNotEmpty() }?.let { fileName = it }
                                 }
                             }
 
@@ -393,6 +457,11 @@ class MainActivity : FlutterFragmentActivity() {
                                 if (ext != null) {
                                     mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: ""
                                 }
+                            }
+
+                            // No name from the provider: at least the extension from the type
+                            if (fileName == "temp_file") {
+                                MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)?.let { fileName = "temp_file.$it" }
                             }
 
                             val cacheDir = applicationContext.cacheDir
@@ -404,11 +473,15 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                             
                             val tempFile = File.createTempFile(prefix, ext, cacheDir)
-                            
-                            contentResolver.openInputStream(uri)?.use { inputStream ->
-                                FileOutputStream(tempFile).use { outputStream ->
-                                    inputStream.copyTo(outputStream)
+                            try {
+                                contentResolver.openInputStream(uri)?.use { inputStream ->
+                                    FileOutputStream(tempFile).use { outputStream ->
+                                        inputStream.copyTo(outputStream)
+                                    }
                                 }
+                            } catch (e: Exception) {
+                                tempFile.delete() // unreadable: don't leave the partial copy
+                                throw e
                             }
 
                             val res = mapOf(

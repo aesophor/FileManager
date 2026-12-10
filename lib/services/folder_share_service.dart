@@ -16,6 +16,7 @@ import '../core/utils.dart';
 import '../ui/widgets/progress_panel.dart';
 import '../ui/widgets/dialog_header.dart';
 import 'remote/remote_paths.dart';
+import 'intent_handler_service.dart';
 
 /// Zips one folder (args: source, destination, reply port) in its own
 /// isolate, so sharing can stop it at once. Files are streamed one at a
@@ -116,8 +117,10 @@ class FolderShareService {
   static void _deleteWhenBack(List<FileSystemEntity> files) {
     late final AppLifecycleListener listener;
     listener = AppLifecycleListener(
-      onResume: () {
+      onResume: () async {
         listener.dispose();
+        // Shared to File Manager's own Save File: it may not have read them yet
+        await IntentHandlerService.whenIncomingHandled().timeout(const Duration(minutes: 5), onTimeout: () {});
         _deleteAll(files);
       },
     );

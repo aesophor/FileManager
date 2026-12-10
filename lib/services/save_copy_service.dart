@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
@@ -47,6 +48,41 @@ class SaveCopyService {
     provider.loadDirectory(provider.currentPath, showLoading: false, clearCache: true);
     _toast(context, '${move ? 'Moved' : 'Copied'} to $destDir');
     return dest;
+  }
+
+  /// Save As / share sheet Save: pick a folder, copy [paths] into it (named
+  /// [names], default their own). True if saved.
+  static Future<bool> saveTo(BuildContext context, List<String> paths, {List<String>? names}) async {
+    final picked = await InternalFilePickerScreen.show(
+      context,
+      rootPath: '/storage/emulated/0',
+      pickDirectory: true,
+      confirmLabel: 'Save Here',
+      title: 'Save to',
+    );
+    if (picked == null || picked.isEmpty || !context.mounted) return false;
+    final destDir = picked.first;
+    try {
+      for (var i = 0; i < paths.length; i++) {
+        await File(paths[i]).copy(_uniquePath(destDir, names?[i] ?? p.basename(paths[i])));
+      }
+    } catch (e) {
+      await toast('Save failed: $e');
+      return false;
+    }
+    await toast('Saved to $destDir');
+    if (!context.mounted) return true;
+    final provider = context.read<FileManagerProvider>();
+    provider.loadDirectory(provider.currentPath, showLoading: false, clearCache: true);
+    return true;
+  }
+
+  /// Android toast: seen over the Open with sheet, and over the app File
+  /// Manager returns to after Save File
+  static Future<void> toast(String text) async {
+    try {
+      await const MethodChannel('dev.aesophor.filemanager/root_shizuku').invokeMethod('toast', {'text': text});
+    } catch (_) {}
   }
 
   /// "name.pdf" -> "name (1).pdf", "name (2).pdf", ... if the name is taken.

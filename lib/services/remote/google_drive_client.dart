@@ -12,7 +12,8 @@ class _DriveNode {
   final String id;
   final String mimeType;
   final String? md5; // content checksum (files with content only)
-  const _DriveNode(this.id, this.mimeType, [this.md5]);
+  final int? size; // as listed (a Google Docs file: its size on Drive, not its export's)
+  const _DriveNode(this.id, this.mimeType, [this.md5, this.size]);
   bool get isFolder => mimeType == GoogleDriveClient._folderMime;
 }
 
@@ -461,7 +462,7 @@ class GoogleDriveClient implements RemoteClient {
       final mime = f['mimeType'] as String;
       final id = f['id'] as String;
       if (_nodes[childPath]?.id != id) _forget(childPath); // (raced: replaced meanwhile)
-      _nodes[childPath] = _DriveNode(id, mime, f['md5Checksum'] as String?);
+      _nodes[childPath] = _DriveNode(id, mime, f['md5Checksum'] as String?, int.tryParse('${f['size']}'));
       items.add(RemoteFileItem(
         name: name,
         path: childPath,
@@ -619,6 +620,9 @@ class GoogleDriveClient implements RemoteClient {
         : _uri(_api, '/files/${node.id}', {'alt': 'media'});
     final res = await _send('GET', url);
     final total = res.contentLength;
+    // An export's size isn't known before it's made (no Content-Length):
+    // progress that keeps moving, reaching half at the size Drive lists
+    final estimate = (node.size ?? 0) > 0 ? node.size! : 1 << 20;
     final file = File(localPath);
     final sink = file.openWrite();
     var done = 0;
@@ -633,7 +637,7 @@ class GoogleDriveClient implements RemoteClient {
           unflushed = 0;
         }
         done += chunk.length;
-        if (total > 0) onProgress(done / total);
+        onProgress(total > 0 ? done / total : done / (done + estimate));
       }
     } finally {
       await sink.flush();

@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
+import 'folder_share_service.dart';
 import 'save_copy_service.dart';
 
 class IntentHandlerService {
@@ -142,6 +143,8 @@ class IntentHandlerService {
     } catch (e) {
       await SaveCopyService.toast('Could not read the shared file: $e');
     } finally {
+      // From File Manager's own Share: its copies are read now
+      if (!goBack) FolderShareService.dropSharedCopies();
       for (final t in temps) {
         try {
           await File(t).delete();

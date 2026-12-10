@@ -174,6 +174,7 @@ class FolderShareService {
     files = unique;
     if (renamedDir != null) temps = [...temps, renamedDir];
     final ShareResult result;
+    _inFlight = [...temps, pluginCopies];
     try {
       result = await Share.shareXFiles(files, text: text);
     } catch (_) {
@@ -186,6 +187,16 @@ class FolderShareService {
       _deleteWhenBack([...temps, pluginCopies]);
     }
     return result;
+  }
+
+  /// The copies of the share in progress. Shared to File Manager's own Save
+  /// File, the share never reports back (no result), so they'd stay:
+  /// [dropSharedCopies] deletes them once that save is done.
+  static List<FileSystemEntity> _inFlight = const [];
+
+  static void dropSharedCopies() {
+    _deleteAll(_inFlight);
+    _inFlight = const [];
   }
 
   /// Shares files as they are and folders as ZIPs (after asking).

@@ -27,10 +27,10 @@ class OpenWithChooserSheet extends StatefulWidget {
   final bool includeBuiltIn;
   final bool canRemember;
 
-  /// Name of the built-in entry ("Built-in Editor" for text files)
+  /// Name of the built-in entry ("Built-in Text Editor" for text files)
   final String builtInLabel;
 
-  /// Adds "Built-in Editor" (open the file as text in the editor)
+  /// Adds "Built-in Text Editor" (open the file as text in the editor)
   final bool includeEditor;
 
   /// ⋮ menu (top right): Save as / Info, run over the sheet (it stays open)
@@ -38,7 +38,7 @@ class OpenWithChooserSheet extends StatefulWidget {
   final void Function(BuildContext context)? onInfo;
 
   /// The built-in editor's entry in [OpenWithChoice.app]
-  static const editor = OpenWithApp('', 'editor', 'Built-in Editor');
+  static const editor = OpenWithApp('', 'editor', 'Built-in Text Editor');
 
   const OpenWithChooserSheet({
     super.key,
@@ -220,7 +220,7 @@ class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
   }
 
   Widget _icon(ThemeData theme, OpenWithApp? app) {
-    final isEditor = identical(app, OpenWithChooserSheet.editor) || (app == null && widget.builtInLabel == 'Built-in Editor');
+    final isEditor = identical(app, OpenWithChooserSheet.editor) || (app == null && widget.builtInLabel == 'Built-in Text Editor');
     if (app == null || isEditor) {
       return CircleAvatar(
         backgroundColor: theme.colorScheme.primary.withOpacity(0.12),

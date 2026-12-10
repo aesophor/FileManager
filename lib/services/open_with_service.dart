@@ -65,7 +65,7 @@ class OpenWithService {
       apps: apps,
       includeBuiltIn: builtInAvailable,
       canRemember: ext.isNotEmpty,
-      builtInLabel: isText ? 'Built-in Editor' : 'Built-in Viewer',
+      builtInLabel: isText ? 'Built-in Text Editor' : 'Built-in Viewer',
       includeEditor: editorAvailable,
       onSaveAs: (ctx) => SaveCopyService.copyOrMoveTo(ctx, path, move: false),
       onInfo: (ctx) => InfoDialog.show(ctx, [infoPath ?? path]),

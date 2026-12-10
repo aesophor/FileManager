@@ -4266,7 +4266,9 @@ class FileManagerProvider extends ChangeNotifier {
     final size = _knownRemoteSize(path);
     final modified = _remoteInfo[path]?.modified;
     final known = modified != null && modified.millisecondsSinceEpoch > 0;
-    var fresh = cacheOnFor(path) && _isFreshCopy(File(local), size, modified);
+    // (A Google Docs export's size never matches the listing: [exportFresh])
+    final exportFresh = cacheOnFor(path) && _driveExportCurrent(path, (await _bases())[local], local, size, modified);
+    var fresh = exportFresh || (cacheOnFor(path) && _isFreshCopy(File(local), size, modified));
     // Google Drive: renamed (new time, same content): still current
     final listedMd5 = _driveMd5Of(path);
     final rec = (await _bases())[local];
@@ -4339,7 +4341,7 @@ class FileManagerProvider extends ChangeNotifier {
     // Cached copy of the same version (size and server time match): no download
     // (Cache off in Settings: always download)
     final cached = File(local);
-    if (ours && fresh && _isFreshCopy(cached, size, modified)) {
+    if (ours && fresh && (exportFresh ? cached.existsSync() : _isFreshCopy(cached, size, modified))) {
       try {
         cached.setLastAccessedSync(DateTime.now());
       } catch (_) {}
@@ -4799,12 +4801,15 @@ class FileManagerProvider extends ChangeNotifier {
       // (b.sending: an earlier upload of this edit was cut short, so what's
       // there is our own partial file, not a change made on the server)
       final sameOnServer = b.md5 != null && _driveMd5Of(remotePath) == b.md5; // (Drive: only renamed / time changed)
+      // A Google Docs / Sheets / Slides file can't take an uploaded file as
+      // its content: the edit goes up beside it ("(edited on phone)")
       final changed = now != null &&
+          (_driveIsExport(remotePath) ||
           !sameOnServer &&
           (now.isDirectory ||
               (!b.sending &&
                   (now.size != b.size ||
-                      (b.modifiedMs > 0 && (now.modified.millisecondsSinceEpoch - b.modifiedMs).abs() >= 2000))));
+                      (b.modifiedMs > 0 && (now.modified.millisecondsSinceEpoch - b.modifiedMs).abs() >= 2000)))));
       if (!changed) {
         // Same version as downloaded (or deleted there meanwhile): replace it
         final sent = _statOf(local);
@@ -5043,6 +5048,7 @@ class FileManagerProvider extends ChangeNotifier {
       }
       _replacedOnServer(replaced, bases);
       _moveCopies(from, to, bases);
+      _takeRenameTime(to, bases);
     } finally {
       _renaming.remove(connId);
       done.complete();
@@ -5065,6 +5071,29 @@ class FileManagerProvider extends ChangeNotifier {
     final conn = RemotePaths.connectionFor(path);
     if (conn == null || conn.type != 'GDrive') return null;
     return GoogleDriveClient.cachedIdOf(conn.id, RemotePaths.remotePath(path));
+  }
+
+  /// Google Docs / Sheets / Slides (downloaded as exports): no MD5 and the
+  /// listed size isn't the export's, so the size check can't tell. Current
+  /// while Drive still lists the size and time recorded at download, same ID.
+  static bool _driveIsExport(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    return conn != null && conn.type == 'GDrive' && GoogleDriveClient.cachedIsExport(conn.id, RemotePaths.remotePath(path));
+  }
+
+  static bool _driveExportCurrent(String path, _CacheBase? b, String local, int size, DateTime? modified) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || conn.type != 'GDrive' || b == null || modified == null) return false;
+    if (!GoogleDriveClient.cachedIsExport(conn.id, RemotePaths.remotePath(path))) return false;
+    final id = _driveIdOf(path);
+    return id != null &&
+        b.driveId == id &&
+        b.remotePath == path &&
+        !b.superseded &&
+        b.size == size &&
+        (b.modifiedMs - modified.millisecondsSinceEpoch).abs() < 2000 &&
+        File(local).existsSync() &&
+        _unedited(local, b);
   }
 
   /// Google Drive: the MD5 of network file [path]'s content from its last
@@ -5130,6 +5159,28 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   /// [from] (a file or folder) is now [to] on the server.
+  /// A Google Docs / Sheets / Slides file renamed or moved here: Drive gave
+  /// it a new modified time, its content unchanged. Its local cache file,
+  /// current right before (recorded time = Drive's time just before the
+  /// rename), takes the new time and stays current (these files have no MD5
+  /// to show it otherwise).
+  void _takeRenameTime(String to, Map<String, _CacheBase> bases) {
+    final conn = RemotePaths.connectionFor(to);
+    if (conn == null || conn.type != 'GDrive') return;
+    final rp = RemotePaths.remotePath(to);
+    final times = GoogleDriveClient.takeRenameTimes(conn.id, rp);
+    if (times == null || !GoogleDriveClient.cachedIsExport(conn.id, rp)) return;
+    var changed = false;
+    for (final e in bases.entries.toList()) {
+      final b = e.value;
+      if (b.remotePath != to || b.superseded || b.stranded) continue;
+      if ((b.modifiedMs - times.before.millisecondsSinceEpoch).abs() >= 2000) continue;
+      bases[e.key] = b._with(modifiedMs: times.after.millisecondsSinceEpoch);
+      changed = true;
+    }
+    if (changed) _saveBases();
+  }
+
   void _moveCopies(String from, String to, Map<String, _CacheBase> bases) {
     bool under(String r) => r == from || r.startsWith('$from/');
     String moved(String r) => to + r.substring(from.length);
@@ -5384,7 +5435,7 @@ class FileManagerProvider extends ChangeNotifier {
           recorded = true;
         }
       }
-      var fresh = _isFreshCopy(File(local), f.size, f.modified);
+      var fresh = _isFreshCopy(File(local), f.size, f.modified) || _driveExportCurrent(f.path, b, local, f.size, f.modified);
       // Google Drive changes a file's modified time when it's only renamed (or
       // its details change): same size and content (MD5), not edited here →
       // still current; the new time is taken over

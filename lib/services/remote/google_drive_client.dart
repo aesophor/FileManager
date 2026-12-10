@@ -23,6 +23,10 @@ class _DriveCache {
   final Map<String, _DriveNode> nodes = {'/': const _DriveNode('root', GoogleDriveClient._folderMime)};
   final Map<String, DateTime> listed = {};
 
+  /// Google Docs files renamed / moved through a client: Drive's modified
+  /// time just before and after (Drive changes it though the content stays).
+  final Map<String, ({DateTime before, DateTime after})> renamedAt = {};
+
   /// Bumped by every change made through a client (upload, new folder, rename,
   /// delete): a listing that ran meanwhile may not show it.
   int edits = 0;
@@ -37,6 +41,7 @@ class _DriveCache {
   void clear() {
     nodes.removeWhere((k, _) => k != '/');
     listed.clear();
+    renamedAt.clear();
     generation++;
   }
 }
@@ -93,6 +98,16 @@ class GoogleDriveClient implements RemoteClient {
   /// The MD5 checksum of [path]'s content from its last listing, or null
   /// (not listed through that cache, a folder, a Google Docs file).
   static String? cachedMd5Of(String cacheKey, String path) => _sharedCaches[cacheKey]?.nodes[_norm(path)]?.md5;
+
+  /// A Google Docs file just renamed / moved to [path] through that cache's
+  /// client: Drive's modified time before and after (taken: read once).
+  static ({DateTime before, DateTime after})? takeRenameTimes(String cacheKey, String path) =>
+      _sharedCaches[cacheKey]?.renamedAt.remove(_norm(path));
+
+  /// Whether [path] is a Google Docs / Sheets / Slides / Drawings file
+  /// (downloaded as an export), as far as that cache knows.
+  static bool cachedIsExport(String cacheKey, String path) =>
+      _exports.containsKey(_sharedCaches[cacheKey]?.nodes[_norm(path)]?.mimeType);
 
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
   static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
@@ -575,7 +590,17 @@ class GoogleDriveClient implements RemoteClient {
     final restoring = isTrashPath(from);
     final oldParent = p.posix.dirname(from);
     final newParent = p.posix.dirname(to);
-    final query = {'fields': 'id'};
+    final query = {'fields': 'id, modifiedTime'};
+    // A Google Docs file: its time right before, to tell its local cache file
+    // was current then (see [takeRenameTimes])
+    _cache.renamedAt.remove(to);
+    DateTime? before;
+    if (_exports.containsKey(node.mimeType)) {
+      try {
+        before = DateTime.tryParse(
+            '${(await _json('GET', _uri(_api, '/files/${node.id}', {'fields': 'modifiedTime'})))['modifiedTime']}');
+      } catch (_) {}
+    }
     if (oldParent != newParent) {
       query['addParents'] = (await _resolve(newParent)).id;
       // (Top of the Trash: not a real folder; its folder is where it was trashed from)
@@ -590,10 +615,12 @@ class GoogleDriveClient implements RemoteClient {
         query['removeParents'] = from;
       }
     }
-    await _json('PATCH', _uri(_api, '/files/${node.id}', query),
+    final res = await _json('PATCH', _uri(_api, '/files/${node.id}', query),
         json: {'name': _driveName(p.posix.basename(to), node.mimeType), if (restoring) 'trashed': false});
     _forget(from);
     _nodes[to] = node;
+    final after = DateTime.tryParse('${res['modifiedTime']}');
+    if (before != null && after != null) _cache.renamedAt[to] = (before: before, after: after);
     _cache.edits++;
   }
 

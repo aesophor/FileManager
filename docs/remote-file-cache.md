@@ -54,6 +54,12 @@ In short: the ID says it's the same file, and the MD5 says it has the same conte
 
 Old records without `h` are hashed if ≤ 64 MB; larger ones are downloaded again.
 
+Google Docs, Sheets and Slides have no MD5, and Drive lists their size on Drive, not
+the size of the exported file (`.docx`, `.xlsx`, `.pptx`). They are current while the
+listing still shows the same ID (`i`), and the size (`s`) and time (`m`) recorded at
+download. Renaming or moving one in the app gives it a new time on Drive; the
+record takes that time (from Drive's reply) if it was current before.
+
 ## Edits
 
 Uploaded on resume, at startup, before reopening, and on the editor's Save.

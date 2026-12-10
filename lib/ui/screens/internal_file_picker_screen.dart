@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -231,6 +232,10 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
     final theme = Theme.of(context);
     final provider = context.read<FileManagerProvider>();
 
+    // Opened right at app start (Save File from another app): the volumes may
+    // not be detected yet, so re-detect and update the list when they are
+    unawaited(provider.refreshStorageVolumes());
+
     // Same look as the folder view's storage switcher (directory_screen.dart)
     showModalBottomSheet(
       context: context,
@@ -240,8 +245,9 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) {
-        return SafeArea(
+      builder: (ctx) => ListenableBuilder(
+        listenable: provider,
+        builder: (ctx, _) => SafeArea(
           child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
@@ -319,8 +325,8 @@ class _InternalFilePickerScreenState extends State<InternalFilePickerScreen> {
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
@@ -46,49 +47,56 @@ class IntentHandlerService {
   /// Manager's own Share deletes its shared copies only after that)
   static Future<void> whenIncomingHandled() => _idle?.future ?? Future.value();
 
-  /// Resolves the incoming files (handling content:// URIs) and opens the first;
-  /// through Save As (open with) or Save (share sheet): saves them all.
-  static Future<void> handleIncomingIntent(BuildContext context, List<String> rawPaths) async {
-    // Read first: a later intent would replace it. "save", "self" (from File
-    // Manager's own Share: stay in the app afterwards) or "" (open)
-    var saveMode = '';
-    var saveUris = const <String>[];
+  /// Copies of opened files (resolveContentUri's "incoming_…" folders)
+  /// older than an hour: no longer being viewed. Run at start and with each
+  /// new file.
+  static Future<void> deleteOldCopies() async {
     try {
-      final launch = await _channel.invokeMapMethod<String, Object?>('takeSaveAsLaunch');
-      saveMode = launch?['mode'] as String? ?? '';
-      saveUris = [...(launch?['uris'] as List<Object?>? ?? const []).whereType<String>()];
+      final cutoff = DateTime.now().subtract(const Duration(hours: 1));
+      await for (final e in (await getTemporaryDirectory()).list()) {
+        // Opened since File Manager started: may still be on screen
+        if (!p.basename(e.path).startsWith('incoming_') || _openCopies.contains(e.path)) continue;
+        try {
+          if ((await e.stat()).modified.isBefore(cutoff)) await e.delete(recursive: true);
+        } catch (_) {}
+      }
     } catch (_) {}
+  }
+
+  /// Folders of the files opened since File Manager started
+  static final Set<String> _openCopies = {};
+
+  /// A file sent to File Manager ({"mode", "uris"} from MainActivity's
+  /// takeIncoming): "open" opens the first; "save" (Save File) / "self" (Save
+  /// File from File Manager's own Share: stay in the app) saves them all.
+  static Future<void> handleIncomingIntent(BuildContext context, Map<String, Object?> incoming) async {
+    final mode = incoming['mode'] as String? ?? 'open';
+    final uris = [...(incoming['uris'] as List<Object?>? ?? const []).whereType<String>()];
+    unawaited(deleteOldCopies());
     // Save to a picked folder, then go back to the app it came from
-    if (saveMode.isNotEmpty) {
-      if (context.mounted) await _save(context, saveUris, goBack: saveMode == 'save');
+    if (mode != 'open') {
+      if (context.mounted) await _save(context, uris, goBack: mode == 'save');
       return;
     }
 
-    final paths = <String>[];
-    for (final rawPath in rawPaths.where((p) => p.isNotEmpty)) {
-      var targetPath = rawPath;
-      if (rawPath.startsWith('content://')) {
-        try {
-          final result = await _channel.invokeMethod('resolveContentUri', {'uri': rawPath});
-          if (result != null && result['success'] == true) {
-            final cachePath = result['cachePath'] as String;
-            _resolvedUris[cachePath] = rawPath;
-            targetPath = cachePath;
-          }
-        } catch (e) {
-          debugPrint('Error resolving content URI: $e');
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Error reading shared file: $e')),
-            );
-          }
-          return;
+    if (uris.isEmpty) return;
+    var targetPath = uris.first;
+    if (targetPath.startsWith('content://')) {
+      try {
+        final result = await _channel.invokeMapMethod<String, Object?>('resolveContentUri', {'uri': targetPath});
+        if (result == null || result['success'] != true) return;
+        targetPath = result['cachePath'] as String;
+        _openCopies.add(p.dirname(targetPath));
+      } catch (e) {
+        debugPrint('Error resolving content URI: $e');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error reading shared file: $e')),
+          );
         }
+        return;
       }
-      paths.add(targetPath);
     }
-    if (paths.isEmpty) return;
-    final targetPath = paths.first;
 
     if (context.mounted) {
       final provider = context.read<FileManagerProvider>();
@@ -115,10 +123,9 @@ class IntentHandlerService {
             final r = await _channel.invokeMapMethod<String, Object?>('resolveContentUri', {'uri': uri});
             if (r == null || r['success'] != true) throw Exception('not read');
             final cachePath = r['cachePath'] as String;
-            temps.add(cachePath);
+            temps.add(p.dirname(cachePath)); // its incoming_… folder
             paths.add(cachePath);
-            final name = p.basename(r['fileName'] as String? ?? '');
-            names.add(name.isEmpty || name.startsWith('temp_file') ? p.basename(cachePath) : name);
+            names.add(p.basename(cachePath));
           } else if (uri.startsWith('/')) {
             // file:// URI, sent as its path
             if (!File(uri).existsSync()) throw Exception('not found');
@@ -147,7 +154,7 @@ class IntentHandlerService {
       if (!goBack) FolderShareService.dropSharedCopies();
       for (final t in temps) {
         try {
-          await File(t).delete();
+          await Directory(t).delete(recursive: true);
         } catch (_) {}
       }
     }

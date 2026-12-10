@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
@@ -100,7 +99,7 @@ class _NFileAppState extends State<NFileApp> {
   bool? _hasPermission;
   bool _sharingObserverSetup = false;
   bool _isResolvingIntent = false;
-  StreamSubscription<List<SharedMediaFile>>? _sharingIntentSubscription;
+  static const _incomingChannel = MethodChannel('dev.aesophor.filemanager/incoming');
 
   @override
   void initState() {
@@ -139,7 +138,7 @@ class _NFileAppState extends State<NFileApp> {
 
   @override
   void dispose() {
-    _sharingIntentSubscription?.cancel();
+    _incomingChannel.setMethodCallHandler(null);
     super.dispose();
   }
 
@@ -199,43 +198,36 @@ class _NFileAppState extends State<NFileApp> {
     }
   }
 
+  /// Files sent to File Manager (Open File / Save File): the one it was
+  /// started with, then each one sent while it runs (MainActivity's
+  /// "incoming" call)
   void _setupSharingIntentObserver() {
     if (_sharingObserverSetup) return;
     _sharingObserverSetup = true;
-    _sharingIntentSubscription = ReceiveSharingIntent.instance.getMediaStream().listen(
-      (List<SharedMediaFile> incomingFiles) {
-        if (incomingFiles.isNotEmpty) {
-          _dispatchExternalMediaOpen([for (final f in incomingFiles) f.path]);
-        }
-      },
-      onError: (_) {},
-    );
-
-    ReceiveSharingIntent.instance.getInitialMedia().then(
-      (List<SharedMediaFile> initialFiles) {
-        if (initialFiles.isNotEmpty) {
-          setState(() {
-            _isResolvingIntent = true;
-          });
-          _dispatchExternalMediaOpen([for (final f in initialFiles) f.path]);
-          ReceiveSharingIntent.instance.reset();
-        }
-      },
-      onError: (_) {},
-    );
+    _incomingChannel.setMethodCallHandler((call) async {
+      if (call.method == 'incoming') await _takeIncoming();
+    });
+    unawaited(IntentHandlerService.deleteOldCopies());
+    _takeIncoming(initial: true);
   }
 
-  void _dispatchExternalMediaOpen(List<String> absoluteFilePath) {
-    if (absoluteFilePath.every((p) => p.isEmpty)) {
-      if (mounted && _isResolvingIntent) {
-        setState(() => _isResolvingIntent = false);
-      }
-      return;
-    }
-
+  Future<void> _takeIncoming({bool initial = false}) async {
     // Set now, before File Manager's "resumed": a share from File Manager
     // itself deletes its shared copies then, and these may be them
     final release = IntentHandlerService.holdShareCleanup();
+    Map<String, Object?>? incoming;
+    try {
+      incoming = await _incomingChannel.invokeMapMethod<String, Object?>('takeIncoming');
+    } catch (_) {}
+    if (incoming == null) {
+      release();
+      return;
+    }
+    if (initial && mounted) setState(() => _isResolvingIntent = true);
+    _dispatchExternalMediaOpen(incoming, release);
+  }
+
+  void _dispatchExternalMediaOpen(Map<String, Object?> incoming, void Function() release) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         var context = navigatorKey.currentContext;
@@ -244,7 +236,7 @@ class _NFileAppState extends State<NFileApp> {
           context = navigatorKey.currentContext;
         }
         if (context != null && context.mounted) {
-          await IntentHandlerService.handleIncomingIntent(context, absoluteFilePath);
+          await IntentHandlerService.handleIncomingIntent(context, incoming);
         }
       } finally {
         release();

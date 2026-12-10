@@ -226,7 +226,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         // Network file: download a copy first
         final local = await provider.localPathFor(context, path);
         if (local != null && context.mounted) {
-          OpenWithService.open(context, local, ask: true);
+          OpenWithService.open(context, local, ask: true, infoPath: path);
         }
         break;
       case 'edit_text':

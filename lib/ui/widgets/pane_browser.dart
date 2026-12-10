@@ -111,7 +111,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
         // Network file: download a copy first (as in the main folder view)
         final local = await provider.localPathFor(context, path);
         if (local != null && context.mounted) {
-          OpenWithService.open(context, local, ask: true);
+          OpenWithService.open(context, local, ask: true, infoPath: path);
         }
         break;
       case 'edit_text':

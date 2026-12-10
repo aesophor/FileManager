@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../services/app_manager_service.dart';
+import 'context_menu.dart';
+import 'nfile_icon.dart';
 
 class OpenWithApp {
   final String packageName;
@@ -31,6 +33,10 @@ class OpenWithChooserSheet extends StatefulWidget {
   /// Adds "Built-in Editor" (open the file as text in the editor)
   final bool includeEditor;
 
+  /// ⋮ menu (top right): Save as / Info, run over the sheet (it stays open)
+  final void Function(BuildContext context)? onSaveAs;
+  final void Function(BuildContext context)? onInfo;
+
   /// The built-in editor's entry in [OpenWithChoice.app]
   static const editor = OpenWithApp('', 'editor', 'Built-in Editor');
 
@@ -42,6 +48,8 @@ class OpenWithChooserSheet extends StatefulWidget {
     required this.canRemember,
     this.builtInLabel = 'Built-in Viewer',
     this.includeEditor = false,
+    this.onSaveAs,
+    this.onInfo,
   });
 
   static Future<OpenWithChoice?> show(
@@ -52,6 +60,8 @@ class OpenWithChooserSheet extends StatefulWidget {
     required bool canRemember,
     String builtInLabel = 'Built-in Viewer',
     bool includeEditor = false,
+    void Function(BuildContext context)? onSaveAs,
+    void Function(BuildContext context)? onInfo,
   }) {
     return showModalBottomSheet<OpenWithChoice>(
       context: context,
@@ -65,6 +75,8 @@ class OpenWithChooserSheet extends StatefulWidget {
         canRemember: canRemember,
         builtInLabel: builtInLabel,
         includeEditor: includeEditor,
+        onSaveAs: onSaveAs,
+        onInfo: onInfo,
       ),
     );
   }
@@ -113,18 +125,45 @@ class _OpenWithChooserSheetState extends State<OpenWithChooserSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('Open with', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18)),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                widget.fileName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5)),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('Open with', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 18)),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          widget.fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withOpacity(0.5)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Same menu style as the folder view's file ⋮
+                if (widget.onSaveAs != null || widget.onInfo != null)
+                  PopupMenuButton<String>(
+                    icon: const NfileIcon(Icons.more_vert, size: 22),
+                    shape: ContextMenu.shape,
+                    position: ContextMenu.position,
+                    elevation: ContextMenu.elevation,
+                    onSelected: (action) {
+                      if (action == 'save_as') widget.onSaveAs?.call(context);
+                      if (action == 'info') widget.onInfo?.call(context);
+                    },
+                    itemBuilder: (_) => [
+                      if (widget.onSaveAs != null) ContextMenu.item('save_as', Icons.save_as_outlined, 'Save as'),
+                      if (widget.onInfo != null) ContextMenu.item('info', Icons.info_outline, 'Info'),
+                    ],
+                  ),
+              ],
             ),
             const SizedBox(height: 8),
             ConstrainedBox(

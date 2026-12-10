@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
+import '../ui/widgets/info_dialog.dart';
 import '../ui/widgets/open_with_chooser_sheet.dart';
+import 'save_copy_service.dart';
 import 'preferences_service.dart';
 
 /// "Open with": File Manager's own app chooser. Every app (and the built-in viewer)
@@ -13,7 +15,9 @@ class OpenWithService {
 
   /// Opens [path] with the remembered app for its extension, or shows the chooser.
   /// [ask] always shows the chooser (the explicit "Open with" menu item).
-  static Future<void> open(BuildContext context, String path, {bool ask = false}) async {
+  /// [infoPath]: the file the chooser's Info shows (a network file's remote
+  /// path, when [path] is its local cache file).
+  static Future<void> open(BuildContext context, String path, {bool ask = false, String? infoPath}) async {
     final provider = context.read<FileManagerProvider>();
     final ext = p.extension(path).toLowerCase().replaceAll('.', '');
     final builtInAvailable = provider.hasNativeViewer(path) && !provider.shouldOpenExternally(path);
@@ -63,6 +67,8 @@ class OpenWithService {
       canRemember: ext.isNotEmpty,
       builtInLabel: isText ? 'Built-in Editor' : 'Built-in Viewer',
       includeEditor: editorAvailable,
+      onSaveAs: (ctx) => SaveCopyService.copyOrMoveTo(ctx, path, move: false),
+      onInfo: (ctx) => InfoDialog.show(ctx, [infoPath ?? path]),
     );
     if (choice == null || !context.mounted) return;
 

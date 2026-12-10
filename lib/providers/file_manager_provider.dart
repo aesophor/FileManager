@@ -4156,6 +4156,29 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Paths for a folder's items on phone storage: refused characters replaced,
+  /// and names that then clash ("a:b" and "a_b") numbered like a paste.
+  Map<String, String> _phoneSafeRels(List<_TransferItem> items) {
+    final out = <String, String>{};
+    final taken = <String, Set<String>>{}; // destination folder → lower-cased names
+    final isDir = {for (final i in items) i.rel: i.isDir};
+    String safe(String rel) {
+      final known = out[rel];
+      if (known != null) return known;
+      final parent = p.dirname(rel);
+      final safeParent = parent == '.' ? '' : safe(parent);
+      final names = taken.putIfAbsent(safeParent, () => {});
+      final name = _uniqueName(names, FileUtils.storageSafeName(p.basename(rel)), isDir[rel] ?? true);
+      names.add(name.toLowerCase());
+      return out[rel] = safeParent.isEmpty ? name : p.join(safeParent, name);
+    }
+
+    for (final i in items) {
+      if (i.rel.isNotEmpty) safe(i.rel);
+    }
+    return out;
+  }
+
   /// Lower-cased names in [dir]. Throws when the folder can't be read, so nothing
   /// is overwritten because a listing silently came back empty.
   Future<Set<String>> _namesIn(String dir, {Future<void>? abort}) async {
@@ -5960,6 +5983,7 @@ class FileManagerProvider extends ChangeNotifier {
     try {
       final tempDir = (await getTemporaryDirectory()).path;
       final existing = await _namesIn(destDir, abort: abort);
+      final toPhone = !RemotePaths.isRemote(destDir) && FileUtils.isPhoneStorage(destDir);
       final jobs = <_TransferJob>[];
       var totalBytes = 0;
 
@@ -5975,7 +5999,9 @@ class FileManagerProvider extends ChangeNotifier {
 
         final srcRemote = RemotePaths.isRemote(src);
         final isDir = srcRemote ? _isKnownRemoteDir(src) : FileSystemEntity.isDirectorySync(src);
-        final destName = _uniqueName(existing, name, isDir, asCopy: sameFolder && !isCut);
+        // (Phone storage refuses some characters a server allows, e.g. ":")
+        final destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(name) : name, isDir,
+            asCopy: sameFolder && !isCut);
         existing.add(destName.toLowerCase());
         final dest = p.join(destDir, destName);
 
@@ -6015,6 +6041,7 @@ class FileManagerProvider extends ChangeNotifier {
           errors.add('$name: ${_errorText(e)}');
           continue;
         }
+        if (toPhone && isDir) job.safeRels = _phoneSafeRels(job.items);
         totalBytes += job.items.fold<int>(0, (a, b) => a + b.size);
         jobs.add(job);
       }
@@ -6059,7 +6086,7 @@ class FileManagerProvider extends ChangeNotifier {
           for (final item in job.items) {
             if (run.cancelled) throw Exception('Cancelled');
             final src = item.rel.isEmpty ? job.src : p.join(job.src, item.rel);
-            final dest = item.rel.isEmpty ? job.dest : p.join(job.dest, item.rel);
+            final dest = item.rel.isEmpty ? job.dest : p.join(job.dest, job.destRel(item.rel));
             if (underFailedDir(item.rel)) {
               // (Its folder couldn't be made: not tried, not counted as a failure in a row)
               failed.add(item.rel);
@@ -6124,8 +6151,8 @@ class FileManagerProvider extends ChangeNotifier {
             // by the first listing) is deleted uncopied, no short copy counts
             final have = await _treeSizes(job.src, job.isDir, abort: abort);
             final got = await _treeSizes(job.dest, job.isDir, abort: abort);
-            final missing = have.entries.where((e) => got[e.key] != e.value).map((e) => e.key).toList();
-            if (missing.isNotEmpty && RemotePaths.isRemote(job.dest) && missing.every((k) => got[k] == 0)) {
+            final missing = have.entries.where((e) => got[job.destRel(e.key)] != e.value).map((e) => e.key).toList();
+            if (missing.isNotEmpty && RemotePaths.isRemote(job.dest) && missing.every((k) => got[job.destRel(k)] == 0)) {
               throw Exception('the server doesn\'t report the copy\'s size, so it can\'t be checked; the original was kept');
             }
             if (missing.isNotEmpty) {
@@ -6825,7 +6852,13 @@ class _TransferJob {
   final String dest;
   final bool isDir;
   final List<_TransferItem> items = [];
+
+  /// Into phone storage: each item's path there (rel → rel with the
+  /// characters phone storage refuses replaced, unique in its folder)
+  Map<String, String>? safeRels;
   _TransferJob(this.src, this.dest, this.isDir);
+
+  String destRel(String rel) => safeRels?[rel] ?? rel;
 }
 
 /// What a cached network file copy was when downloaded (or last uploaded).

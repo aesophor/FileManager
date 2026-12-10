@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+import '../core/utils.dart';
 import '../providers/file_manager_provider.dart';
 import '../ui/screens/internal_file_picker_screen.dart';
 
@@ -87,6 +88,7 @@ class SaveCopyService {
 
   /// "name.pdf" -> "name (1).pdf", "name (2).pdf", ... if the name is taken.
   static String _uniquePath(String dir, String name) {
+    name = FileUtils.storageSafeName(name);
     var candidate = p.join(dir, name);
     final base = p.basenameWithoutExtension(name);
     final ext = p.extension(name);

@@ -4,6 +4,15 @@ import 'package:mime/mime.dart';
 import 'package:path_provider/path_provider.dart';
 
 class FileUtils {
+  /// [name] as phone storage (/storage/...) accepts it: Android refuses
+  /// `" * : < > ? \ |` and control characters there (e.g. a Google Drive file
+  /// named "Talk: Part 1.pptx" couldn't be copied), so they become "_".
+  static String storageSafeName(String name) =>
+      name.replaceAll(RegExp(r'[\x00-\x1f\x7f"*:<>?\\|]'), '_');
+
+  /// Whether [path] is on phone storage (internal, SD card, USB drive).
+  static bool isPhoneStorage(String path) => path.startsWith('/storage/');
+
   /// Root paths of removable volumes (SD cards, USB drives), e.g. /storage/F929-FA97.
   /// Apps can't list /storage itself, so derive them from the app-specific dirs.
   static Future<List<String>> removableVolumeRoots() async {

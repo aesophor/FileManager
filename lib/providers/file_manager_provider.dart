@@ -3918,7 +3918,13 @@ class FileManagerProvider extends ChangeNotifier {
       return best;
     }
     final real = v.safConn?.hostLabel ?? '';
-    if (real.startsWith('/storage/') && !real.startsWith('/storage/emulated/')) {
+    // A real path on a drive listed by its mount: that drive (longest wins)
+    StorageVolume? byPath;
+    for (final s in _storageVolumes) {
+      if ((real == s.path || real.startsWith('${s.path}/')) && (byPath == null || s.path.length > byPath.path.length)) byPath = s;
+    }
+    if (byPath != null) return byPath;
+    if (real.startsWith('/storage/') && !real.startsWith('/storage/emulated/') && !real.startsWith('/storage/self/')) {
       final id = real.split('/')[2];
       return _storageVolumes.where((s) => !s.isInternal && p.basename(s.path) == id).firstOrNull;
     }

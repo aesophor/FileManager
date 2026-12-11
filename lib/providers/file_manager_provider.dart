@@ -2440,10 +2440,18 @@ class FileManagerProvider extends ChangeNotifier {
       if (cleared) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
       final ok = await _transferRemote(sources, target, isCut: cut, use: run, ask: context);
-      // Cancelled in the "already exists" dialog: nothing was pasted, so what
-      // was cut / copied is still there to paste
+      // Cancelled in the "already exists" dialog: what wasn't pasted yet is
+      // still there to paste (not the items a move already took there)
       if (cleared && run.cancelledAtAsk && !hasClipboard) {
-        setClipboard(sources, isCut: cut, sourceArchive: heldArchive, internalSourcePaths: heldInternal);
+        final left = [for (var i = 0; i < sources.length; i++) if (!run.doneInline.contains(sources[i])) i];
+        if (left.isNotEmpty) {
+          setClipboard(
+            [for (final i in left) sources[i]],
+            isCut: cut,
+            sourceArchive: heldArchive,
+            internalSourcePaths: heldInternal == null ? null : [for (final i in left) if (i < heldInternal.length) heldInternal[i]],
+          );
+        }
       }
       await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       await loadDirectory(currentPath, showLoading: false);
@@ -6289,6 +6297,7 @@ class FileManagerProvider extends ChangeNotifier {
             _sameSmbShareOrNotSmb(src, destDir)) {
           try {
             await _renameOnServer(src, dest, abort: abort);
+            run.doneInline.add(src); // (moved now, before later items are asked about)
             if (replaces != null) await _replaceOnServer(dest, replaces, abort: abort);
             moved++;
             continue;
@@ -7267,6 +7276,10 @@ class _TransferRun {
   /// Cancelled in the "already exists" dialog, before anything was copied:
   /// the paste can be tried again (the clipboard is put back).
   bool cancelledAtAsk = false;
+
+  /// Sources already moved while later items were still being asked about
+  /// (a move within one server: a rename, done at once).
+  final Set<String> doneInline = {};
   final Completer<void> _abort = Completer<void>();
 
   /// Completes at Cancel: its pending network call stops (RemoteSessions.run).

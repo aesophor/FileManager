@@ -2434,9 +2434,17 @@ class FileManagerProvider extends ChangeNotifier {
     if (RemotePaths.isRemote(target) || srcs.any(RemotePaths.isRemote)) {
       final sources = List<String>.from(srcs);
       final cut = isCut;
-      if (!dropped && (clearAfterPaste || cut)) clearClipboard();
+      final cleared = !dropped && (clearAfterPaste || cut);
+      final heldArchive = _sourceArchiveForCut;
+      final heldInternal = _internalSourcePathsForCut;
+      if (cleared) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
       final ok = await _transferRemote(sources, target, isCut: cut, use: run, ask: context);
+      // Cancelled in the "already exists" dialog: nothing was pasted, so what
+      // was cut / copied is still there to paste
+      if (cleared && run.cancelledAtAsk && !hasClipboard) {
+        setClipboard(sources, isCut: cut, sourceArchive: heldArchive, internalSourcePaths: heldInternal);
+      }
       await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       await loadDirectory(currentPath, showLoading: false);
       // (Also if brought back from the upload queue since: the caller's
@@ -6255,6 +6263,7 @@ class FileManagerProvider extends ChangeNotifier {
           }
           if (choice == ConflictResult.cancel) {
             run.cancelled = true; // the user's choice: no "failed" notification
+            run.cancelledAtAsk = true;
             throw Exception('Cancelled');
           }
           if (choice == ConflictResult.skip) continue;
@@ -7254,6 +7263,10 @@ class _TransferRun {
   bool hidden = false;
   bool wasHidden = false; // Hide was pressed at some point (it may be shown again by now)
   bool cancelled = false;
+
+  /// Cancelled in the "already exists" dialog, before anything was copied:
+  /// the paste can be tried again (the clipboard is put back).
+  bool cancelledAtAsk = false;
   final Completer<void> _abort = Completer<void>();
 
   /// Completes at Cancel: its pending network call stops (RemoteSessions.run).

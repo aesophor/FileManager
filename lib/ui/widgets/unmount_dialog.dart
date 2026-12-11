@@ -29,7 +29,7 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
       title: conn.type == 'saf'
           ? DialogHeader(
               title: 'Remove "${conn.displayName}"?',
-              subtitle: 'This only removes the shortcut. The folder and the data will remain.',
+              subtitle: 'This only removes the shortcut. The folder itself will remain in the storage.',
               subtitleMaxLines: null)
           : DialogHeader(
               title: 'Unmount "${conn.displayName}"?',

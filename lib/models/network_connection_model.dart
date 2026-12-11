@@ -62,24 +62,41 @@ class NetworkConnectionModel {
   /// Host / account line under the name (drawer): a SAF folder has no host.
   String get hostLabel => type == 'saf' ? (onPhone ? 'Folder' : 'Folder from an app') : host;
 
-  /// SAF providers whose files are on this phone (phone storage, Downloads,
-  /// media, a USB camera, apps' own storage). Android doesn't tell other apps
-  /// whether a provider is local (its roots need a system permission), so
-  /// they're listed here.
-  static const _onPhoneAuthorities = {
-    'com.android.externalstorage.documents',
-    'com.android.providers.downloads.documents',
-    'com.android.providers.media.documents',
-    'com.android.mtp.documents',
-    'com.termux.documents',
-    'com.retroarch.aarch64.documents',
-    'com.retroarch.documents',
-  };
+  /// SAF providers of cloud storage apps, by the start of their authority
+  /// (an app's authorities start with its package name; debug / beta
+  /// builds add a suffix). Android doesn't tell other apps whether a
+  /// provider is local (its roots need a system permission). Most apps that
+  /// let a folder be picked keep their files on this phone (Termux,
+  /// RetroArch, J2ME Loader), so any other is taken as local.
+  static const _cloudAuthorityPrefixes = [
+    'com.google.android.apps.docs', // Google Drive
+    'com.dropbox.',
+    'com.microsoft.skydrive', // OneDrive
+    'com.nextcloud.',
+    'org.nextcloud.',
+    'com.owncloud.',
+    'org.owncloud.',
+    'com.synology.', // Synology Drive, DS file
+    'mega.privacy.', // MEGA
+    'com.box.',
+    'com.pcloud.',
+    'com.amazon.drive',
+    'com.amazon.clouddrive',
+    'com.seafile.',
+    'com.mobisystems.mobidrive',
+    'com.icedrive.',
+    'com.yandex.disk',
+  ];
+
+  static bool _isCloudAuthority(String authority) => _cloudAuthorityPrefixes.any(authority.startsWith);
 
   /// A SAF folder whose files are on this phone: listed and handled as local
-  /// storage. Other SAF folders (a cloud app's) are remote storage, like a
-  /// server; so is a provider not in the list.
-  bool get onPhone => type == 'saf' && _onPhoneAuthorities.contains(Uri.tryParse(rootPath)?.authority);
+  /// storage. A cloud app's SAF folder is remote storage, like a server.
+  bool get onPhone {
+    if (type != 'saf') return false;
+    final authority = Uri.tryParse(rootPath)?.authority ?? '';
+    return authority.isNotEmpty && !_isCloudAuthority(authority);
+  }
 
   /// Listed under Remote Storage: servers, and SAF folders of cloud apps.
   bool get isRemoteStorage => !onPhone;

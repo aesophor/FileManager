@@ -24,6 +24,9 @@ class OnPhoneFiles {
   /// Whole file, held in memory: up to 64 MB (larger: an error).
   static Future<Uint8List> read(String path) => _run(path, (c, rp) => c.readBytes(rp));
 
+  /// Deletes file [path]; throws if it couldn't.
+  static Future<void> delete(String path) => _run(path, (c, rp) => c.delete(rp, false));
+
   /// Copies file [path] to the local file [dest], streamed (any size).
   static Future<void> copyTo(String path, String dest) => _run(path, (c, rp) => c.downloadFile(rp, dest, (_) {}));
 

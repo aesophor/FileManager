@@ -34,7 +34,15 @@ class SaveCopyService {
         // A file of a folder on this phone (Termux): read in place, then
         // (Move) removed there
         await OnPhoneFiles.copyTo(sourcePath, dest);
-        if (move && context.mounted) await context.read<FileManagerProvider>().deleteFile(sourcePath);
+        if (move) {
+          try {
+            await OnPhoneFiles.delete(sourcePath);
+          } catch (e) {
+            // Copied, but not moved: said so (the viewer keeps showing it)
+            if (context.mounted) _toast(context, 'Copied to $destDir, but the original couldn\'t be removed: $e');
+            return null;
+          }
+        }
       } else if (move) {
         try {
           await File(sourcePath).rename(dest);

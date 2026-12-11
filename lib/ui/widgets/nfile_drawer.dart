@@ -158,7 +158,7 @@ class NFileDrawer extends StatelessWidget {
                     _buildDrawerTile(
                       context,
                       icon: Icons.create_new_folder_outlined,
-                      title: 'Add Folder',
+                      title: 'Add Bookmark',
                       onTap: () => addSafFolder(context),
                     ),
                           ],

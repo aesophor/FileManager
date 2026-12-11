@@ -1,3 +1,5 @@
+import '../services/remote/remote_paths.dart';
+
 class NetworkConnectionModel {
   final String id;
   final String name;
@@ -105,7 +107,8 @@ class NetworkConnectionModel {
         }
       } catch (_) {}
     }
-    return 'saf://${name.trim().isNotEmpty ? name : 'folder'}'; // (as RemotePaths shows it)
+    // (Its address as the address bar shows it, "~<id>" on a name clash)
+    return RemotePaths.display(RemotePaths.rootFor(this));
   }
 
   /// SAF providers of cloud storage apps, by the start of their authority

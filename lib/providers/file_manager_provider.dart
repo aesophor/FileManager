@@ -82,7 +82,7 @@ class StorageVolume {
   /// Second line of its storage card and drawer row: its folder; another
   /// app's storage (Termux): where its files really are when the app says,
   /// else its saf:// address.
-  String get subtitle => safConn?.hostLabel ?? path;
+  String get subtitle => safConn != null && RemotePaths.isRemote(path) ? safConn!.hostLabel : path;
 }
 
 int _calculateDirectorySizeSync(String path) {

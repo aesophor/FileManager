@@ -861,16 +861,48 @@ class MainActivity : FlutterFragmentActivity() {
                 "readBytes" -> {
                     // A file of a picked folder on this phone, read in place (no copy):
                     // the built-in text editor and image viewer
+                    // [max]: read at most that many bytes (the start of the file:
+                    // telling text from binary); [limit]: refuse a larger file (it'd be
+                    // held in memory whole)
                     val rootUriStr = call.argument<String>("rootUri") ?: ""
                     val uriStr = call.argument<String>("uri") ?: ""
+                    val max = call.argument<Int>("max")
+                    val limit = (call.argument<Number>("limit") ?: 64L * 1024 * 1024).toLong()
                     executor.execute {
                         try {
                             val docUri = DocumentsContract.buildDocumentUriUsingTree(
                                 Uri.parse(rootUriStr), DocumentsContract.getDocumentId(Uri.parse(uriStr)))
-                            val bytes = contentResolver.openInputStream(docUri)?.use { it.readBytes() }
-                                ?: throw IllegalStateException("Could not open the file")
+                            if (max == null) {
+                                val size = try {
+                                    contentResolver.openFileDescriptor(docUri, "r")?.use { it.statSize } ?: -1L
+                                } catch (_: Exception) { -1L }
+                                if (size > limit) throw IllegalStateException("The file is too large to open here (${size / (1024 * 1024)} MB)")
+                            }
+                            val bytes = (contentResolver.openInputStream(docUri) ?: throw IllegalStateException("Could not open the file")).use { input ->
+                                if (max != null) {
+                                    val buf = ByteArray(max)
+                                    var n = 0
+                                    while (n < max) {
+                                        val r = input.read(buf, n, max - n)
+                                        if (r < 0) break
+                                        n += r
+                                    }
+                                    buf.copyOf(n)
+                                } else {
+                                    // (Size unknown to the provider: stop past the limit)
+                                    val out = java.io.ByteArrayOutputStream()
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val r = input.read(buf)
+                                        if (r < 0) break
+                                        out.write(buf, 0, r)
+                                        if (out.size() > limit) throw IllegalStateException("The file is too large to open here")
+                                    }
+                                    out.toByteArray()
+                                }
+                            }
                             runOnUiThread { result.success(bytes) }
-                        } catch (e: Exception) {
+                        } catch (e: Throwable) {
                             runOnUiThread { result.error("READ_ERROR", e.message, null) }
                         }
                     }

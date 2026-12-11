@@ -112,7 +112,7 @@ class _PaneBrowserState extends State<PaneBrowser> {
         // Network file: download a copy first (as in the main folder view)
         // (A folder on this phone, e.g. Termux: the app gets the file itself)
         if (OnPhoneFiles.handles(path)) {
-          await OnPhoneFiles.sniff(path, provider.currentFiles.where((f) => f.path == path).firstOrNull?.size ?? 0);
+          await OnPhoneFiles.sniff(path);
           if (context.mounted) OpenWithService.open(context, path, ask: true);
           break;
         }

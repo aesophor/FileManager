@@ -21,7 +21,11 @@ class OnPhoneFiles {
     return RemoteSessions.run(conn, (c) => op(c as SafRemoteClient, RemotePaths.remotePath(path)));
   }
 
+  /// Whole file, held in memory: up to 64 MB (larger: an error).
   static Future<Uint8List> read(String path) => _run(path, (c, rp) => c.readBytes(rp));
+
+  /// Copies file [path] to the local file [dest], streamed (any size).
+  static Future<void> copyTo(String path, String dest) => _run(path, (c, rp) => c.downloadFile(rp, dest, (_) {}));
 
   static Future<String> readString(String path) async => const Utf8Decoder(allowMalformed: true).convert(await read(path));
 
@@ -35,16 +39,12 @@ class OnPhoneFiles {
   static final Map<String, bool> _looksText = {};
   static bool? looksLikeText(String path) => _looksText[path];
 
-  /// Reads the start of [path] (no extension, up to [maxBytes] of [size]) to
-  /// tell text from binary; larger files count as binary.
-  static Future<void> sniff(String path, int size, {int maxBytes = 2 * 1024 * 1024}) async {
+  /// Reads the first 4 KB of [path] (a file without an extension) to tell
+  /// text from binary.
+  static Future<void> sniff(String path) async {
     if (!handles(path) || p.extension(path).isNotEmpty) return;
-    if (size > maxBytes) {
-      _looksText[path] = false;
-      return;
-    }
     try {
-      _looksText[path] = isTextBytes(await read(path));
+      _looksText[path] = isTextBytes(await _run(path, (c, rp) => c.readBytes(rp, max: 4096)));
     } catch (_) {
       _looksText[path] = false;
     }

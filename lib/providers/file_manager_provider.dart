@@ -3674,7 +3674,7 @@ class FileManagerProvider extends ChangeNotifier {
     if (OnPhoneFiles.handles(path)) {
       // A folder on this phone (Termux): opened in place below, no copy (the
       // type of a file without an extension is read first)
-      await OnPhoneFiles.sniff(path, _knownRemoteSize(path));
+      await OnPhoneFiles.sniff(path);
       if (!context.mounted) return;
     } else if (RemotePaths.isRemote(path)) {
       // Network file: download a copy to the cache, then open that like a local file

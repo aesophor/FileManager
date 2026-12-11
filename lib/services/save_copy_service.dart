@@ -33,7 +33,7 @@ class SaveCopyService {
       if (OnPhoneFiles.handles(sourcePath)) {
         // A file of a folder on this phone (Termux): read in place, then
         // (Move) removed there
-        await File(dest).writeAsBytes(await OnPhoneFiles.read(sourcePath), flush: true);
+        await OnPhoneFiles.copyTo(sourcePath, dest);
         if (move && context.mounted) await context.read<FileManagerProvider>().deleteFile(sourcePath);
       } else if (move) {
         try {
@@ -74,7 +74,7 @@ class SaveCopyService {
         final dest = _uniquePath(destDir, names?[i] ?? p.basename(paths[i]));
         if (OnPhoneFiles.handles(paths[i])) {
           // A file of a folder on this phone (Termux): read in place
-          await File(dest).writeAsBytes(await OnPhoneFiles.read(paths[i]), flush: true);
+          await OnPhoneFiles.copyTo(paths[i], dest);
         } else {
           await File(paths[i]).copy(dest);
         }

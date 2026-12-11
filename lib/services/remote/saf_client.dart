@@ -254,9 +254,11 @@ class SafRemoteClient implements RemoteClient {
   }
 
   /// File [path]'s contents, read in place (no copy).
-  Future<Uint8List> readBytes(String path) async {
+  /// [max]: only the first [max] bytes. A file over 64 MB is refused
+  /// (held in memory whole); larger ones are copied with [downloadFile].
+  Future<Uint8List> readBytes(String path, {int? max}) async {
     final uri = await documentUri(path);
-    final bytes = await _channel.invokeMethod<Uint8List>('readBytes', {'rootUri': rootUri, 'uri': uri});
+    final bytes = await _channel.invokeMethod<Uint8List>('readBytes', {'rootUri': rootUri, 'uri': uri, 'max': ?max});
     return bytes ?? Uint8List(0);
   }
 

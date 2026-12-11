@@ -345,8 +345,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       if (mounted) {
         final why = e is FormatException ? 'it isn\'t UTF-8 text' : '$e';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Can\'t open "${p.basename(widget.filePath)}": $why')));
-        // Nothing loaded: an empty editor's Save would empty the file
-        Navigator.of(context).pop();
+        // Nothing loaded: an empty editor's Save would empty the file (only
+        // if it's still on top: Back may already have closed it)
+        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
         return;
       }
     } finally {

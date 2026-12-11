@@ -6137,20 +6137,12 @@ class FileManagerProvider extends ChangeNotifier {
       final destLocal = !RemotePaths.isRemote(destDir);
       final inDest = ask != null && destSaf ? await _listRemote(destDir, abort: abort) : null;
       // (The same for a local folder, listed once)
-      List<({String name, String path, bool isDir, int size, DateTime modified})>? inLocal;
+      // (Names only: an item is looked at only when its name matches, so a
+      // folder of 20,000 photos isn't read entry by entry first)
+      List<String>? inLocal;
       if (ask != null && destLocal) {
         try {
-          inLocal = [
-            for (final e in Directory(destDir).listSync())
-              if (e.statSync() case final st)
-                (
-                  name: p.basename(e.path),
-                  path: e.path,
-                  isDir: st.type == FileSystemEntityType.directory,
-                  size: st.size,
-                  modified: st.modified,
-                ),
-          ];
+          inLocal = [for (final e in Directory(destDir).listSync()) p.basename(e.path)];
         } catch (_) {}
       }
       final existing =
@@ -6201,8 +6193,13 @@ class FileManagerProvider extends ChangeNotifier {
           if (f != null) there = (name: f.name, path: f.path, isDir: f.isDirectory, size: f.size, modified: f.modified);
         } else if (askThis && inLocal != null) {
           // (Other spellings only where letter case doesn't count: phone storage)
-          there = inLocal.where((f) => f.name == wanted).firstOrNull ??
-              (toPhone ? inLocal.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull : null);
+          final n = inLocal.where((f) => f == wanted).firstOrNull ??
+              (toPhone ? inLocal.where((f) => f.toLowerCase() == wanted.toLowerCase()).firstOrNull : null);
+          final at = n == null ? null : p.join(destDir, n);
+          final st = at == null ? null : FileStat.statSync(at);
+          if (n != null && at != null && st != null && st.type != FileSystemEntityType.notFound) {
+            there = (name: n, path: at, isDir: st.type == FileSystemEntityType.directory, size: st.size, modified: st.modified);
+          }
         }
         if (there != null && claimed.contains(there.path)) there = null;
         if (ask != null && there != null) {

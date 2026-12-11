@@ -132,6 +132,11 @@ class NetworkConnectionModel {
     'com.mobisystems.mobidrive',
     'com.icedrive.',
     'com.yandex.disk',
+    'com.wa2c.android.cifsdocumentsprovider', // SMB shares
+    'dev.chenxiaolong.rsaf', // rclone remotes
+    'org.cryptomator', // vaults, usually in a cloud
+    'me.proton.android.drive',
+    'com.android.mtp.', // a camera / phone plugged in over USB
   ];
 
   static bool _isCloudAuthority(String authority) => _cloudAuthorityPrefixes.any(authority.startsWith);

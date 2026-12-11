@@ -33,7 +33,6 @@ import '../services/background_archive_service.dart';
 import '../services/pin_service.dart';
 import '../models/network_connection_model.dart';
 import '../services/remote/google_drive_client.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../services/remote/remote_client.dart';
 import '../services/remote/on_phone_files.dart';
 import '../services/remote/remote_paths.dart';
@@ -3671,7 +3670,8 @@ class FileManagerProvider extends ChangeNotifier {
   /// Open with for network file [path]: a Google Docs file gets its own
   /// chooser (apps for its page, or Export), nothing downloaded first. False:
   /// not one, use the usual Open with.
-  Future<bool> openGoogleDocWith(BuildContext context, String path) async {
+  /// Not [ask] (a tap): the app remembered for its type, else its page's own app.
+  Future<bool> openGoogleDocWith(BuildContext context, String path, {bool ask = true}) async {
     final exportName = _exportNameOf(path);
     if (exportName == null) return false;
     final String? url;
@@ -3682,22 +3682,7 @@ class FileManagerProvider extends ChangeNotifier {
       return true;
     }
     if (url == null || !context.mounted) return url != null;
-    await OpenWithService.openGoogleDoc(context, path, url, exportName);
-    return true;
-  }
-
-  /// Opens Google Docs file [path]'s page. False: not one after all (a file
-  /// of that name, told by its name only): it's opened as any other file.
-  Future<bool> _openGoogleDoc(String path) async {
-    try {
-      final url = await _remote(path, (c, rp) => (c as GoogleDriveClient).webUrl(rp));
-      if (url == null) return false;
-      if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
-        throw Exception('No app can open $url');
-      }
-    } catch (e) {
-      _notifyRemote(_errorText(e));
-    }
+    await OpenWithService.openGoogleDoc(context, path, url, exportName, ask: ask);
     return true;
   }
 
@@ -3710,7 +3695,8 @@ class FileManagerProvider extends ChangeNotifier {
     } else if (RemotePaths.isRemote(path)) {
       // A Google Docs file: its page, in the Google Docs / Sheets / Slides app
       // (or the browser). Open with downloads it as .docx / .xlsx / .pptx
-      if (!forceOpenWith && _exportNameOf(path) != null && await _openGoogleDoc(path)) return;
+      if (!forceOpenWith && await openGoogleDocWith(context, path, ask: false)) return;
+      if (!context.mounted) return;
       // The chooser would come up: first, the file is downloaded once an app
       // is picked (as for a local file below)
       if (!forceOpenWith) {

@@ -1,3 +1,4 @@
+import '../../services/remote/google_drive_client.dart';
 import 'package:flutter/material.dart';
 import '../../services/preferences_service.dart';
 
@@ -28,6 +29,7 @@ class _DefaultAppsSheetState extends State<DefaultAppsSheet> {
 
   String _label(String value) {
     if (value == 'builtin') return 'Built-in Viewer';
+    if (value == 'export') return 'Export';
     if (value == 'editor') return 'Built-in Text Editor';
     final parts = value.split('|');
     return parts.length > 2 ? parts[2] : value;
@@ -81,7 +83,10 @@ class _DefaultAppsSheetState extends State<DefaultAppsSheet> {
                 for (final e in entries)
                   ListTile(
                     leading: Icon(Icons.insert_drive_file_outlined, color: theme.colorScheme.primary),
-                    title: Text('.${e.key}'),
+                    // (A Google Docs file's choice: "gdrive-gdoc")
+                    title: Text(e.key.startsWith('gdrive-')
+                        ? '${GoogleDriveClient.typeNameFor('.${e.key.substring(7)}') ?? 'Google Drive'} (.${e.key.substring(7)})'
+                        : '.${e.key}'),
                     subtitle: Text(_label(e.value)),
                     trailing: TextButton(
                       onPressed: () => _clear(e.key),

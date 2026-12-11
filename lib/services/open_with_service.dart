@@ -7,6 +7,7 @@ import '../ui/widgets/info_dialog.dart';
 import '../ui/widgets/open_with_chooser_sheet.dart';
 import 'remote/on_phone_files.dart';
 import 'remote/remote_paths.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'save_copy_service.dart';
 import 'preferences_service.dart';
 
@@ -129,9 +130,39 @@ class OpenWithService {
   /// Open with for Google Docs file [path] (a network file, "Notes.gdoc"):
   /// the apps that open its page (Google Drive, Docs, browsers), and Export:
   /// download it as [exportName] ("Notes.docx") and pick an app for that.
-  /// Nothing is downloaded unless Export is picked.
-  static Future<void> openGoogleDoc(BuildContext context, String path, String url, String exportName) async {
+  /// Nothing is downloaded unless Export is picked. Not [ask] (a tap): the
+  /// app remembered for its type (Always), else Android's handler for the page.
+  static Future<void> openGoogleDoc(BuildContext context, String path, String url, String exportName,
+      {bool ask = true}) async {
     final provider = context.read<FileManagerProvider>();
+    // Remembered under "gdrive-gdoc" (-gsheet, -gslides, -gdraw): apart from
+    // real files named .gdoc, whose choice is an app for files
+    final type = 'gdrive-${p.extension(path).toLowerCase().replaceAll('.', '')}';
+    Future<void> export() async {
+      final local = await provider.localPathFor(context, path);
+      if (local != null && context.mounted) await open(context, local, ask: true, infoPath: path);
+    }
+
+    if (!ask) {
+      final saved = PreferencesService.getDefaultApp(type);
+      if (saved == 'export') return export();
+      final parts = saved?.split('|') ?? const [];
+      if (parts.length >= 2) {
+        try {
+          await _channel.invokeMethod('openUrlWith', {'url': url, 'packageName': parts[0], 'activityName': parts[1]});
+          return;
+        } catch (_) {
+          // Remembered app gone: Android's handler from now on
+          await PreferencesService.clearDefaultApp(type);
+        }
+      }
+      try {
+        if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) return;
+      } catch (_) {}
+      if (context.mounted) _snack(context, 'No app can open $url');
+      return;
+    }
+
     List<OpenWithApp> apps = const [];
     try {
       final res = await _channel.invokeMethod<List<dynamic>>('queryUrlViewers', {'url': url});
@@ -148,16 +179,17 @@ class OpenWithService {
       // (The built-in entry: Export)
       includeBuiltIn: true,
       builtInLabel: 'Export as ${p.extension(exportName)}',
-      canRemember: false,
+      canRemember: true,
       onInfo: (ctx) => InfoDialog.show(ctx, [path]),
     );
     if (choice == null || !context.mounted) return;
     final app = choice.app;
-    if (app == null) {
-      final local = await provider.localPathFor(context, path);
-      if (local != null && context.mounted) await open(context, local, ask: true, infoPath: path);
-      return;
+    if (choice.always) {
+      await PreferencesService.saveDefaultApp(
+          type, app == null ? 'export' : '${app.packageName}|${app.activityName}|${app.label}');
     }
+    if (!context.mounted) return;
+    if (app == null) return export();
     try {
       await _channel.invokeMethod('openUrlWith', {'url': url, 'packageName': app.packageName, 'activityName': app.activityName});
     } catch (_) {

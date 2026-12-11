@@ -220,7 +220,7 @@ class NFileDrawer extends StatelessWidget {
                                 isSelected: !isHome && RemotePaths.connId(fileManager.rootPath) == conn.id,
                                 trailing: IconButton(
                                   icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),
-                                  tooltip: 'Unmount',
+                                  tooltip: conn.type == 'saf' ? 'Remove' : 'Unmount',
                                   visualDensity: VisualDensity.compact,
                                   onPressed: () async {
                                     if (await confirmUnmount(context, conn)) setConnState(() {});

@@ -301,6 +301,11 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                   future: context.read<FileManagerProvider>().remoteSpace(conn),
                   builder: (context, snap) {
                     final space = snap.data;
+                    // (A cloud app's folder: its subtitle is already under the
+                    // title; no usage to show, the line stays empty)
+                    if ((space == null || space.total <= 0) && conn.type == 'saf') {
+                      return const SizedBox(height: 17);
+                    }
                     if (space == null || space.total <= 0) {
                       return Row(
                         children: [
@@ -309,9 +314,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                           Flexible(
                             child: Text(
                               // Google Drive: the account (username holds the OAuth client id)
-                              conn.type == 'saf'
-                                  ? conn.hostLabel
-                                  : conn.type == 'GDrive'
+                              conn.type == 'GDrive'
                                   ? '$typeLabel · ${conn.host}'
                                   : conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
                               style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),

@@ -155,9 +155,10 @@ class NetworkConnectionModel {
 
   /// Where a SAF folder's files really are, when its app names documents by
   /// their path (Termux "/data/data/com.termux/files/home", RetroArch, J2ME
-  /// Loader); null otherwise.
+  /// Loader); null otherwise. (A cloud app's "/Photos" is a path on its
+  /// server, not on this phone)
   String? get safRealPath {
-    if (type != 'saf') return null;
+    if (type != 'saf' || !onPhone) return null;
     final m = RegExp(r'/tree/([^/]+)').firstMatch(rootPath);
     if (m == null) return null;
     try {

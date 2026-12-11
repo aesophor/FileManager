@@ -153,6 +153,7 @@ class FileManagerProvider extends ChangeNotifier {
     _customFontPath = PreferencesService.getCustomFontPath();
     _folderIconOption = PreferencesService.getFolderIconStyle();
     unawaited(PreferencesService.dropPinnedFolderShortcuts());
+    unawaited(_dropOwnProviderBookmarks());
     _hideNavigationBar = PreferencesService.getHideNavigationBar();
     _skipOpenWithDialog = PreferencesService.getSkipOpenWithDialog();
     _showAddressBar = PreferencesService.getShowAddressBar();
@@ -3874,6 +3875,23 @@ class FileManagerProvider extends ChangeNotifier {
   /// Re-reads the SAF folders now (after one was added or removed), so a list
   /// opened right after shows the change.
   Future<void> refreshFolderVolumes() => _refreshFolderVolumes();
+
+  /// Folders picked through File Manager's own "NFile Storage" (an earlier
+  /// version's; gone): they can't be opened any more, so they're removed.
+  Future<void> _dropOwnProviderBookmarks() async {
+    try {
+      await NetworkConnectionsService.init();
+      final dead = NetworkConnectionsService.getConnections()
+          .where((c) => c.type == 'saf' && c.rootPath.startsWith('content://dev.aesophor.filemanager.documents/'))
+          .toList();
+      if (dead.isEmpty) return;
+      for (final c in dead) {
+        await NetworkConnectionsService.deleteConnection(c.id);
+        await dropRemoteCacheFor(c.id);
+      }
+      await _refreshFolderVolumes();
+    } catch (_) {}
+  }
 
   Future<void> _refreshFolderVolumes() {
     final run = _folderVolumesChain.then((_) => _refreshFolderVolumesNow()).catchError((_) {});

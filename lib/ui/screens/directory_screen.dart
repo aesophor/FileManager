@@ -1326,7 +1326,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             InkResponse(
                               radius: 20,
                               child: Tooltip(
-                                message: 'Unmount',
+                                message: conn.type == 'saf' ? 'Remove' : 'Unmount',
                                 child: Icon(
                                   Icons.eject_rounded,
                                   size: 24,

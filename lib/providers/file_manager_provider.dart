@@ -3895,7 +3895,9 @@ class FileManagerProvider extends ChangeNotifier {
     final authority = NetworkConnectionModel.safAuthority(treeUri);
     if (authority.isEmpty) return null;
     final labels = NetworkConnectionModel.appLabels;
-    if (labels.containsKey(authority)) return labels[authority];
+    // (Only names found are kept: an app not found yet, e.g. being updated,
+    // is asked again at the next refresh)
+    if (labels[authority] != null) return labels[authority];
     String? label;
     try {
       label = await const MethodChannel('dev.aesophor.filemanager/saf').invokeMethod<String>('providerLabel', {'authority': authority});

@@ -107,8 +107,10 @@ class NetworkConnectionModel {
         }
       } catch (_) {}
     }
-    // (Its address as the address bar shows it, "~<id>" on a name clash)
-    return RemotePaths.display(RemotePaths.rootFor(this));
+    // (Its address as the address bar shows it, "~<id>" on a name clash;
+    // a folder no longer saved, e.g. just removed: plain saf://<name>)
+    final shown = RemotePaths.display(RemotePaths.rootFor(this));
+    return RemotePaths.isRemote(shown) ? 'saf://${name.trim().isNotEmpty ? name : 'folder'}' : shown;
   }
 
   /// SAF providers of cloud storage apps, by the start of their authority

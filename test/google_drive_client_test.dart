@@ -121,7 +121,10 @@ class FakeDrive {
                 'id': c['id'],
                 'name': c['name'],
                 'mimeType': c['mimeType'],
-                'size': '${c['size'] ?? 0}',
+                // (Like Drive: often no size for a Google Docs file)
+                if (c['size'] != null || !'${c['mimeType']}'.startsWith('application/vnd.google-apps.'))
+                  'size': '${c['size'] ?? 0}',
+                if (c['quotaBytesUsed'] != null) 'quotaBytesUsed': c['quotaBytesUsed'],
                 'modifiedTime': '2026-01-01T00:00:00Z',
                 if (c['md5'] != null) 'md5Checksum': c['md5'],
               }
@@ -438,8 +441,12 @@ void main() {
     final c = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok', cacheKey: 'gdoc');
     addTearDown(() => GoogleDriveClient.forgetNodes('gdoc'));
     await c.connect();
-    final names = (await c.listDirectory('/g')).map((e) => e.name).toSet();
+    drive.items['doc1']!['quotaBytesUsed'] = '1234'; // (no size: Drive gives none for many Docs)
+    final listed = await c.listDirectory('/g');
+    final names = listed.map((e) => e.name).toSet();
     expect(names, {'notes.gdoc', 'budget.gsheet', 'talk.gslides'});
+    expect(listed.firstWhere((e) => e.name == 'notes.gdoc').size, 1234);
+    expect(listed.firstWhere((e) => e.name == 'budget.gsheet').size, 0); // neither: 0
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/notes.gdoc'), 'notes.docx');
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/budget.gsheet'), 'budget.xlsx');
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/talk.gslides'), 'talk.pptx');

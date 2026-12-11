@@ -332,7 +332,7 @@ class GoogleDriveClient implements RemoteClient {
               : inTrash
                   ? "'$id' in parents"
                   : "'$id' in parents and trashed = false",
-          'fields': 'nextPageToken, files(id, name, mimeType, size, modifiedTime, md5Checksum, explicitlyTrashed)',
+          'fields': 'nextPageToken, files(id, name, mimeType, size, quotaBytesUsed, modifiedTime, md5Checksum, explicitlyTrashed)',
           'pageSize': '1000',
           'orderBy': 'folder,name',
           if (page != null) 'pageToken': page,
@@ -378,6 +378,15 @@ class GoogleDriveClient implements RemoteClient {
     }
     _leftOutById[id] = leftOut;
     return out;
+  }
+
+  /// A listed item's size. Drive often gives none for a Google Docs file:
+  /// then the storage it uses (quotaBytesUsed), if Drive gives that.
+  static int? _listedSize(Map<String, dynamic> f) {
+    final size = int.tryParse('${f['size']}');
+    if (size != null || !_exports.containsKey(f['mimeType'])) return size;
+    final used = int.tryParse('${f['quotaBytesUsed']}');
+    return used != null && used > 0 ? used : null;
   }
 
   /// Per folder id: items its last listing left out (Forms, Sites, shortcuts...).
@@ -511,12 +520,13 @@ class GoogleDriveClient implements RemoteClient {
       final mime = f['mimeType'] as String;
       final id = f['id'] as String;
       if (_nodes[childPath]?.id != id) _forget(childPath); // (raced: replaced meanwhile)
-      _nodes[childPath] = _DriveNode(id, mime, f['md5Checksum'] as String?, int.tryParse('${f['size']}'));
+      final size = _listedSize(f);
+      _nodes[childPath] = _DriveNode(id, mime, f['md5Checksum'] as String?, size);
       items.add(RemoteFileItem(
         name: name,
         path: childPath,
         isDirectory: mime == _folderMime,
-        size: int.tryParse('${f['size'] ?? 0}') ?? 0,
+        size: size ?? 0,
         modified: DateTime.tryParse('${f['modifiedTime']}')?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
       ));
     }

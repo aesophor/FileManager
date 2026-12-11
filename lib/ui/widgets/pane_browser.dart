@@ -116,6 +116,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
           if (context.mounted) OpenWithService.open(context, path, ask: true);
           break;
         }
+        // (A Google Docs file: apps for its page, or Export; no download first)
+        if (await provider.openGoogleDocWith(context, path) || !context.mounted) break;
         final local = await provider.localPathFor(context, path);
         if (local != null && context.mounted) {
           OpenWithService.open(context, local, ask: true, infoPath: path);

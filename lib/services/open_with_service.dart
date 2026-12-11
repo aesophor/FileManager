@@ -95,6 +95,45 @@ class OpenWithService {
     }
   }
 
+  /// Open with for Google Docs file [path] (a network file, "Notes.gdoc"):
+  /// the apps that open its page (Google Drive, Docs, browsers), and Export:
+  /// download it as [exportName] ("Notes.docx") and pick an app for that.
+  /// Nothing is downloaded unless Export is picked.
+  static Future<void> openGoogleDoc(BuildContext context, String path, String url, String exportName) async {
+    final provider = context.read<FileManagerProvider>();
+    List<OpenWithApp> apps = const [];
+    try {
+      final res = await _channel.invokeMethod<List<dynamic>>('queryUrlViewers', {'url': url});
+      apps = (res ?? [])
+          .map((e) => Map<String, String>.from(e as Map))
+          .map((m) => OpenWithApp(m['packageName']!, m['activityName']!, m['label'] ?? m['packageName']!))
+          .toList();
+    } catch (_) {}
+    if (!context.mounted) return;
+    final choice = await OpenWithChooserSheet.show(
+      context,
+      fileName: p.basename(path),
+      apps: apps,
+      // (The built-in entry: Export)
+      includeBuiltIn: true,
+      builtInLabel: 'Export as ${p.extension(exportName)}',
+      canRemember: false,
+      onInfo: (ctx) => InfoDialog.show(ctx, [path]),
+    );
+    if (choice == null || !context.mounted) return;
+    final app = choice.app;
+    if (app == null) {
+      final local = await provider.localPathFor(context, path);
+      if (local != null && context.mounted) await open(context, local, ask: true, infoPath: path);
+      return;
+    }
+    try {
+      await _channel.invokeMethod('openUrlWith', {'url': url, 'packageName': app.packageName, 'activityName': app.activityName});
+    } catch (_) {
+      if (context.mounted) _snack(context, 'Could not open with ${app.label}');
+    }
+  }
+
   /// Opens [path] with Android's own app chooser. False if it couldn't.
   static Future<bool> openSystem(String path) async {
     try {

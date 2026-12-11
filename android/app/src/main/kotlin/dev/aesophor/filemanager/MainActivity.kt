@@ -655,6 +655,42 @@ class MainActivity : FlutterFragmentActivity() {
                         .sortedBy { it["label"]?.lowercase() }
                     result.success(out)
                 }
+                "queryUrlViewers" -> {
+                    // Apps that open a web link (a Google Docs file's page): Google
+                    // Drive / Docs / Sheets / Slides, browsers
+                    val url = call.argument<String>("url") ?: ""
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+                    val seen = HashSet<String>()
+                    val out = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+                        .filter { it.activityInfo.packageName != packageName }
+                        .filter { seen.add(it.activityInfo.packageName) }
+                        .map {
+                            mapOf(
+                                "packageName" to it.activityInfo.packageName,
+                                "activityName" to it.activityInfo.name,
+                                "label" to it.loadLabel(packageManager).toString()
+                            )
+                        }
+                        .sortedBy { it["label"]?.lowercase() }
+                    result.success(out)
+                }
+                "openUrlWith" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    try {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                                .setClassName(
+                                    call.argument<String>("packageName") ?: "",
+                                    call.argument<String>("activityName") ?: ""
+                                )
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("LAUNCH_ERROR", e.message, null)
+                    }
+                }
                 "launchApp" -> {
                     val packageName = call.argument<String>("packageName") ?: ""
                     executor.execute {

@@ -3668,6 +3668,24 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Open with for network file [path]: a Google Docs file gets its own
+  /// chooser (apps for its page, or Export), nothing downloaded first. False:
+  /// not one, use the usual Open with.
+  Future<bool> openGoogleDocWith(BuildContext context, String path) async {
+    final exportName = _exportNameOf(path);
+    if (exportName == null) return false;
+    final String? url;
+    try {
+      url = await _remote(path, (c, rp) => (c as GoogleDriveClient).webUrl(rp));
+    } catch (e) {
+      _notifyRemote(_errorText(e));
+      return true;
+    }
+    if (url == null || !context.mounted) return url != null;
+    await OpenWithService.openGoogleDoc(context, path, url, exportName);
+    return true;
+  }
+
   /// Opens Google Docs file [path]'s page. False: not one after all (a file
   /// of that name, told by its name only): it's opened as any other file.
   Future<bool> _openGoogleDoc(String path) async {

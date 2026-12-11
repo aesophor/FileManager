@@ -89,6 +89,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final canPopHomeScreen =
         (_currentIndex == 1 && !provider.isSelectionMode && provider.canGoBack) ||
         (_currentIndex == 0 && provider.exitOption != 'double_press');
+    // (As of this build: the folder view's own back handler may clear the
+    // selection before this one runs)
+    final selecting = provider.isSelectionMode;
 
     return PopScope(
       canPop: canPopHomeScreen && !_drawerOpen,
@@ -106,6 +109,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           return;
         }
         if (_currentIndex == 1) {
+          // Items selected: back only unselects them (the folder view does
+          // it), also at a storage's top folder
+          if (selecting) return;
           if (!provider.canGoBack) {
             setState(() {
               _currentIndex = 0;

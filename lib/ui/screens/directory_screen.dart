@@ -1179,9 +1179,14 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           color: theme.colorScheme.onSurface.withOpacity(0.6),
                         ),
                       ),
+                      // ✓ (the one browsed) left of ⏏
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (isSelected) ...[
+                            Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                            const SizedBox(width: 12),
+                          ],
                           InkResponse(
                             radius: 20,
                             child: Tooltip(
@@ -1198,10 +1203,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                               _showStorageVolumeModal(context, provider);
                             },
                           ),
-                          if (isSelected) ...[
-                            const SizedBox(width: 12),
-                            Icon(Icons.check_circle, color: theme.colorScheme.primary),
-                          ],
                         ],
                       ),
                       onTap: () {
@@ -1388,11 +1389,15 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         // No button padding: lines up with the ✓ / 🔗 icons above
                         // A bare icon (an M3 IconButton keeps a 40 px minimum size and
                         // centers the icon in it, which pushed ⏏ left of ✓ / 🔗)
-                        // ⏏ left of the ✓ for the connection being browsed, so ✓ stays
-                        // in the ✓ column of the volumes above (like a shortcut's 🗑)
+                        // ✓ for the connection being browsed, left of ⏏ (as for the
+                        // picked folders above)
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (RemotePaths.connId(provider.rootPath) == conn.id) ...[
+                              Icon(Icons.check_circle, color: theme.colorScheme.primary),
+                              const SizedBox(width: 12),
+                            ],
                             InkResponse(
                               radius: 20,
                               child: Tooltip(
@@ -1409,10 +1414,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                                 _showStorageVolumeModal(context, provider);
                               },
                             ),
-                            if (RemotePaths.connId(provider.rootPath) == conn.id) ...[
-                              const SizedBox(width: 12),
-                              Icon(Icons.check_circle, color: theme.colorScheme.primary),
-                            ],
                           ],
                         ),
                         onTap: () {

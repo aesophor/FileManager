@@ -22,9 +22,22 @@ Future<bool> addSafFolder(BuildContext context) async {
     final String uri = map['uri'] as String;
     final String name = map['name'] as String;
 
-    // Already added (the same folder picked again): not listed twice
-    final existing = NetworkConnectionsService.getConnections().where((c) => c.type == 'saf' && c.rootPath == uri).firstOrNull;
+    // Already added (the same folder picked again, also through another
+    // picker root: "Documents" vs Internal storage › Documents): not listed
+    // twice. Compared by address, else by where its files really are
+    final picked = NetworkConnectionModel(
+        id: '', name: name, type: 'saf', host: '', port: 0, username: '', password: '', rootPath: uri, protocol: 'saf');
+    final pickedAt = picked.hostLabel;
+    final existing = NetworkConnectionsService.getConnections()
+        .where((c) => c.type == 'saf' && (c.rootPath == uri || (pickedAt.startsWith('/') && c.hostLabel == pickedAt)))
+        .firstOrNull;
     if (existing != null) {
+      // A different address: the access just granted for it isn't needed
+      if (!NetworkConnectionsService.getConnections().any((c) => c.type == 'saf' && c.rootPath == uri)) {
+        try {
+          await safChannel.invokeMethod('releasePermission', {'rootUri': uri});
+        } catch (_) {}
+      }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(

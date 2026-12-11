@@ -31,11 +31,22 @@ class ConflictDialog extends StatefulWidget {
   final File sourceFile;
   final File destFile;
 
+  /// Network / SAF items (no local file to read): their size and time, the
+  /// name Keep both gives, and whether Replace is offered (not for folders)
+  final ({int size, DateTime modified})? sourceInfo;
+  final ({int size, DateTime modified})? destInfo;
+  final String? keepBothName;
+  final bool allowReplace;
+
   const ConflictDialog({
     super.key,
     required this.fileName,
     required this.sourceFile,
     required this.destFile,
+    this.sourceInfo,
+    this.destInfo,
+    this.keepBothName,
+    this.allowReplace = true,
   });
 
   static Future<ConflictDialogResponse?> show(
@@ -43,6 +54,10 @@ class ConflictDialog extends StatefulWidget {
     required String fileName,
     required File sourceFile,
     required File destFile,
+    ({int size, DateTime modified})? sourceInfo,
+    ({int size, DateTime modified})? destInfo,
+    String? keepBothName,
+    bool allowReplace = true,
   }) {
     return showDialog<ConflictDialogResponse>(
       context: context,
@@ -51,6 +66,10 @@ class ConflictDialog extends StatefulWidget {
         fileName: fileName,
         sourceFile: sourceFile,
         destFile: destFile,
+        sourceInfo: sourceInfo,
+        destInfo: destInfo,
+        keepBothName: keepBothName,
+        allowReplace: allowReplace,
       ),
     );
   }
@@ -61,8 +80,8 @@ class ConflictDialog extends StatefulWidget {
 
 class _ConflictDialogState extends State<ConflictDialog> {
   bool _applyToAll = false;
-  late final FileStat _sourceStat;
-  late final FileStat _destStat;
+  late final ({int size, DateTime modified}) _sourceStat;
+  late final ({int size, DateTime modified}) _destStat;
   bool _statsLoaded = false;
 
   @override
@@ -73,8 +92,15 @@ class _ConflictDialogState extends State<ConflictDialog> {
 
   Future<void> _loadStats() async {
     try {
-      final srcStat = await widget.sourceFile.stat();
-      final dstStat = await widget.destFile.stat();
+      Future<({int size, DateTime modified})> info(File f, ({int size, DateTime modified})? given) async {
+        if (given != null) return given;
+        final st = await f.stat();
+        if (st.type == FileSystemEntityType.notFound) throw FileSystemException('not found', f.path);
+        return (size: st.size, modified: st.modified);
+      }
+
+      final srcStat = await info(widget.sourceFile, widget.sourceInfo);
+      final dstStat = await info(widget.destFile, widget.destInfo);
       if (mounted) {
         setState(() {
           _sourceStat = srcStat;
@@ -106,6 +132,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
 
   /// The name "Keep both" will give the new copy: "name (1).ext", like the paste does.
   String _keepBothName() {
+    if (widget.keepBothName != null) return widget.keepBothName!;
     final dest = widget.destFile.path;
     final isDir = FileSystemEntity.isDirectorySync(dest);
     final dir = p.dirname(dest);
@@ -179,14 +206,16 @@ class _ConflictDialogState extends State<ConflictDialog> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: ChoiceButton(
-                      selected: _choice == ConflictResult.overwrite,
-                      onTap: () => setState(() => _choice = ConflictResult.overwrite),
-                      child: const Text('Replace'),
+                  if (widget.allowReplace) ...[
+                    Expanded(
+                      child: ChoiceButton(
+                        selected: _choice == ConflictResult.overwrite,
+                        onTap: () => setState(() => _choice = ConflictResult.overwrite),
+                        child: const Text('Replace'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: ChoiceButton(
                       selected: _choice == ConflictResult.keepBoth,

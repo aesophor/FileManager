@@ -2431,7 +2431,7 @@ class FileManagerProvider extends ChangeNotifier {
       final cut = isCut;
       if (!dropped && (clearAfterPaste || cut)) clearClipboard();
       final run = _TransferRun(hideable: true, isCut: cut);
-      final ok = await _transferRemote(sources, target, isCut: cut, use: run);
+      final ok = await _transferRemote(sources, target, isCut: cut, use: run, ask: context);
       await _finishArchiveCut(sources, archiveForCut, archiveItemsForCut);
       await loadDirectory(currentPath, showLoading: false);
       // (Also if brought back from the upload queue since: the caller's
@@ -4154,6 +4154,14 @@ class FileManagerProvider extends ChangeNotifier {
       final c = '$base ($i)$ext';
       if (!taken(c)) return c;
     }
+  }
+
+  /// Puts network file [copy] in place of [target] (same folder): [target]
+  /// is deleted, [copy] renamed to its name.
+  Future<void> _replaceOnServer(String copy, String target, {Future<void>? abort}) async {
+    await _remote(target, (c, rp) => c.delete(rp, false), abort: abort);
+    // (Also marks a local cache file of the old [target] as replaced)
+    await _renameOnServer(copy, target, abort: abort);
   }
 
   /// Paths for a folder's items on phone storage: refused characters replaced,
@@ -6004,6 +6012,7 @@ class FileManagerProvider extends ChangeNotifier {
       bool? hideable,
       bool startHidden = false,
       bool dialog = true,
+      BuildContext? ask,
       _TransferRun? use}) async {
     final visible = !startHidden && dialog;
     // (Started hidden: Cancel just pressed in another operation's dialog stays)
@@ -6033,8 +6042,17 @@ class FileManagerProvider extends ChangeNotifier {
     final abort = run.aborted;
     try {
       final tempDir = (await getTemporaryDirectory()).path;
-      final existing = await _namesIn(destDir, abort: abort);
+      // Into an Android folder (SAF): a name already there is asked about, as
+      // in a local paste ([ask]: the screen to ask on). [inDest]: what's there
+      final inDest = ask != null && RemotePaths.connectionFor(destDir)?.type == 'saf'
+          ? await _listRemote(destDir, abort: abort)
+          : null;
+      final existing =
+          inDest == null ? await _namesIn(destDir, abort: abort) : inDest.map((e) => e.name.toLowerCase()).toSet();
       final toPhone = !RemotePaths.isRemote(destDir) && FileUtils.isPhoneStorage(destDir);
+      // "Apply to all" answers: [forAll], and [forAllKept] for the items
+      // Replace isn't offered for once [forAll] is Replace
+      ConflictResult? forAll, forAllKept;
       final jobs = <_TransferJob>[];
       var totalBytes = 0;
 
@@ -6051,8 +6069,68 @@ class FileManagerProvider extends ChangeNotifier {
         final srcRemote = RemotePaths.isRemote(src);
         final isDir = srcRemote ? _isKnownRemoteDir(src) : FileSystemEntity.isDirectorySync(src);
         // (Phone storage refuses some characters a server allows, e.g. ":")
-        final destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(name) : name, isDir,
-            asCopy: sameFolder && !isCut);
+        final wanted = toPhone ? FileUtils.storageSafeName(name) : name;
+        var destName = _uniqueName(existing, wanted, isDir, asCopy: sameFolder && !isCut);
+        // Replace: copied beside it first, then put in its place (a failed
+        // copy loses nothing)
+        String? replaces;
+        // The item of that name there (its own spelling: storage that ignores
+        // case). Not one this paste is only about to put there: kept both
+        final there = inDest == null || sameFolder
+            ? null
+            : inDest.where((f) => f.name == wanted).firstOrNull ??
+                inDest.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull;
+        if (ask != null && there != null) {
+          // (A file over a file only: folders can't be merged safely over SAF)
+          final canReplace = !isDir && !there.isDirectory;
+          final kept = forAll == ConflictResult.overwrite && !canReplace;
+          var choice = kept ? forAllKept : forAll;
+          String? customName;
+          if (choice == null) {
+            // Nobody to ask (hidden, and the screen it started from is gone)
+            if (!ask.mounted) throw Exception('"$name" already exists there');
+            final known = srcRemote ? _remoteInfo[src] : null;
+            final response = await ConflictDialog.show(
+              ask,
+              fileName: there.name,
+              sourceFile: File(src),
+              destFile: File(there.path),
+              // (A local source: read by the dialog itself)
+              sourceInfo: srcRemote
+                  ? (size: known?.size ?? 0, modified: known?.modified ?? DateTime.fromMillisecondsSinceEpoch(0))
+                  : null,
+              destInfo: (size: there.size, modified: there.modified),
+              keepBothName: destName,
+              allowReplace: canReplace,
+            );
+            choice = response?.result ?? ConflictResult.cancel;
+            customName = response?.customName;
+            if (response != null &&
+                response.applyToAll &&
+                choice != ConflictResult.rename &&
+                choice != ConflictResult.cancel) {
+              if (kept) {
+                forAllKept = choice;
+              } else {
+                forAll = choice;
+              }
+            }
+          }
+          if (choice == ConflictResult.cancel) {
+            run.cancelled = true; // the user's choice: no "failed" notification
+            throw Exception('Cancelled');
+          }
+          if (choice == ConflictResult.skip) continue;
+          if (choice == ConflictResult.rename && customName != null) {
+            if (!isSafeRemoteName(customName)) {
+              errors.add('$name: "$customName" can\'t be used as a name');
+              continue;
+            }
+            destName = _uniqueName(existing, customName, isDir);
+          } else if (choice == ConflictResult.overwrite && canReplace) {
+            replaces = there.path;
+          }
+        }
         existing.add(destName.toLowerCase());
         final dest = p.join(destDir, destName);
 
@@ -6064,6 +6142,7 @@ class FileManagerProvider extends ChangeNotifier {
             _sameSmbShareOrNotSmb(src, destDir)) {
           try {
             await _renameOnServer(src, dest, abort: abort);
+            if (replaces != null) await _replaceOnServer(dest, replaces, abort: abort);
             moved++;
             continue;
           } catch (e) {
@@ -6077,7 +6156,7 @@ class FileManagerProvider extends ChangeNotifier {
           }
         }
 
-        final job = _TransferJob(src, dest, isDir);
+        final job = _TransferJob(src, dest, isDir)..replaces = replaces;
         try {
           if (isDir) {
             await _walk(src, '', job.items, abort: abort, forMove: isCut);
@@ -6195,6 +6274,12 @@ class FileManagerProvider extends ChangeNotifier {
           if (failed.isNotEmpty) {
             // (A move keeps its original: nothing of it is deleted)
             throw Exception('${failed.length} of ${job.items.length} items not copied, e.g. $firstError');
+          }
+          // Replace: the copy is complete; the old file goes, the copy takes its name
+          final replaced = job.replaces;
+          if (replaced != null) {
+            await _replaceOnServer(job.dest, replaced, abort: abort);
+            job.dest = replaced;
           }
           if (isCut) {
             // The original goes only if everything in it is now at the
@@ -6900,8 +6985,11 @@ class _TransferItem {
 
 class _TransferJob {
   final String src;
-  final String dest;
+  String dest;
   final bool isDir;
+
+  /// Replace chosen: the file this one's copy then takes the place of
+  String? replaces;
   final List<_TransferItem> items = [];
 
   /// Into phone storage: each item's path there (rel → rel with the

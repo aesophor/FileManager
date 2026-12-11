@@ -168,17 +168,6 @@
                 android:resource="@xml/cache_file_paths" />
         </provider>
 
-        <provider
-            android:name=".NFileDocumentsProvider"
-            android:authorities="dev.aesophor.filemanager.documents"
-            android:exported="true"
-            android:grantUriPermissions="true"
-            android:permission="android.permission.MANAGE_DOCUMENTS">
-            <intent-filter>
-                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-            </intent-filter>
-        </provider>
-
     </application>
     <!-- Package visibility queries for Android 11+ -->
     <queries>

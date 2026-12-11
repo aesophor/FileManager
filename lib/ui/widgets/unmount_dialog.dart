@@ -29,7 +29,11 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
       title: conn.type == 'saf'
           ? DialogHeader(
               title: 'Remove "${conn.displayName}"?',
-              subtitle: 'This only removes the shortcut. The folder itself will remain in the storage.',
+              subtitle: 'This only removes the shortcut. The folder itself will remain in the storage.'
+                  // (A cloud app's folder: edits not uploaded yet, as for a server)
+                  '${unsent == 0 ? '' : '\n\n$unsent changed file${unsent == 1 ? '' : 's'} not uploaded yet '
+                      '${unsent == 1 ? 'stays' : 'stay'} on this phone: save or discard '
+                      '${unsent == 1 ? 'it' : 'them'} in Settings › Remote File Cache › Unsent Changes.'}',
               subtitleMaxLines: null)
           : DialogHeader(
               title: 'Unmount "${conn.displayName}"?',

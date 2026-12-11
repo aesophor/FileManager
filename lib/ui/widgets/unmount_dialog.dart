@@ -47,6 +47,9 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
         FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
           style: FilledButton.styleFrom(
+            // (Remove: red, as Delete's)
+            backgroundColor: conn.type == 'saf' ? Colors.red : null,
+            foregroundColor: conn.type == 'saf' ? Colors.white : null,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: Text(conn.type == 'saf' ? 'Remove' : 'Unmount'),

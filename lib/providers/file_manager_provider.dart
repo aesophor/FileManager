@@ -4247,7 +4247,14 @@ class FileManagerProvider extends ChangeNotifier {
       // A picked folder: written over in place (its app may not rename, and
       // delete first would then lose the old file with the new one stuck
       // under the copy's name)
-      await _remote(target, (c, rp) => (c as SafRemoteClient).overwrite(RemotePaths.remotePath(copy), rp), abort: abort);
+      try {
+        await _remote(target, (c, rp) => (c as SafRemoteClient).overwrite(RemotePaths.remotePath(copy), rp), abort: abort);
+      } catch (e) {
+        if (e.toString().contains('Cancelled')) rethrow;
+        // Says where the full new version is (the old file may be cut short)
+        throw Exception('"${p.basename(target)}" couldn\'t be replaced (${_errorText(e)}); '
+            'the new version is "${p.basename(copy)}" beside it');
+      }
       final bases = await _bases();
       _replacedOnServer([for (final e in bases.entries) if (e.value.remotePath == target) e.key], bases);
       return;

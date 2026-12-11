@@ -249,8 +249,9 @@ class SafRemoteClient implements RemoteClient {
   Future<void> overwrite(String from, String to) async {
     final src = await documentUri(from);
     final dest = await documentUri(to);
-    await _channel.invokeMethod('overwriteDocument', {'rootUri': rootUri, 'srcUri': src, 'destUri': dest});
-    _forget(from);
+    final removed = await _channel.invokeMethod<bool>('overwriteDocument', {'rootUri': rootUri, 'srcUri': src, 'destUri': dest});
+    // (Not removed: it stays listed, a leftover copy beside the file)
+    if (removed != false) _forget(from);
   }
 
   /// File [path]'s contents, read in place (no copy).

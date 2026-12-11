@@ -857,10 +857,14 @@ class MainActivity : FlutterFragmentActivity() {
                                 }
                             }
                             if (expected > 0 && copied < expected) {
-                                throw IllegalStateException("Wrote $copied of $expected bytes; the new version was kept beside it")
+                                throw IllegalStateException("wrote $copied of $expected bytes")
                             }
-                            DocumentsContract.deleteDocument(contentResolver, src)
-                            runOnUiThread { result.success(true) }
+                            // Replaced. The copy that couldn't be removed only stays
+                            // beside it (false), the replace still counts as done
+                            val removed = try {
+                                DocumentsContract.deleteDocument(contentResolver, src)
+                            } catch (_: Exception) { false }
+                            runOnUiThread { result.success(removed) }
                         } catch (e: Throwable) {
                             runOnUiThread { result.error("OVERWRITE_ERROR", e.message, null) }
                         }

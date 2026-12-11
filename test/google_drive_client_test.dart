@@ -442,11 +442,14 @@ void main() {
     addTearDown(() => GoogleDriveClient.forgetNodes('gdoc'));
     await c.connect();
     drive.items['doc1']!['quotaBytesUsed'] = '1234'; // (no size: Drive gives none for many Docs)
+    drive.items['sl1']!['size'] = 0; // (or 0)
+    drive.items['sl1']!['quotaBytesUsed'] = '99';
     final listed = await c.listDirectory('/g');
     final names = listed.map((e) => e.name).toSet();
     expect(names, {'notes.gdoc', 'budget.gsheet', 'talk.gslides'});
     expect(listed.firstWhere((e) => e.name == 'notes.gdoc').size, 1234);
     expect(listed.firstWhere((e) => e.name == 'budget.gsheet').size, 0); // neither: 0
+    expect(listed.firstWhere((e) => e.name == 'talk.gslides').size, 99);
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/notes.gdoc'), 'notes.docx');
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/budget.gsheet'), 'budget.xlsx');
     expect(GoogleDriveClient.exportNameOf('gdoc', '/g/talk.gslides'), 'talk.pptx');

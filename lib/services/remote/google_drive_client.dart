@@ -380,11 +380,11 @@ class GoogleDriveClient implements RemoteClient {
     return out;
   }
 
-  /// A listed item's size. Drive often gives none for a Google Docs file:
+  /// A listed item's size. Drive often gives none (or 0) for a Google Docs file:
   /// then the storage it uses (quotaBytesUsed), if Drive gives that.
   static int? _listedSize(Map<String, dynamic> f) {
     final size = int.tryParse('${f['size']}');
-    if (size != null || !_exports.containsKey(f['mimeType'])) return size;
+    if ((size ?? 0) > 0 || !_exports.containsKey(f['mimeType'])) return size;
     final used = int.tryParse('${f['quotaBytesUsed']}');
     return used != null && used > 0 ? used : null;
   }

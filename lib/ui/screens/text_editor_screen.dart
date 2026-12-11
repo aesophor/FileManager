@@ -345,9 +345,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       if (mounted) {
         final why = e is FormatException ? 'it isn\'t UTF-8 text' : '$e';
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Can\'t open "${p.basename(widget.filePath)}": $why')));
-        // Nothing loaded: an empty editor's Save would empty the file (only
-        // if it's still on top: Back may already have closed it)
-        if (ModalRoute.of(context)?.isCurrent ?? false) Navigator.of(context).pop();
+        // Nothing loaded: an empty editor's Save would empty the file. The
+        // editor's own screen is closed (its menu may be on top), and Save
+        // stays off meanwhile
+        _loadFailed = true;
+        final route = ModalRoute.of(context);
+        if (route != null && route.isActive) Navigator.of(context).removeRoute(route);
         return;
       }
     } finally {
@@ -380,7 +383,12 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
     return false;
   }
 
+  /// The file couldn't be read: nothing to save over it.
+  bool _loadFailed = false;
+
   Future<void> _saveFile() async {
+    // (Still loading, or the load failed: the text isn't the file's)
+    if (_isLoading || _loadFailed) return;
     setState(() => _isSaving = true);
     try {
       final provider = context.read<FileManagerProvider>();

@@ -4258,7 +4258,7 @@ class FileManagerProvider extends ChangeNotifier {
       try {
         await _remote(target, (c, rp) => (c as SafRemoteClient).overwrite(RemotePaths.remotePath(copy), rp), abort: abort);
       } catch (e) {
-        if (e.toString().contains('Cancelled')) rethrow;
+        if (e is RemoteCancelledException) rethrow;
         // Says where the full new version is (the old file may be cut short)
         throw Exception('"${p.basename(target)}" couldn\'t be replaced (${_errorText(e)}); '
             'the new version is "${p.basename(copy)}" beside it');

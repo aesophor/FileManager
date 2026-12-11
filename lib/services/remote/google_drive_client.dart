@@ -122,6 +122,10 @@ class GoogleDriveClient implements RemoteClient {
     return name.substring(0, name.length - export.shown.length) + export.ext;
   }
 
+  /// By the name only: "Notes.gdoc" → "Google Document"; null for other names.
+  static String? typeNameFor(String name) =>
+      _exports.values.where((e) => name.toLowerCase().endsWith(e.shown)).firstOrNull?.type;
+
   /// By the name only: "Notes.gdoc" → "Notes.docx"; null for other names.
   static String? exportNameFor(String name) {
     final export = _exports.values.where((e) => name.toLowerCase().endsWith(e.shown)).firstOrNull;
@@ -195,26 +199,29 @@ class GoogleDriveClient implements RemoteClient {
 
   /// Google-native type → its export ([mime], [ext]), the extension added to
   /// its name in a listing ([shown]) and its page on docs.google.com ([web]).
-  static const _exports = <String, ({String mime, String ext, String shown, String web})>{
+  static const _exports = <String, ({String mime, String ext, String shown, String web, String type})>{
     'application/vnd.google-apps.document': (
       mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       ext: '.docx',
       shown: '.gdoc',
       web: 'document',
+      type: 'Google Document',
     ),
     'application/vnd.google-apps.spreadsheet': (
       mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       ext: '.xlsx',
       shown: '.gsheet',
       web: 'spreadsheets',
+      type: 'Google Spreadsheet',
     ),
     'application/vnd.google-apps.presentation': (
       mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       ext: '.pptx',
       shown: '.gslides',
       web: 'presentation',
+      type: 'Google Presentation',
     ),
-    'application/vnd.google-apps.drawing': (mime: 'image/png', ext: '.png', shown: '.gdraw', web: 'drawings'),
+    'application/vnd.google-apps.drawing': (mime: 'image/png', ext: '.png', shown: '.gdraw', web: 'drawings', type: 'Google Drawing'),
   };
 
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);

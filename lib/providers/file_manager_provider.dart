@@ -5232,6 +5232,10 @@ class FileManagerProvider extends ChangeNotifier {
     return conn != null && conn.type == 'GDrive' && GoogleDriveClient.cachedIsExport(conn.id, RemotePaths.remotePath(path));
   }
 
+  /// Google Docs file [path]'s type ("Google Document"); null for any other file.
+  static String? googleTypeOf(String path) =>
+      _driveIsExport(path) ? GoogleDriveClient.typeNameFor(p.basename(path)) : null;
+
   /// [size] of file [path] as shown: "—" for a Google Docs file Drive gives
   /// no size for (0 would look like an empty file).
   static String sizeText(String path, int size, int decimals) =>

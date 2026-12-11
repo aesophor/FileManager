@@ -38,7 +38,9 @@ class RemoteInfoDialog extends StatelessWidget {
         InfoRow(label: 'Path', value: RemotePaths.display(item.path), copyable: true),
         InfoRow(
           label: 'Type',
-          value: item.isDirectory ? 'Folder' : (lookupMimeType(item.name) ?? (p.extension(item.name).isEmpty ? 'File' : p.extension(item.name).substring(1).toUpperCase())),
+          value: item.isDirectory
+              ? 'Folder'
+              : FileManagerProvider.googleTypeOf(item.path) ?? (lookupMimeType(item.name) ?? (p.extension(item.name).isEmpty ? 'File' : p.extension(item.name).substring(1).toUpperCase())),
         ),
         if (item.isDirectory)
           FutureBuilder<int>(
@@ -52,7 +54,7 @@ class RemoteInfoDialog extends StatelessWidget {
           InfoRow(
             label: 'Size',
             value: FileManagerProvider.sizeText(item.path, item.size, 2) == '—'
-                ? '— (Google Drive gives no size for this file)'
+                ? 'Google Drive reports no size for this file'
                 : '${FileUtils.formatBytes(item.size, 2)} (${item.size} bytes)',
           ),
         InfoRow(label: 'Modified', value: FileUtils.formatDate(item.modified)),

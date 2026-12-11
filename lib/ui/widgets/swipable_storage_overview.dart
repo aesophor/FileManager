@@ -405,14 +405,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     // Colors: Settings > Appearance > Storage Card Colors, else the built-in look
     final folder = vol.safConn;
     // A picked folder takes the colors of the storage it's on
-    // (Another app's storage, e.g. Termux: in the internal storage)
-    final home = folder == null
-        ? vol
-        : RemotePaths.isRemote(vol.path)
-            ? provider.storageVolumes.where((s) => s.isInternal).firstOrNull
-            : provider.storageVolumes
-                .where((s) => vol.path == s.path || vol.path.startsWith('${s.path}/'))
-                .firstOrNull;
+    final home = folder == null ? vol : provider.driveOf(vol);
     final kind = home == null
         ? 'sd'
         : home.isInternal ? 'internal' : (home.isUsb ? 'usb' : 'sd');

@@ -3903,16 +3903,34 @@ class FileManagerProvider extends ChangeNotifier {
     return labels[authority] = (label == null || label.trim().isEmpty) ? null : label;
   }
 
-  /// Usage of the storage each local SAF folder is on. Another app's storage
-  /// (Termux) is in this phone's internal storage: its usage.
+  /// The drive a picked folder's files are on: its own path's drive; for one
+  /// reached through Android, the drive its address names (a phone-storage
+  /// folder: "primary:…" internal, "F929-FA97:…" that card), else (another
+  /// app's storage, e.g. Termux) the internal storage. Null if unknown.
+  StorageVolume? driveOf(StorageVolume v) {
+    if (!RemotePaths.isRemote(v.path)) {
+      StorageVolume? best;
+      for (final s in _storageVolumes) {
+        if ((v.path == s.path || v.path.startsWith('${s.path}/')) && (best == null || s.path.length > best.path.length)) best = s;
+      }
+      return best;
+    }
+    final real = v.safConn?.hostLabel ?? '';
+    if (real.startsWith('/storage/') && !real.startsWith('/storage/emulated/')) {
+      final id = real.split('/')[2];
+      return _storageVolumes.where((s) => !s.isInternal && p.basename(s.path) == id).firstOrNull;
+    }
+    return _storageVolumes.where((s) => s.isInternal).firstOrNull;
+  }
+
+  /// Usage of the storage each local SAF folder is on (one reached through
+  /// Android: its drive's, see [driveOf]).
   Future<void> _refreshFolderSpace() async {
-    final internal = _storageVolumes.where((s) => s.isInternal).firstOrNull;
     for (final v in _folderVolumes) {
       if (RemotePaths.isRemote(v.path)) {
-        if (internal != null) {
-          v.totalBytes = internal.totalBytes;
-          v.usedBytes = internal.usedBytes;
-        }
+        final drive = driveOf(v);
+        v.totalBytes = drive?.totalBytes ?? 0;
+        v.usedBytes = drive?.usedBytes ?? 0;
         continue;
       }
       try {

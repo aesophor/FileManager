@@ -4271,8 +4271,10 @@ class FileManagerProvider extends ChangeNotifier {
   /// Unique name in a folder: "name (1).ext", or "name (copy).ext" for a copy into
   /// the same folder (same scheme as local paste). [existing] holds lower-cased
   /// names: SMB shares and Android shared storage ignore letter case.
-  String _uniqueName(Set<String> existing, String name, bool isDir, {bool asCopy = false}) {
-    bool taken(String n) => existing.contains(n.toLowerCase());
+  /// [exact]: [existing] holds the names as spelled (a folder that tells
+  /// "README" from "readme"); else lower-cased.
+  String _uniqueName(Set<String> existing, String name, bool isDir, {bool asCopy = false, bool exact = false}) {
+    bool taken(String n) => existing.contains(exact ? n : n.toLowerCase());
     final ext = isDir ? '' : p.extension(name);
     final base = isDir ? name : p.basenameWithoutExtension(name);
     if (asCopy) {
@@ -4316,7 +4318,15 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Paths for a folder's items on phone storage: refused characters replaced,
   /// and names that then clash ("a:b" and "a_b") numbered like a paste.
-  Map<String, String> _destRels(String src, List<_TransferItem> items, {required bool toPhone}) {
+  Future<Map<String, String>> _destRels(String src, List<_TransferItem> items,
+      {required bool toPhone, bool exact = false, Future<void>? abort}) async {
+    // Google Docs files' export names, looked up first (naming below is sync)
+    final exported = <String, String>{};
+    for (final i in items) {
+      if (i.isDir) continue;
+      final n = await _exportNameChecked(p.join(src, i.rel), abort: abort);
+      if (n != null) exported[i.rel] = n;
+    }
     final out = <String, String>{};
     final taken = <String, Set<String>>{}; // destination folder → lower-cased names
     final isDir = {for (final i in items) i.rel: i.isDir};
@@ -4328,10 +4338,10 @@ class FileManagerProvider extends ChangeNotifier {
       final names = taken.putIfAbsent(safeParent, () => {});
       var wanted = p.basename(rel);
       // (A Google Docs file: its export, "Notes.gdoc" → "Notes.docx")
-      if (!(isDir[rel] ?? true)) wanted = _exportNameOf(p.join(src, rel)) ?? wanted;
+      if (!(isDir[rel] ?? true)) wanted = exported[rel] ?? wanted;
       if (toPhone) wanted = FileUtils.storageSafeName(wanted);
-      final name = _uniqueName(names, wanted, isDir[rel] ?? true);
-      names.add(name.toLowerCase());
+      final name = _uniqueName(names, wanted, isDir[rel] ?? true, exact: exact);
+      names.add(exact ? name : name.toLowerCase());
       return out[rel] = safeParent.isEmpty ? name : p.join(safeParent, name);
     }
 
@@ -5273,12 +5283,41 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Google Docs file [path]'s type ("Google Docs"); null for any other file.
   static String? googleTypeOf(String path) =>
-      _driveIsExport(path) ? GoogleDriveClient.typeNameFor(p.basename(path)) : null;
+      _shownAsExport(path) ? GoogleDriveClient.typeNameFor(p.basename(path)) : null;
+
+  /// (As shown: also when Drive's cache was just emptied, by its name)
+  static bool _shownAsExport(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    return conn != null && conn.type == 'GDrive' && GoogleDriveClient.shownAsExport(conn.id, RemotePaths.remotePath(path));
+  }
+
+  /// Where [path] really is on this phone: a local path as is, an item of a
+  /// picked folder whose app names files by path (Termux) under that path;
+  /// null when unknown.
+  static String? _physicalPath(String path) {
+    if (!RemotePaths.isRemote(path)) return path;
+    if (!RemotePaths.isOnPhone(path)) return null;
+    final real = RemotePaths.connectionFor(path)?.safRealPath;
+    if (real == null) return null;
+    final rel = RemotePaths.remotePath(path);
+    return rel == '/' ? real : p.join(real, rel.substring(1));
+  }
+
+  /// Like [_exportNameOf], but an item Drive's cache doesn't know (emptied)
+  /// is looked up first: a real file named "x.gdoc" keeps its name.
+  Future<String?> _exportNameChecked(String path, {Future<void>? abort}) async {
+    final name = _exportNameOf(path);
+    if (name == null) return null;
+    final conn = RemotePaths.connectionFor(path)!;
+    if (GoogleDriveClient.cachedIdOf(conn.id, RemotePaths.remotePath(path)) != null) return name;
+    final url = await _remote(path, (c, rp) => (c as GoogleDriveClient).webUrl(rp), abort: abort);
+    return url != null ? name : null;
+  }
 
   /// [size] of file [path] as shown: "—" for a Google Docs file Drive gives
   /// no size for (0 would look like an empty file).
   static String sizeText(String path, int size, int decimals) =>
-      size == 0 && _driveIsExport(path) ? '—' : FileUtils.formatBytes(size, decimals);
+      size == 0 && _shownAsExport(path) ? '—' : FileUtils.formatBytes(size, decimals);
 
   static bool _driveExportCurrent(String path, _CacheBase? b, String local, int size, DateTime? modified) {
     final conn = RemotePaths.connectionFor(path);
@@ -6265,13 +6304,33 @@ class FileManagerProvider extends ChangeNotifier {
       // storage); an app's storage (Termux) tells "README" from "readme"
       final destIgnoresCase =
           Uri.tryParse(RemotePaths.connectionFor(destDir)?.rootPath ?? '')?.authority == 'com.android.externalstorage.documents';
+      // (Such a folder: "README" goes in beside "readme", not as "README (1)")
+      // (Only where its files are known to be outside shared storage, e.g.
+      // Termux's /data/data/...: shared storage ignores case whatever the app)
+      final destReal = RemotePaths.connectionFor(destDir)?.safRealPath;
+      final exactCase = inDest != null &&
+          !destIgnoresCase &&
+          destReal != null &&
+          !destReal.startsWith('/storage/') &&
+          !destReal.startsWith('/sdcard') &&
+          !destReal.startsWith('/mnt/');
+      if (exactCase) {
+        existing
+          ..clear()
+          ..addAll(inDest.map((e) => e.name));
+      }
       final jobs = <_TransferJob>[];
       var totalBytes = 0;
 
       for (final src in sources) {
         if (run.cancelled) throw Exception('Cancelled'); // not the items left
         final name = p.basename(src);
-        if (src == destDir || destDir.startsWith('$src/')) {
+        // (Also through two picked folders reaching the same place: Termux
+        // "~" and "~/proj")
+        final srcAt = _physicalPath(src), destAt = _physicalPath(destDir);
+        if (src == destDir ||
+            destDir.startsWith('$src/') ||
+            (srcAt != null && destAt != null && (srcAt == destAt || destAt.startsWith('$srcAt/')))) {
           errors.add('$name: cannot copy a folder into itself');
           continue;
         }
@@ -6287,10 +6346,20 @@ class FileManagerProvider extends ChangeNotifier {
             RemotePaths.connId(src) == RemotePaths.connId(destDir) &&
             _sameSmbShareOrNotSmb(src, destDir);
         // (A Google Docs file copied: its export, "Notes.gdoc" → "Notes.docx")
-        final copied = srcRemote && !isDir && !renameHere ? _exportNameOf(src) ?? name : name;
+        String copied = name;
+        if (srcRemote && !isDir && !renameHere) {
+          try {
+            copied = await _exportNameChecked(src, abort: abort) ?? name;
+          } catch (e) {
+            // (This item only: gone on Drive, offline)
+            if (run.cancelled) rethrow;
+            errors.add('$name: ${_errorText(e)}');
+            continue;
+          }
+        }
         // (Phone storage refuses some characters a server allows, e.g. ":")
         final wanted = toPhone ? FileUtils.storageSafeName(copied) : copied;
-        var destName = _uniqueName(existing, wanted, isDir, asCopy: sameFolder && !isCut);
+        var destName = _uniqueName(existing, wanted, isDir, asCopy: sameFolder && !isCut, exact: exactCase);
         // Replace: copied beside it first, then put in its place (a failed
         // copy loses nothing)
         String? replaces;
@@ -6364,13 +6433,24 @@ class FileManagerProvider extends ChangeNotifier {
               errors.add('$name: "$customName" can\'t be used as a name');
               continue;
             }
-            destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(customName) : customName, isDir);
+            destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(customName) : customName, isDir,
+                exact: exactCase);
           } else if (choice == ConflictResult.overwrite && canReplace) {
+            // Moved onto itself (two picked folders reaching the same one):
+            // already there. (Replaced, the move would then delete it)
+            if (isCut && OnPhoneFiles.handles(src) && OnPhoneFiles.handles(there.path)) {
+              final id = await OnPhoneFiles.fileId(src);
+              if (id != null && id == await OnPhoneFiles.fileId(there.path)) {
+                run.doneInline.add(src);
+                moved++;
+                continue;
+              }
+            }
             replaces = there.path;
             claimed.add(there.path);
           }
         }
-        existing.add(destName.toLowerCase());
+        existing.add(exactCase ? destName : destName.toLowerCase());
         final dest = p.join(destDir, destName);
         landed?[src] = dest;
 
@@ -6408,8 +6488,14 @@ class FileManagerProvider extends ChangeNotifier {
           errors.add('$name: ${_errorText(e)}');
           continue;
         }
-        if (isDir && (toPhone || (srcRemote && RemotePaths.connectionFor(src)?.type == 'GDrive'))) {
-          job.safeRels = _destRels(src, job.items, toPhone: toPhone);
+        if (isDir && (toPhone || exactCase || (srcRemote && RemotePaths.connectionFor(src)?.type == 'GDrive'))) {
+          try {
+            job.safeRels = await _destRels(src, job.items, toPhone: toPhone, exact: exactCase, abort: abort);
+          } catch (e) {
+            if (run.cancelled) rethrow;
+            errors.add('$name: ${_errorText(e)}');
+            continue;
+          }
         }
         totalBytes += job.items.fold<int>(0, (a, b) => a + b.size);
         jobs.add(job);

@@ -140,7 +140,9 @@ class OpenWithService {
     final type = 'gdrive-${p.extension(path).toLowerCase().replaceAll('.', '')}';
     Future<void> export() async {
       final local = await provider.localPathFor(context, path);
-      if (local != null && context.mounted) await open(context, local, ask: true, infoPath: path);
+      // (A tap: the app remembered for the export's type opens it; Open with
+      // asks)
+      if (local != null && context.mounted) await open(context, local, ask: ask, infoPath: path);
     }
 
     if (!ask) {

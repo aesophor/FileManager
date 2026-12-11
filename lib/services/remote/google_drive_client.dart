@@ -140,6 +140,13 @@ class GoogleDriveClient implements RemoteClient {
     return web == null ? null : 'https://docs.google.com/$web/d/${node.id}/edit';
   }
 
+  /// Whether [path] is a Google Docs file as shown: known to that cache, or
+  /// (not known: emptied) by its name.
+  static bool shownAsExport(String cacheKey, String path) {
+    final mime = _sharedCaches[cacheKey]?.nodes[_norm(path)]?.mimeType;
+    return mime != null ? _exports.containsKey(mime) : typeNameFor(p.posix.basename(path)) != null;
+  }
+
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
   static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
 

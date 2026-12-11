@@ -2916,6 +2916,12 @@ class _AnimatedTitleButtonState extends State<_AnimatedTitleButton>
     // Network folder: the connection's name, e.g. "SMB (192.168.1.10)"
     final conn = RemotePaths.connectionFor(path);
     if (conn != null) return conn.displayName;
+    // Browsing a picked folder (its storage switcher row has the ✓): its title
+    for (final v in provider.folderVolumes) {
+      if (v.path == provider.rootPath && !provider.isDriveFolder(v) && (path == v.path || path.startsWith('${v.path}/'))) {
+        return v.name;
+      }
+    }
     StorageVolume? vol;
     for (final v in provider.storageVolumes) {
       if (path == v.path || path.startsWith('${v.path}/')) {

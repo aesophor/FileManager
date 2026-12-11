@@ -937,13 +937,23 @@ class MainActivity : FlutterFragmentActivity() {
                             val file = File(localPath)
                             file.parentFile?.mkdirs()
                             
-                            contentResolver.openInputStream(docUri)?.use { inputStream ->
+                            // (No stream: an error, never "done" with nothing written)
+                            (contentResolver.openInputStream(docUri) ?: throw IllegalStateException("Could not read the file")).use { inputStream ->
                                 FileOutputStream(file).use { outputStream ->
                                     inputStream.copyTo(outputStream)
                                 }
                             }
+                            // A short copy (the app's storage stopped midway) isn't done
+                            val expected = try {
+                                contentResolver.openFileDescriptor(docUri, "r")?.use { it.statSize } ?: -1L
+                            } catch (_: Exception) { -1L }
+                            if (expected >= 0 && file.length() != expected) {
+                                throw IllegalStateException("Copied ${file.length()} of $expected bytes")
+                            }
                             runOnUiThread { result.success(true) }
                         } catch (e: Exception) {
+                            // (Nothing half-written left behind)
+                            try { File(localPath).delete() } catch (_: Exception) {}
                             runOnUiThread { result.error("DOWNLOAD_ERROR", e.message, null) }
                         }
                     }

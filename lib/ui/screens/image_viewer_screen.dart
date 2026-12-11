@@ -452,6 +452,15 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
               onPageChanged: (index) {
                 setState(() {
                   _currentIndex = index;
+                  // Images read in place: only this one and its neighbours stay
+                  // in memory (swiping a folder of large photos)
+                  if (_inPlace.isNotEmpty) {
+                    final near = {
+                      for (var i = index - 1; i <= index + 1; i++)
+                        if (i >= 0 && i < _imageList.length) _imageList[i]
+                    };
+                    _inPlace.removeWhere((k, _) => !near.contains(k));
+                  }
                 });
                 _preloadAdjacent(index);
               },

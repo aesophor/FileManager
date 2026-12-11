@@ -177,7 +177,7 @@ class _GoogleDriveSetupScreenState extends State<GoogleDriveSetupScreen> {
         return;
       }
       if (!mounted) return;
-      _snack('Google Drive (${tokens.email}) added');
+      _snack('"Google Drive (${tokens.email})" added to Remote Storage');
       widget.onAdded();
     } on ByoAuthCancelled {
       // Cancel tapped: nothing to report

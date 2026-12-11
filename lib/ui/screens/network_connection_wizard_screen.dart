@@ -271,7 +271,7 @@ class _NetworkConnectionWizardScreenState extends State<NetworkConnectionWizardS
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '"${connection.displayName}" connected successfully!',
+                    '"${connection.displayName}" added to Remote Storage',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
                   ),

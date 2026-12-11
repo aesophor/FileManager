@@ -90,11 +90,18 @@ class NetworkConnectionModel {
 
   static bool _isCloudAuthority(String authority) => _cloudAuthorityPrefixes.any(authority.startsWith);
 
+  /// The provider's name in a tree URI, as written: Dart's Uri lowercases
+  /// it, but providers' names may have capitals ("…documentProvider").
+  static String safAuthority(String treeUri) {
+    final m = RegExp(r'^content://([^/]+)').firstMatch(treeUri);
+    return m?.group(1) ?? '';
+  }
+
   /// A SAF folder whose files are on this phone: listed and handled as local
   /// storage. A cloud app's SAF folder is remote storage, like a server.
   bool get onPhone {
     if (type != 'saf') return false;
-    final authority = Uri.tryParse(rootPath)?.authority ?? '';
+    final authority = safAuthority(rootPath);
     return authority.isNotEmpty && !_isCloudAuthority(authority);
   }
 

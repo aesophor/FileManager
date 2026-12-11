@@ -3886,7 +3886,7 @@ class FileManagerProvider extends ChangeNotifier {
   final Map<String, String?> _providerLabels = {};
 
   Future<String?> _providerLabel(String treeUri) async {
-    final authority = Uri.tryParse(treeUri)?.authority ?? '';
+    final authority = NetworkConnectionModel.safAuthority(treeUri);
     if (authority.isEmpty) return null;
     if (_providerLabels.containsKey(authority)) return _providerLabels[authority];
     String? label;

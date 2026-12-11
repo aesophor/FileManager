@@ -846,10 +846,18 @@ class MainActivity : FlutterFragmentActivity() {
                             fun doc(s: String) = DocumentsContract.buildDocumentUriUsingTree(root, DocumentsContract.getDocumentId(Uri.parse(s)))
                             val src = doc(srcStr)
                             val dest = doc(destStr)
-                            (contentResolver.openInputStream(src) ?: throw IllegalStateException("Could not read the copy")).use { input ->
+                            // (Size from the descriptor read, as in downloadFile: a copy cut
+                            // short keeps the copy, which then holds the only full data)
+                            val afd = contentResolver.openAssetFileDescriptor(src, "r")
+                                ?: throw IllegalStateException("Could not read the copy")
+                            val expected = if (afd.length >= 0) afd.length else afd.parcelFileDescriptor.statSize
+                            val copied = afd.createInputStream().use { input ->
                                 (contentResolver.openOutputStream(dest, "wt") ?: throw IllegalStateException("Could not open the file for writing")).use { output ->
                                     input.copyTo(output)
                                 }
+                            }
+                            if (expected > 0 && copied < expected) {
+                                throw IllegalStateException("Wrote $copied of $expected bytes; the new version was kept beside it")
                             }
                             DocumentsContract.deleteDocument(contentResolver, src)
                             runOnUiThread { result.success(true) }

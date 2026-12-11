@@ -3715,7 +3715,10 @@ class FileManagerProvider extends ChangeNotifier {
       // is picked (as for a local file below)
       if (!forceOpenWith) {
         final action = hasNativeViewer(path) ? PreferencesService.getDefaultOpenAction(p.extension(path).toLowerCase()) : null;
+        // (A type with no built-in viewer always ends in the chooser; one
+        // without an extension is told by its content, after the download)
         final chooser = shouldOpenExternally(path) ||
+            (p.extension(path).isNotEmpty && !hasNativeViewer(path)) ||
             (action != 'native' &&
                 action != 'external' &&
                 showOpenWithPopup &&

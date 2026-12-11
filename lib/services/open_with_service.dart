@@ -24,8 +24,16 @@ class OpenWithService {
   static Future<void> open(BuildContext context, String path, {bool ask = false, String? infoPath}) async {
     final provider = context.read<FileManagerProvider>();
     final network = RemotePaths.isRemote(path) && !OnPhoneFiles.handles(path);
-    // (Its local cache file, downloaded now; null: failed or cancelled)
-    Future<String?> file() async => network ? await provider.localPathFor(context, path) : path;
+    // (Its local cache file, downloaded now, once; null: failed or cancelled)
+    String? got;
+    Future<String?> file() async => !network ? path : (got ??= await provider.localPathFor(context, path));
+    // No extension: its content tells its type (text or not), so it's
+    // downloaded first and the chooser is the local file's
+    if (network && p.extension(path).isEmpty) {
+      final local = await file();
+      if (local != null && context.mounted) await open(context, local, ask: ask, infoPath: infoPath ?? path);
+      return;
+    }
     final ext = p.extension(path).toLowerCase().replaceAll('.', '');
     final builtInAvailable = provider.hasNativeViewer(path) && !provider.shouldOpenExternally(path);
     // Text files' built-in viewer is the editor; other files get it as an extra
@@ -90,7 +98,8 @@ class OpenWithService {
 
     final app = choice.app;
     final isEditor = identical(app, OpenWithChooserSheet.editor);
-    if (choice.always) {
+    Future<void> remember() async {
+      if (!choice.always) return;
       await PreferencesService.saveDefaultApp(
         ext,
         app == null
@@ -100,13 +109,16 @@ class OpenWithService {
                 : '${app.packageName}|${app.activityName}|${app.label}',
       );
     }
-    if (!context.mounted) return;
     if (isEditor) {
-      await provider.openInTextEditor(context, path); // (a network file: downloads it itself)
+      await remember();
+      if (context.mounted) await provider.openInTextEditor(context, path); // (a network file: downloads it itself)
       return;
     }
+    // (Remembered once the file is there: a cancelled download saves nothing)
     final local = await file();
     if (local == null || !context.mounted) return;
+    await remember();
+    if (!context.mounted) return;
     if (app == null) {
       await provider.openFileNatively(context, local);
     } else if (!await _launch(local, app.packageName, app.activityName) && context.mounted) {

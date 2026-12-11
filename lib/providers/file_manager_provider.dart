@@ -82,8 +82,7 @@ class StorageVolume {
   /// Second line of its storage card and drawer row: its folder; another
   /// app's storage (Termux): where its files really are when the app says,
   /// else its saf:// address.
-  String get subtitle =>
-      RemotePaths.isRemote(path) ? (safConn?.safRealPath ?? RemotePaths.display(path)) : path;
+  String get subtitle => safConn?.hostLabel ?? path;
 }
 
 int _calculateDirectorySizeSync(String path) {
@@ -3852,13 +3851,15 @@ class FileManagerProvider extends ChangeNotifier {
 
   Future<void> _refreshFolderVolumesNow() async {
     // (A cloud app's SAF folder is listed with the servers, not here)
+    // App names for every picked folder's title (a cloud app's too), first
+    for (final c in NetworkConnectionsService.getConnections().where((c) => c.type == 'saf')) {
+      await _providerLabel(c.rootPath);
+    }
     final conns = NetworkConnectionsService.getConnections().where((c) => c.onPhone).toList();
     final list = <StorageVolume>[];
     for (final c in conns) {
       final local = await safLocalPath(c.rootPath);
-      // Another app's storage (Termux): named after that app
-      final name = local == null ? await _providerLabel(c.rootPath) ?? c.shortName : c.shortName;
-      list.add(StorageVolume(name: name, path: local ?? RemotePaths.rootFor(c), isInternal: false, safConn: c));
+      list.add(StorageVolume(name: c.shortName, path: local ?? RemotePaths.rootFor(c), isInternal: false, safConn: c));
     }
     final before = _folderVolumes;
     _folderVolumes = list;
@@ -3888,18 +3889,18 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// App names of picked folders' providers, by authority (null: unknown).
-  final Map<String, String?> _providerLabels = {};
-
+  /// Looks up the app name of a picked folder's provider for its title
+  /// (NetworkConnectionModel.appLabels).
   Future<String?> _providerLabel(String treeUri) async {
     final authority = NetworkConnectionModel.safAuthority(treeUri);
     if (authority.isEmpty) return null;
-    if (_providerLabels.containsKey(authority)) return _providerLabels[authority];
+    final labels = NetworkConnectionModel.appLabels;
+    if (labels.containsKey(authority)) return labels[authority];
     String? label;
     try {
       label = await const MethodChannel('dev.aesophor.filemanager/saf').invokeMethod<String>('providerLabel', {'authority': authority});
     } catch (_) {}
-    return _providerLabels[authority] = (label == null || label.trim().isEmpty) ? null : label;
+    return labels[authority] = (label == null || label.trim().isEmpty) ? null : label;
   }
 
   /// Usage of the storage each local SAF folder is on. Another app's storage

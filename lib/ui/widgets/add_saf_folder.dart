@@ -48,7 +48,7 @@ Future<bool> addSafFolder(BuildContext context) async {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '"$name" added to ${connection.onPhone ? 'Local' : 'Remote'} Storage',
+                  '"${connection.displayName}" added to ${connection.onPhone ? 'Local' : 'Remote'} Storage',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
                 ),

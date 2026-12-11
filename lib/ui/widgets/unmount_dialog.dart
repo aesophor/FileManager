@@ -28,8 +28,7 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
       // A picked folder isn't a connection: it's only taken off the list
       title: conn.type == 'saf'
           ? DialogHeader(
-              // (Named as listed: another app's storage by the app, "Termux")
-              title: 'Remove "${provider.folderVolumes.where((v) => v.safConn?.id == conn.id).firstOrNull?.name ?? conn.displayName}"?',
+              title: 'Remove "${conn.displayName}"?',
               subtitle: 'This only removes the shortcut. The folder itself will remain in the storage.'
                   // (A cloud app's folder: edits not uploaded yet, as for a server)
                   '${unsent == 0 ? '' : '\n\n$unsent changed file${unsent == 1 ? '' : 's'} not uploaded yet '

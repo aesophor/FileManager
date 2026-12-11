@@ -1141,7 +1141,6 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                     final isSelected = !provider.isDriveFolder(vol) &&
                         (provider.rootPath == vol.path ||
                             RemotePaths.connId(provider.rootPath) == vol.safConn!.id);
-                    final local = !RemotePaths.isRemote(vol.path);
                     return ListTile(
                       dense: true,
                       visualDensity: VisualDensity.compact,
@@ -1172,7 +1171,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        local ? vol.path : 'Android folder',
+                        vol.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

@@ -23,6 +23,7 @@ class NetworkConnectionModel {
 
   /// Name shown in the UI: the user's name, or e.g. "SMB (192.168.1.10)" when left empty.
   String get displayName {
+    if (type == 'saf') return safTitle;
     if (name.trim().isNotEmpty) return name;
     if (type == 'GDrive') return 'Google Drive'; // only one Google Drive at a time
     final label = switch (type) {
@@ -36,6 +37,7 @@ class NetworkConnectionModel {
   /// Title where the host / account is shown on a second line: the user's
   /// name, or the type ("SMB", "Google Drive").
   String get shortName {
+    if (type == 'saf') return safTitle;
     if (name.trim().isNotEmpty) return name;
     return switch (type) {
       'LAN/SMB' => 'SMB',
@@ -59,8 +61,52 @@ class NetworkConnectionModel {
     return scheme == null ? host : '$scheme://$host';
   }
 
-  /// Host / account line under the name (drawer): a SAF folder has no host.
-  String get hostLabel => type == 'saf' ? (onPhone ? 'Folder' : 'Folder from an app') : host;
+  /// Host / account line under the name (drawer, cards, storage switcher).
+  String get hostLabel => type == 'saf' ? safSubtitle : host;
+
+  // ── Picked folders (SAF): the one title and second line used everywhere ──
+
+  /// App names of providers, by authority (filled by the provider from
+  /// Android; null: unknown).
+  static final Map<String, String?> appLabels = {};
+
+  bool get _phoneStorageTree => safAuthority(rootPath) == 'com.android.externalstorage.documents';
+
+  /// Title of a picked folder: on phone storage, the folder's name
+  /// ("Documents"); in another app's storage, that app ("Termux"; the
+  /// folder's name until the app's name is known).
+  String get safTitle {
+    final folder = name.trim().isNotEmpty ? name : 'Folder';
+    if (_phoneStorageTree) return folder;
+    return appLabels[safAuthority(rootPath)] ?? folder;
+  }
+
+  /// Second line of a picked folder: where its files really are
+  /// (/storage/emulated/0/Documents, /data/data/com.termux/files/home), or
+  /// its saf:// address when the app doesn't say.
+  String get safSubtitle {
+    final real = safRealPath;
+    if (real != null) return real;
+    final m = RegExp(r'/tree/([^/]+)').firstMatch(rootPath);
+    if (_phoneStorageTree && m != null) {
+      try {
+        // "primary:Documents", "home:Notes" (Documents), "F929-FA97:Games"
+        final id = Uri.decodeComponent(m.group(1)!);
+        final colon = id.indexOf(':');
+        if (colon > 0) {
+          final vol = id.substring(0, colon);
+          final rel = id.substring(colon + 1);
+          final base = switch (vol) {
+            'primary' => '/storage/emulated/0',
+            'home' => '/storage/emulated/0/Documents',
+            _ => '/storage/$vol',
+          };
+          return rel.isEmpty ? base : '$base/$rel';
+        }
+      } catch (_) {}
+    }
+    return 'saf://${name.trim().isNotEmpty ? name : 'folder'}'; // (as RemotePaths shows it)
+  }
 
   /// SAF providers of cloud storage apps, by the start of their authority
   /// (an app's authorities start with its package name; debug / beta

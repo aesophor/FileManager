@@ -45,9 +45,12 @@ class RemotePaths {
   /// and the extract dialog could pick the wrong one).
   static String _host(NetworkConnectionModel conn) {
     if (conn.type != 'saf') return conn.host;
-    final name = conn.displayName;
+    // (The folder's own name, not its title: two folders of one app, e.g.
+    // Termux's home and usr, keep distinct addresses)
+    String folderOf(NetworkConnectionModel c) => c.name.trim().isNotEmpty ? c.name : 'folder';
+    final name = folderOf(conn);
     final clash = NetworkConnectionsService.getConnections()
-        .any((c) => c.id != conn.id && c.type == 'saf' && c.displayName.toLowerCase() == name.toLowerCase());
+        .any((c) => c.id != conn.id && c.type == 'saf' && folderOf(c).toLowerCase() == name.toLowerCase());
     return clash ? '$name~${conn.id}' : name;
   }
 

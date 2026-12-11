@@ -5232,7 +5232,7 @@ class FileManagerProvider extends ChangeNotifier {
     return conn != null && conn.type == 'GDrive' && GoogleDriveClient.cachedIsExport(conn.id, RemotePaths.remotePath(path));
   }
 
-  /// Google Docs file [path]'s type ("Google Document"); null for any other file.
+  /// Google Docs file [path]'s type ("Google Docs"); null for any other file.
   static String? googleTypeOf(String path) =>
       _driveIsExport(path) ? GoogleDriveClient.typeNameFor(p.basename(path)) : null;
 

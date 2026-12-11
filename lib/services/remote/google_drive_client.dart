@@ -122,7 +122,7 @@ class GoogleDriveClient implements RemoteClient {
     return name.substring(0, name.length - export.shown.length) + export.ext;
   }
 
-  /// By the name only: "Notes.gdoc" → "Google Document"; null for other names.
+  /// By the name only: "Notes.gdoc" → "Google Docs"; null for other names.
   static String? typeNameFor(String name) =>
       _exports.values.where((e) => name.toLowerCase().endsWith(e.shown)).firstOrNull?.type;
 
@@ -205,7 +205,7 @@ class GoogleDriveClient implements RemoteClient {
       ext: '.docx',
       shown: '.gdoc',
       web: 'document',
-      type: 'Google Document',
+      type: 'Google Docs',
     ),
     'application/vnd.google-apps.spreadsheet': (
       mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -219,7 +219,7 @@ class GoogleDriveClient implements RemoteClient {
       ext: '.pptx',
       shown: '.gslides',
       web: 'presentation',
-      type: 'Google Presentation',
+      type: 'Google Slides',
     ),
     'application/vnd.google-apps.drawing': (mime: 'image/png', ext: '.png', shown: '.gdraw', web: 'drawings', type: 'Google Drawing'),
   };

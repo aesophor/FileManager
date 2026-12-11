@@ -106,7 +106,7 @@ class NFileDrawer extends StatelessWidget {
                           minTileHeight: _rowHeight,
                           shape: _rowShape,
                           collapsedShape: _rowShape,
-                          initiallyExpanded: fileManager.expandDrawerStorage || (!RemotePaths.isRemote(fileManager.rootPath) && !inFolder),
+                          initiallyExpanded: fileManager.expandDrawerStorage || !RemotePaths.isRemote(fileManager.rootPath) || inFolder,
                           leading: NfileIcon(Icons.storage_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
                           title: Text(
                             'Local Storage',
@@ -130,31 +130,8 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Folders picked with Android's folder picker (Home's Local
-                    // Storage (SAF) section), shown even when empty like Home's
-                    // (unless turned off in Settings > Customize Drawer)
-                    if (fileManager.isDrawerItemVisible('saf'))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
-                      child: _expansionRow(theme, ExpansionTile(
-                          minTileHeight: _rowHeight,
-                          shape: _rowShape,
-                          collapsedShape: _rowShape,
-                          initiallyExpanded: fileManager.expandDrawerStorage || inFolder,
-                          leading: NfileIcon(Icons.folder_outlined, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.8)),
-                          title: Text(
-                            'Local Storage (SAF)',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface.withOpacity(0.9)),
-                          ),
-                          iconColor: theme.colorScheme.primary,
-                          textColor: theme.colorScheme.primary,
-                          collapsedIconColor: theme.colorScheme.onSurface.withOpacity(0.8),
-                          tilePadding: const EdgeInsets.symmetric(horizontal: 16.0),
-                          children: [
+                    // Folders picked with Android's folder picker whose files
+                    // are on this phone (a cloud app's: under Remote Storage)
                     for (final vol in fileManager.folderVolumes)
                       _buildDrawerTile(
                         context,
@@ -173,8 +150,9 @@ class NFileDrawer extends StatelessWidget {
                           onNavigateTab?.call(1);
                         },
                       ),
-                    // Last row: add another folder (the drawer stays open and
-                    // lists it once picked)
+                    // Last row: add a folder from Android's folder picker (the
+                    // drawer stays open and lists it here once picked, or under
+                    // Remote Storage for a cloud app's)
                     _buildDrawerTile(
                       context,
                       icon: Icons.create_new_folder_outlined,
@@ -190,7 +168,7 @@ class NFileDrawer extends StatelessWidget {
                     if (fileManager.isDrawerItemVisible('remote'))
                     StatefulBuilder(
                       builder: (context, setConnState) {
-                        final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
+                        final connections = NetworkConnectionsService.getConnections().where((c) => c.isRemoteStorage).toList();
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 2.0),
                           child: _expansionRow(theme, ExpansionTile(
@@ -225,6 +203,9 @@ class NFileDrawer extends StatelessWidget {
                                   break;
                                 case 'GDrive':
                                   iconData = Icons.add_to_drive_rounded;
+                                  break;
+                                case 'saf':
+                                  iconData = Icons.cloud_outlined;
                                   break;
                                 default:
                                   iconData = Icons.wifi;

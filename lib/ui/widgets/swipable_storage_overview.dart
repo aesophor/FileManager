@@ -14,7 +14,7 @@ import '../../services/network_connections_service.dart';
 
 /// Home sections drawn by [SwipableStorageOverview]: drives, folders picked
 /// with Android's folder picker (SAF), network storage.
-enum StorageSection { local, saf, remote }
+enum StorageSection { local, remote }
 
 class SwipableStorageOverview extends StatefulWidget {
   final Function(String) onBrowseVolume;
@@ -106,20 +106,18 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
 
   Widget _buildCards(BuildContext context) {
     final provider = context.watch<FileManagerProvider>();
-    // Folders picked with Android's folder picker have their own section
-    // (not a whole drive picked as a folder: that drive has its card)
+    // Folders picked with Android's folder picker whose files are on this
+    // phone, after the drives (not a whole drive picked as a folder: that
+    // drive has its card)
     final folders = provider.folderVolumes.where((v) => !provider.isDriveFolder(v)).toList();
-    final isSaf = widget.section == StorageSection.saf;
-    final volumes = isSaf ? folders : provider.storageVolumes;
+    final volumes = provider.storageVolumes;
     // Saved network storage (SMB / FTP / SFTP / WebDAV) after the local volumes.
-    final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
+    final connections = NetworkConnectionsService.getConnections().where((c) => c.isRemoteStorage).toList();
 
     final showLocal = widget.section != StorageSection.remote;
     final showRemote = widget.section == null || widget.section == StorageSection.remote;
-    if (isSaf && folders.isEmpty) return const SizedBox.shrink();
-
     // Show shimmering skeleton loading card while spaces are being calculated
-    if (showLocal && !isSaf && (volumes.isEmpty || provider.totalStorageBytes == 0)) {
+    if (showLocal && (volumes.isEmpty || provider.totalStorageBytes == 0)) {
       return _buildSkeletonCard(context, isMultiVolume: volumes.length > 1);
     }
 
@@ -157,7 +155,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showLocal) ...rowsOf([for (final vol in volumes) (c) => _buildVolumeCard(context, provider, vol, c)]),
+        if (showLocal) ...rowsOf([for (final vol in [...volumes, ...folders]) (c) => _buildVolumeCard(context, provider, vol, c)]),
         // Saved network connections get their own section
         // Shown even with no connections yet: its title has the add button
         if (showRemote) ...[
@@ -210,6 +208,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       'SFTP' => Icons.vpn_lock_rounded,
       'WebDav' => Icons.web_rounded,
       'GDrive' => Icons.add_to_drive_rounded,
+      'saf' => Icons.cloud_outlined,
       _ => Icons.wifi,
     };
     final scheme = switch (conn.type) {
@@ -221,7 +220,8 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
       _ => conn.type.toLowerCase(),
     };
     final root = conn.rootPath == '/' ? '' : conn.rootPath;
-    final address = '$scheme://${conn.host}$root';
+    // (A cloud app's folder: no address of its own)
+    final address = conn.type == 'saf' ? conn.hostLabel : '$scheme://${conn.host}$root';
     final typeLabel = conn.type == 'LAN/SMB' ? 'SMB' : (conn.type == 'WebDav' ? 'WebDAV' : conn.type == 'GDrive' ? 'Google Drive' : conn.type);
 
     // Settings > Appearance > Storage Card Colors (built-in purple by default)
@@ -309,7 +309,9 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                           Flexible(
                             child: Text(
                               // Google Drive: the account (username holds the OAuth client id)
-                              conn.type == 'GDrive'
+                              conn.type == 'saf'
+                                  ? conn.hostLabel
+                                  : conn.type == 'GDrive'
                                   ? '$typeLabel · ${conn.host}'
                                   : conn.username.isEmpty ? '$typeLabel · Guest' : '$typeLabel · ${conn.username}',
                               style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
@@ -525,7 +527,7 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            RemotePaths.isRemote(vol.path) ? 'Android folder (SAF)' : 'Folder',
+                            RemotePaths.isRemote(vol.path) ? 'Folder from an app' : 'Folder',
                             style: TextStyle(color: Colors.white.withOpacity(0.82), fontWeight: FontWeight.w500, fontSize: 12.5),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

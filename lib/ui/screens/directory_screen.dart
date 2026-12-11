@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/add_saf_folder.dart';
 import '../widgets/operations_button.dart';
 import '../widgets/unmount_dialog.dart';
 import 'package:flutter/cupertino.dart';
@@ -1004,7 +1005,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
-        final connections = NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').toList();
+        final connections = NetworkConnectionsService.getConnections().where((c) => c.isRemoteStorage).toList();
         return SafeArea(
           child: SingleChildScrollView(
             child: Padding(
@@ -1054,6 +1055,21 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                             fontWeight: FontWeight.bold,
                             color: theme.colorScheme.primary,
                           ),
+                        ),
+                        // Same Add Folder as Home's and the drawer's (lined up
+                        // with Remote Storage's button below)
+                        IconButton(
+                          icon: const Icon(Icons.create_new_folder_outlined, size: 20),
+                          tooltip: 'Add Folder',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 48, height: 20),
+                          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            if (await addSafFolder(context) && context.mounted) {
+                              _showStorageVolumeModal(context, provider);
+                            }
+                          },
                         ),
                       ],
                     ),
@@ -1323,6 +1339,9 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                           break;
                         case 'GDrive':
                           iconData = Icons.add_to_drive_rounded;
+                          break;
+                        case 'saf':
+                          iconData = Icons.cloud_outlined;
                           break;
                         default:
                           iconData = Icons.wifi;

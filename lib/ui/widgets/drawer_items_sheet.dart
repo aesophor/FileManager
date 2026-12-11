@@ -23,7 +23,6 @@ class DrawerItemsSheet extends StatelessWidget {
   // Same icons as the drawer
   static const _icons = {
     'local': Icons.storage_outlined,
-    'saf': Icons.folder_outlined,
     'remote': Icons.lan_outlined,
     'vault': Icons.lock_outline,
     'recycle': Icons.delete_outline,

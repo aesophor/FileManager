@@ -21,7 +21,6 @@ class HomeSectionsSheet extends StatelessWidget {
 
   static const _icons = {
     'local': Icons.phone_android_outlined,
-    'saf': Icons.folder_outlined,
     'remote': Icons.dns_rounded,
     'recents': Icons.schedule,
     'categories': Icons.category_outlined,

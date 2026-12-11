@@ -772,13 +772,12 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Home storage card colors (Settings > Appearance > Storage Card Colors).
   /// Home sections, in their default order.
-  static const homeSections = ['recents', 'categories', 'local', 'saf', 'remote'];
+  static const homeSections = ['recents', 'categories', 'local', 'remote'];
 
   /// Sections hidden until turned on in Customize Home Sections.
   static const defaultHiddenHomeSections = ['categories'];
   static const homeSectionLabels = {
     'local': 'Local Storage',
-    'saf': 'Local Storage (SAF)',
     'remote': 'Remote Storage',
     'recents': 'Recents',
     'categories': 'Categories',
@@ -830,10 +829,9 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Drawer entries (Settings > Customize Drawer), in drawer order. Local
   /// Storage can't be hidden.
-  static const drawerItems = ['local', 'saf', 'remote', 'vault', 'recycle'];
+  static const drawerItems = ['local', 'remote', 'vault', 'recycle'];
   static const drawerItemLabels = {
     'local': 'Local Storage',
-    'saf': 'Local Storage (SAF)',
     'remote': 'Remote Storage',
     'vault': 'Secure Vault',
     'recycle': 'Recycle Bin',

@@ -7,8 +7,9 @@ import '../../providers/file_manager_provider.dart';
 import '../../services/network_connections_service.dart';
 
 /// Picks a folder with Android's folder picker (SAF) and saves it; it's then
-/// listed under Local Storage. Used by the Home "Local Storage" title's
-/// Add Folder button. Returns whether a folder was added.
+/// listed under Local Storage when its files are on this phone, else (a cloud
+/// app's) under Remote Storage. Used by Local Storage's Add Folder (Home,
+/// drawer, storage switcher). Returns whether a folder was added.
 Future<bool> addSafFolder(BuildContext context) async {
   try {
     const safChannel = MethodChannel('dev.aesophor.filemanager/saf');
@@ -47,7 +48,7 @@ Future<bool> addSafFolder(BuildContext context) async {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '"$name" added successfully!',
+                  '"$name" added to ${connection.onPhone ? 'Local' : 'Remote'} Storage',
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Theme.of(context).colorScheme.onPrimary),
                 ),

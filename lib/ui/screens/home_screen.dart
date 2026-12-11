@@ -270,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 // goes under Remote Storage)
                 IconButton(
                   icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-                  tooltip: 'Add Folder',
+                  tooltip: 'Add Bookmark',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(width: 44, height: 20),
                   style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),

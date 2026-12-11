@@ -1067,7 +1067,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                         // with Remote Storage's button below)
                         IconButton(
                           icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-                          tooltip: 'Add Folder',
+                          tooltip: 'Add Bookmark',
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(width: 48, height: 20),
                           style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),

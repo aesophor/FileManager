@@ -22,6 +22,21 @@ Future<bool> addSafFolder(BuildContext context) async {
     final String uri = map['uri'] as String;
     final String name = map['name'] as String;
 
+    // Already added (the same folder picked again): not listed twice
+    final existing = NetworkConnectionsService.getConnections().where((c) => c.type == 'saf' && c.rootPath == uri).firstOrNull;
+    if (existing != null) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+            '"${existing.displayName}" is already in ${existing.onPhone ? 'Local' : 'Remote'} Storage',
+            overflow: TextOverflow.ellipsis,
+          ),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+      return false;
+    }
+
     final connection = NetworkConnectionModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       name: name,

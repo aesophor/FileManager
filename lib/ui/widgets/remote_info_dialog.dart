@@ -49,7 +49,12 @@ class RemoteInfoDialog extends StatelessWidget {
             ),
           )
         else
-          InfoRow(label: 'Size', value: '${FileUtils.formatBytes(item.size, 2)} (${item.size} bytes)'),
+          InfoRow(
+            label: 'Size',
+            value: FileManagerProvider.sizeText(item.path, item.size, 2) == '—'
+                ? '— (Google Drive gives no size for this file)'
+                : '${FileUtils.formatBytes(item.size, 2)} (${item.size} bytes)',
+          ),
         InfoRow(label: 'Modified', value: FileUtils.formatDate(item.modified)),
         // SFTP / FTP report Unix permissions; tap to edit them on the server
         if (item.mode != 0)

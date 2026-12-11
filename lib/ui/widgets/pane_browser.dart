@@ -782,8 +782,8 @@ class _PaneBrowserState extends State<PaneBrowser> {
                     const SizedBox(height: 1),
                     Text(
                       provider.hideTimeAndDate
-                          ? FileUtils.formatBytes(file.size, 1)
-                          : "${FileUtils.formatDate(file.modified, use24Hour: provider.use24HourFormat)}   ${FileUtils.formatBytes(file.size, 1)}",
+                          ? FileManagerProvider.sizeText(file.path, file.size, 1)
+                          : "${FileUtils.formatDate(file.modified, use24Hour: provider.use24HourFormat)}   ${FileManagerProvider.sizeText(file.path, file.size, 1)}",
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.textTheme.bodySmall?.color?.withOpacity(0.55),
                         fontSize: 10.5,

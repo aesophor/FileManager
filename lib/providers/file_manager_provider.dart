@@ -5232,6 +5232,11 @@ class FileManagerProvider extends ChangeNotifier {
     return conn != null && conn.type == 'GDrive' && GoogleDriveClient.cachedIsExport(conn.id, RemotePaths.remotePath(path));
   }
 
+  /// [size] of file [path] as shown: "—" for a Google Docs file Drive gives
+  /// no size for (0 would look like an empty file).
+  static String sizeText(String path, int size, int decimals) =>
+      size == 0 && _driveIsExport(path) ? '—' : FileUtils.formatBytes(size, decimals);
+
   static bool _driveExportCurrent(String path, _CacheBase? b, String local, int size, DateTime? modified) {
     final conn = RemotePaths.connectionFor(path);
     if (conn == null || conn.type != 'GDrive' || b == null || modified == null) return false;

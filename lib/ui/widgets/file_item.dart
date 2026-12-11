@@ -145,7 +145,7 @@ class FileItem extends StatelessWidget {
                               const SizedBox(width: 12),
                             ],
                             Text(
-                              FileUtils.formatBytes(file.size, 2),
+                              FileManagerProvider.sizeText(file.path, file.size, 2),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.textTheme.bodySmall?.color?.withOpacity(0.6),
                               ),
@@ -544,7 +544,7 @@ class _TrailingInfoWidget extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.only(left: 8.0),
           child: Text(
-            FileUtils.formatBytes(item.size, 1),
+            FileManagerProvider.sizeText(item.path, item.size, 1),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.textTheme.bodySmall?.color?.withOpacity(0.5),
               fontSize: 12.0 * (1 + (iconScale - 1) * 0.3),

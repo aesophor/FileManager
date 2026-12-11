@@ -832,6 +832,32 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                 }
+                "overwriteDocument" -> {
+                    // Replace in a picked folder: the old file's contents are written
+                    // over in place ("wt"), then the finished copy beside it goes. No
+                    // delete + rename (many apps' storage, e.g. Termux, can't rename):
+                    // a failure leaves the copy with all the new data
+                    val rootUriStr = call.argument<String>("rootUri") ?: ""
+                    val srcStr = call.argument<String>("srcUri") ?: ""
+                    val destStr = call.argument<String>("destUri") ?: ""
+                    executor.execute {
+                        try {
+                            val root = Uri.parse(rootUriStr)
+                            fun doc(s: String) = DocumentsContract.buildDocumentUriUsingTree(root, DocumentsContract.getDocumentId(Uri.parse(s)))
+                            val src = doc(srcStr)
+                            val dest = doc(destStr)
+                            (contentResolver.openInputStream(src) ?: throw IllegalStateException("Could not read the copy")).use { input ->
+                                (contentResolver.openOutputStream(dest, "wt") ?: throw IllegalStateException("Could not open the file for writing")).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            DocumentsContract.deleteDocument(contentResolver, src)
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Throwable) {
+                            runOnUiThread { result.error("OVERWRITE_ERROR", e.message, null) }
+                        }
+                    }
+                }
                 "readBytes" -> {
                     // A file of a picked folder on this phone, read in place (no copy):
                     // the built-in text editor and image viewer

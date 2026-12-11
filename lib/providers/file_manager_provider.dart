@@ -39,6 +39,7 @@ import '../services/remote/on_phone_files.dart';
 import '../services/remote/remote_paths.dart';
 import '../services/network_connections_service.dart';
 import '../services/remote/remote_sessions.dart';
+import '../services/remote/saf_client.dart';
 import '../ui/widgets/file_operation_progress_dialog.dart';
 import 'media_provider.dart';
 import '../services/operations_tracker.dart';
@@ -4185,6 +4186,15 @@ class FileManagerProvider extends ChangeNotifier {
   /// Puts network file [copy] in place of [target] (same folder): [target]
   /// is deleted, [copy] renamed to its name.
   Future<void> _replaceOnServer(String copy, String target, {Future<void>? abort}) async {
+    if (RemotePaths.connectionFor(target)?.type == 'saf') {
+      // A picked folder: written over in place (its app may not rename, and
+      // delete first would then lose the old file with the new one stuck
+      // under the copy's name)
+      await _remote(target, (c, rp) => (c as SafRemoteClient).overwrite(RemotePaths.remotePath(copy), rp), abort: abort);
+      final bases = await _bases();
+      _replacedOnServer([for (final e in bases.entries) if (e.value.remotePath == target) e.key], bases);
+      return;
+    }
     await _remote(target, (c, rp) => c.delete(rp, false), abort: abort);
     // (Also marks a local cache file of the old [target] as replaced)
     await _renameOnServer(copy, target, abort: abort);

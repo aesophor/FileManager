@@ -244,6 +244,15 @@ class SafRemoteClient implements RemoteClient {
     return uri;
   }
 
+  /// Replace: writes file [from]'s contents over file [to] in place, then
+  /// deletes [from] (see the native side: no delete + rename).
+  Future<void> overwrite(String from, String to) async {
+    final src = await documentUri(from);
+    final dest = await documentUri(to);
+    await _channel.invokeMethod('overwriteDocument', {'rootUri': rootUri, 'srcUri': src, 'destUri': dest});
+    _forget(from);
+  }
+
   /// File [path]'s contents, read in place (no copy).
   Future<Uint8List> readBytes(String path) async {
     final uri = await documentUri(path);

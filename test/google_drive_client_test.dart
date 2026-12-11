@@ -429,6 +429,32 @@ void main() {
     expect(await client.moveProblem('/m/${names.single}'), contains('Google Docs'));
   });
 
+  test('Google Docs files: listed as .gdoc / .gsheet / .gslides, exported under their export name, page link', () async {
+    await client.createDirectory('/g');
+    final g = drive.items.entries.firstWhere((e) => e.value['name'] == 'g').key;
+    drive.items['doc1'] = {'name': 'notes', 'mimeType': 'application/vnd.google-apps.document', 'parent': g};
+    drive.items['sh1'] = {'name': 'budget', 'mimeType': 'application/vnd.google-apps.spreadsheet', 'parent': g};
+    drive.items['sl1'] = {'name': 'talk', 'mimeType': 'application/vnd.google-apps.presentation', 'parent': g};
+    final c = GoogleDriveClient(email: 'a@b', tokenSource: (_) async => 'tok', cacheKey: 'gdoc');
+    addTearDown(() => GoogleDriveClient.forgetNodes('gdoc'));
+    await c.connect();
+    final names = (await c.listDirectory('/g')).map((e) => e.name).toSet();
+    expect(names, {'notes.gdoc', 'budget.gsheet', 'talk.gslides'});
+    expect(GoogleDriveClient.exportNameOf('gdoc', '/g/notes.gdoc'), 'notes.docx');
+    expect(GoogleDriveClient.exportNameOf('gdoc', '/g/budget.gsheet'), 'budget.xlsx');
+    expect(GoogleDriveClient.exportNameOf('gdoc', '/g/talk.gslides'), 'talk.pptx');
+    expect(await c.webUrl('/g/notes.gdoc'), 'https://docs.google.com/document/d/doc1/edit');
+    expect(await c.webUrl('/g/budget.gsheet'), 'https://docs.google.com/spreadsheets/d/sh1/edit');
+    // Renamed: Drive gets the name without the extension
+    await c.rename('/g/notes.gdoc', '/g/plan.gdoc');
+    expect(drive.items['doc1']!['name'], 'plan');
+    // Not cached (emptied): told by the name; any other file: none
+    GoogleDriveClient.forgetNodes('gdoc');
+    expect(GoogleDriveClient.exportNameOf('gdoc', '/g/plan.gdoc'), 'plan.docx');
+    await c.uploadFile(await localFile('a.txt', 'x'), '/g/a.txt', (_) {});
+    expect(GoogleDriveClient.exportNameOf('gdoc', '/g/a.txt'), isNull);
+  });
+
   test('cache emptied by another client while a listing is under way', () async {
     final before = GoogleDriveClient.maxCachedPaths;
     addTearDown(() => GoogleDriveClient.maxCachedPaths = before);

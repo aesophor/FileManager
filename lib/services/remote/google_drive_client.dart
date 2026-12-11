@@ -74,7 +74,8 @@ class GoogleDriveException implements Exception {
 
 /// "My Drive" as a remote folder tree. Drive addresses files by ID, so paths
 /// are resolved name by name (cached). Google Docs / Sheets / Slides /
-/// Drawings appear as .docx / .xlsx / .pptx / .png and download as exports.
+/// Drawings appear as .gdoc / .gsheet / .gslides / .gdraw (as in Google Drive
+/// for desktop) and download as .docx / .xlsx / .pptx / .png exports.
 class GoogleDriveClient implements RemoteClient {
   final String email;
 
@@ -108,6 +109,32 @@ class GoogleDriveClient implements RemoteClient {
   /// (downloaded as an export), as far as that cache knows.
   static bool cachedIsExport(String cacheKey, String path) =>
       _exports.containsKey(_sharedCaches[cacheKey]?.nodes[_norm(path)]?.mimeType);
+
+  /// The name a download of Google Docs file [path] gets ("Notes.gdoc" →
+  /// "Notes.docx"), or null: not one. Unknown to that cache (emptied): told
+  /// by its name.
+  static String? exportNameOf(String cacheKey, String path) {
+    final name = p.posix.basename(path);
+    final mime = _sharedCaches[cacheKey]?.nodes[_norm(path)]?.mimeType;
+    if (mime == null) return exportNameFor(name);
+    final export = _exports[mime];
+    if (export == null || !name.toLowerCase().endsWith(export.shown)) return null;
+    return name.substring(0, name.length - export.shown.length) + export.ext;
+  }
+
+  /// By the name only: "Notes.gdoc" → "Notes.docx"; null for other names.
+  static String? exportNameFor(String name) {
+    final export = _exports.values.where((e) => name.toLowerCase().endsWith(e.shown)).firstOrNull;
+    return export == null ? null : name.substring(0, name.length - export.shown.length) + export.ext;
+  }
+
+  /// Google Docs file [path]'s page (opens in the Google Docs / Sheets /
+  /// Slides app, or the browser), or null: not one.
+  Future<String?> webUrl(String path) async {
+    final node = await _resolve(path);
+    final web = _exports[node.mimeType]?.web;
+    return web == null ? null : 'https://docs.google.com/$web/d/${node.id}/edit';
+  }
 
   /// Empties the cache shared under [cacheKey] (session closed, account replaced).
   static void forgetNodes(String cacheKey) => _sharedCaches[cacheKey]?.clear();
@@ -166,21 +193,28 @@ class GoogleDriveClient implements RemoteClient {
   static String get _upload => uploadBase;
   static const _folderMime = 'application/vnd.google-apps.folder';
 
-  /// Google-native type → (export MIME type, extension added to the name).
-  static const _exports = {
+  /// Google-native type → its export ([mime], [ext]), the extension added to
+  /// its name in a listing ([shown]) and its page on docs.google.com ([web]).
+  static const _exports = <String, ({String mime, String ext, String shown, String web})>{
     'application/vnd.google-apps.document': (
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      '.docx'
+      mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ext: '.docx',
+      shown: '.gdoc',
+      web: 'document',
     ),
     'application/vnd.google-apps.spreadsheet': (
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      '.xlsx'
+      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ext: '.xlsx',
+      shown: '.gsheet',
+      web: 'spreadsheets',
     ),
     'application/vnd.google-apps.presentation': (
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      '.pptx'
+      mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      ext: '.pptx',
+      shown: '.gslides',
+      web: 'presentation',
     ),
-    'application/vnd.google-apps.drawing': ('image/png', '.png'),
+    'application/vnd.google-apps.drawing': (mime: 'image/png', ext: '.png', shown: '.gdraw', web: 'drawings'),
   };
 
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 20);
@@ -324,7 +358,7 @@ class GoogleDriveClient implements RemoteClient {
         continue;
       }
       var name = (f['name'] as String).replaceAll('/', '∕');
-      if (export != null) name += export.$2;
+      if (export != null) name += export.shown;
       if (!isSafeRemoteName(name)) {
         leftOut++;
         continue;
@@ -518,7 +552,7 @@ class GoogleDriveClient implements RemoteClient {
 
   /// The real Drive name for a shown [name] of a file with [mime].
   static String _driveName(String name, String mime) {
-    final ext = _exports[mime]?.$2;
+    final ext = _exports[mime]?.shown;
     if (ext != null && name.toLowerCase().endsWith(ext)) name = name.substring(0, name.length - ext.length);
     return name.replaceAll('∕', '/');
   }
@@ -643,7 +677,7 @@ class GoogleDriveClient implements RemoteClient {
     if (node.isFolder) throw Exception('Is a folder: $remotePath');
     final export = _exports[node.mimeType];
     final url = export != null
-        ? _uri(_api, '/files/${node.id}/export', {'mimeType': export.$1})
+        ? _uri(_api, '/files/${node.id}/export', {'mimeType': export.mime})
         : _uri(_api, '/files/${node.id}', {'alt': 'media'});
     final res = await _send('GET', url);
     final total = res.contentLength;

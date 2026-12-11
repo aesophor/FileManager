@@ -33,6 +33,7 @@ import '../services/background_archive_service.dart';
 import '../services/pin_service.dart';
 import '../models/network_connection_model.dart';
 import '../services/remote/google_drive_client.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/remote/remote_client.dart';
 import '../services/remote/on_phone_files.dart';
 import '../services/remote/remote_paths.dart';
@@ -3667,6 +3668,21 @@ class FileManagerProvider extends ChangeNotifier {
     }
   }
 
+  /// Opens Google Docs file [path]'s page. False: not one after all (a file
+  /// of that name, told by its name only): it's opened as any other file.
+  Future<bool> _openGoogleDoc(String path) async {
+    try {
+      final url = await _remote(path, (c, rp) => (c as GoogleDriveClient).webUrl(rp));
+      if (url == null) return false;
+      if (!await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
+        throw Exception('No app can open $url');
+      }
+    } catch (e) {
+      _notifyRemote(_errorText(e));
+    }
+    return true;
+  }
+
   Future<void> openFile(BuildContext context, String path, {bool showOpenWithPopup = true, bool forceOpenWith = false}) async {
     if (OnPhoneFiles.handles(path)) {
       // A folder on this phone (Termux): opened in place below, no copy (the
@@ -3674,6 +3690,9 @@ class FileManagerProvider extends ChangeNotifier {
       await OnPhoneFiles.sniff(path);
       if (!context.mounted) return;
     } else if (RemotePaths.isRemote(path)) {
+      // A Google Docs file: its page, in the Google Docs / Sheets / Slides app
+      // (or the browser). Open with downloads it as .docx / .xlsx / .pptx
+      if (!forceOpenWith && _exportNameOf(path) != null && await _openGoogleDoc(path)) return;
       // Network file: download a copy to the cache, then open that like a local file
       final local = await localPathFor(context, path);
       if (local == null || !context.mounted) return;
@@ -4258,7 +4277,7 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Paths for a folder's items on phone storage: refused characters replaced,
   /// and names that then clash ("a:b" and "a_b") numbered like a paste.
-  Map<String, String> _phoneSafeRels(List<_TransferItem> items) {
+  Map<String, String> _destRels(String src, List<_TransferItem> items, {required bool toPhone}) {
     final out = <String, String>{};
     final taken = <String, Set<String>>{}; // destination folder → lower-cased names
     final isDir = {for (final i in items) i.rel: i.isDir};
@@ -4268,7 +4287,11 @@ class FileManagerProvider extends ChangeNotifier {
       final parent = p.dirname(rel);
       final safeParent = parent == '.' ? '' : safe(parent);
       final names = taken.putIfAbsent(safeParent, () => {});
-      final name = _uniqueName(names, FileUtils.storageSafeName(p.basename(rel)), isDir[rel] ?? true);
+      var wanted = p.basename(rel);
+      // (A Google Docs file: its export, "Notes.gdoc" → "Notes.docx")
+      if (!(isDir[rel] ?? true)) wanted = _exportNameOf(p.join(src, rel)) ?? wanted;
+      if (toPhone) wanted = FileUtils.storageSafeName(wanted);
+      final name = _uniqueName(names, wanted, isDir[rel] ?? true);
       names.add(name.toLowerCase());
       return out[rel] = safeParent.isEmpty ? name : p.join(safeParent, name);
     }
@@ -4772,7 +4795,11 @@ class FileManagerProvider extends ChangeNotifier {
   Future<String> saveUnsentToPhone(String local) async {
     final b = (await _bases())[local];
     // (Names that shared storage refuses: Google Drive allows any)
-    final name = p.basename(b?.remotePath ?? local).replaceAll(RegExp(r'[\\:*?"<>|]'), '_');
+    // (A Google Docs file's edited export: "Notes.docx", not "Notes.gdoc")
+    var name = p.basename(b?.remotePath ?? local);
+    final exported = GoogleDriveClient.exportNameFor(name);
+    if (exported != null && p.extension(exported) == p.extension(local).toLowerCase()) name = exported;
+    name = name.replaceAll(RegExp(r'[\\:*?"<>|]'), '_');
     const dir = '/storage/emulated/0/Download';
     var dest = p.join(dir, name);
     for (var i = 1; File(dest).existsSync() || Directory(dest).existsSync(); i++) {
@@ -4903,7 +4930,16 @@ class FileManagerProvider extends ChangeNotifier {
       final sameOnServer = b.md5 != null && _driveMd5Of(remotePath) == b.md5; // (Drive: only renamed / time changed)
       // A Google Docs / Sheets / Slides file can't take an uploaded file as
       // its content: the edit goes up beside it ("(edited on phone)")
-      final changed = now != null &&
+      // (Removed there meanwhile: the edited export goes up as a file of its
+      // own, never under the Google Docs file's ".gdoc" name)
+      // (A Google Docs file's export: its local cache file has the export's
+      // extension; a real file named "x.gdoc" doesn't)
+      final exported = _exportNameOf(remotePath);
+      final exportName =
+          exported != null && p.extension(exported) == p.extension(local).toLowerCase() ? exported : null;
+      final docGone = now == null && exportName != null;
+      final changed = docGone ||
+          now != null &&
           (_driveIsExport(remotePath) ||
           !sameOnServer &&
           (now.isDirectory ||
@@ -4932,8 +4968,10 @@ class FileManagerProvider extends ChangeNotifier {
       }
       // Changed on the server too: keep both
       final taken = listed.map((f) => p.basename(f.path).toLowerCase()).toSet();
-      final stem = p.basenameWithoutExtension(name);
-      final ext = p.extension(name);
+      // (A Google Docs file: the edited export, "Notes (edited on phone).docx")
+      final sentName = exportName ?? name;
+      final stem = p.basenameWithoutExtension(sentName);
+      final ext = p.extension(sentName);
       var copyName = '$stem (edited on phone)$ext';
       for (var i = 2; taken.contains(copyName.toLowerCase()); i++) {
         copyName = '$stem (edited on phone $i)$ext';
@@ -4949,7 +4987,9 @@ class FileManagerProvider extends ChangeNotifier {
       await _afterUpload(local, copyPath, sent, mark: false);
       _editFailures.remove(local);
       _editErrors.remove(local);
-      _notifyRemote('"$name" also changed on the server. Your changes were saved as "$copyName"');
+      _notifyRemote(docGone
+          ? '"$name" is no longer on Google Drive. Your changes were saved as "$copyName"'
+          : '"$name" also changed on the server. Your changes were saved as "$copyName"');
       return true;
     } catch (e) {
       if (throwOnError) rethrow;
@@ -5049,7 +5089,7 @@ class FileManagerProvider extends ChangeNotifier {
   static String _cachePathFor(String cacheRoot, String connId, String path, {int n = 1}) {
     final folder = RemotePaths.remotePath(p.dirname(path));
     final folderKey = sha1.convert(utf8.encode('$connId\n$folder')).toString().substring(0, 16);
-    return p.join(cacheRoot, connId, n > 1 ? '$folderKey-$n' : folderKey, p.basename(path));
+    return p.join(cacheRoot, connId, n > 1 ? '$folderKey-$n' : folderKey, _downloadNameOf(path));
   }
 
   /// Folder names in a connection's cache folder: a folder key, maybe "-<n>".
@@ -5164,6 +5204,17 @@ class FileManagerProvider extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Google Docs file [path] ("Notes.gdoc"): the name its download gets
+  /// ("Notes.docx"); null for any other file.
+  static String? _exportNameOf(String path) {
+    final conn = RemotePaths.connectionFor(path);
+    if (conn == null || conn.type != 'GDrive') return null;
+    return GoogleDriveClient.exportNameOf(conn.id, RemotePaths.remotePath(path));
+  }
+
+  /// The name network file [path]'s download gets (a Google Docs file: its export's).
+  static String _downloadNameOf(String path) => _exportNameOf(path) ?? p.basename(path);
 
   /// Google Drive: the ID of network file [path] if its connection's client
   /// knows it (it was just listed, downloaded or uploaded); null elsewhere.
@@ -6107,7 +6158,8 @@ class FileManagerProvider extends ChangeNotifier {
       bool startHidden = false,
       bool dialog = true,
       BuildContext? ask,
-      _TransferRun? use}) async {
+      _TransferRun? use,
+      Map<String, String>? landed}) async {
     final visible = !startHidden && dialog;
     // (Started hidden: Cancel just pressed in another operation's dialog stays)
     if (visible) _isOperationCancelled = false;
@@ -6180,8 +6232,16 @@ class FileManagerProvider extends ChangeNotifier {
 
         final srcRemote = RemotePaths.isRemote(src);
         final isDir = srcRemote ? _isKnownRemoteDir(src) : FileSystemEntity.isDirectorySync(src);
+        // Move within one server: a rename, no data copied (SMB only within a share)
+        final renameHere = isCut &&
+            srcRemote &&
+            RemotePaths.isRemote(destDir) &&
+            RemotePaths.connId(src) == RemotePaths.connId(destDir) &&
+            _sameSmbShareOrNotSmb(src, destDir);
+        // (A Google Docs file copied: its export, "Notes.gdoc" → "Notes.docx")
+        final copied = srcRemote && !isDir && !renameHere ? _exportNameOf(src) ?? name : name;
         // (Phone storage refuses some characters a server allows, e.g. ":")
-        final wanted = toPhone ? FileUtils.storageSafeName(name) : name;
+        final wanted = toPhone ? FileUtils.storageSafeName(copied) : copied;
         var destName = _uniqueName(existing, wanted, isDir, asCopy: sameFolder && !isCut);
         // Replace: copied beside it first, then put in its place (a failed
         // copy loses nothing)
@@ -6264,13 +6324,10 @@ class FileManagerProvider extends ChangeNotifier {
         }
         existing.add(destName.toLowerCase());
         final dest = p.join(destDir, destName);
+        landed?[src] = dest;
 
-        // Move within one server: a rename, no data copied (SMB only within a share).
-        if (isCut &&
-            srcRemote &&
-            RemotePaths.isRemote(destDir) &&
-            RemotePaths.connId(src) == RemotePaths.connId(destDir) &&
-            _sameSmbShareOrNotSmb(src, destDir)) {
+        // Move within one server: a rename, no data copied
+        if (renameHere) {
           try {
             await _renameOnServer(src, dest, abort: abort);
             run.doneInline.add(src); // (moved now, before later items are asked about)
@@ -6303,7 +6360,9 @@ class FileManagerProvider extends ChangeNotifier {
           errors.add('$name: ${_errorText(e)}');
           continue;
         }
-        if (toPhone && isDir) job.safeRels = _phoneSafeRels(job.items);
+        if (isDir && (toPhone || (srcRemote && RemotePaths.connectionFor(src)?.type == 'GDrive'))) {
+          job.safeRels = _destRels(src, job.items, toPhone: toPhone);
+        }
         totalBytes += job.items.fold<int>(0, (a, b) => a + b.size);
         jobs.add(job);
       }
@@ -6532,14 +6591,16 @@ class FileManagerProvider extends ChangeNotifier {
       _dropStage(stage);
       return null;
     }
-    final ok = await _withProgress(context, () => _transferRemote(remote, stage.path, isCut: false, quiet: true));
+    final landed = <String, String>{};
+    final ok = await _withProgress(
+        context, () => _transferRemote(remote, stage.path, isCut: false, quiet: true, landed: landed));
     if (!ok) {
       _dropStage(stage);
       return null;
     }
     // (The caller deletes the copies when it's done with them)
     _activeStages.remove(stage.path);
-    return paths.map((x) => RemotePaths.isRemote(x) ? p.join(stage.path, p.basename(x)) : x).toList();
+    return paths.map((x) => RemotePaths.isRemote(x) ? landed[x] ?? p.join(stage.path, p.basename(x)) : x).toList();
   }
 
   /// Number of items in a network folder (one listing), or -1 on error.
@@ -6597,9 +6658,11 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
     final stage = await _newStageDir('archive');
     if (!context.mounted) return _dropStage(stage);
-    final ok = await _withProgress(context, () => _transferRemote(paths, stage.path, isCut: false, quiet: true));
+    final landed = <String, String>{};
+    final ok = await _withProgress(
+        context, () => _transferRemote(paths, stage.path, isCut: false, quiet: true, landed: landed));
     if (!ok || !context.mounted) return _dropStage(stage);
-    final staged = paths.map((x) => p.join(stage.path, p.basename(x))).toList();
+    final staged = paths.map((x) => landed[x] ?? p.join(stage.path, p.basename(x))).toList();
     // Archives in a folder of their own: next to the staged copies, one named
     // like the archive (backup.zip) would make it "backup (2).zip"
     final out = await _newStageDir('archive_out');
@@ -7129,8 +7192,9 @@ class _TransferJob {
   String? replaces;
   final List<_TransferItem> items = [];
 
-  /// Into phone storage: each item's path there (rel → rel with the
-  /// characters phone storage refuses replaced, unique in its folder)
+  /// Into phone storage, or from Google Drive: each item's path there (rel →
+  /// rel with the characters phone storage refuses replaced, Google Docs
+  /// files named as their exports, unique in its folder)
   Map<String, String>? safeRels;
   _TransferJob(this.src, this.dest, this.isDir);
 

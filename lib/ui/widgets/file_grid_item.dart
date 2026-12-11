@@ -158,8 +158,9 @@ class FileGridItem extends StatelessWidget {
                   child: const Icon(Icons.push_pin_rounded, size: 12, color: Colors.white),
                 ),
               ),
-            // Network file, left of the ⋮: hollow ✓ cached copy, filled cloud not downloaded
-            if (RemotePaths.isRemote(file.path))
+            // Network file, left of the ⋮: hollow ✓ cached copy, filled cloud not
+            // downloaded (none in a folder on this phone reached through Android)
+            if (RemotePaths.isRemote(file.path) && !RemotePaths.isOnPhone(file.path))
               Positioned(
                 top: 11,
                 right: 28,

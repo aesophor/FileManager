@@ -160,8 +160,9 @@ class FileItem extends StatelessWidget {
               // Network file: ✓ when a copy is cached (opens without downloading),
               // else a filled cloud (downloads first)
               // Gap between the name / details and the status icon
-              if (RemotePaths.isRemote(file.path)) const SizedBox(width: 16),
-              if (RemotePaths.isRemote(file.path))
+              // (Not for a folder on this phone reached through Android: Termux)
+              if (RemotePaths.isRemote(file.path) && !RemotePaths.isOnPhone(file.path)) const SizedBox(width: 16),
+              if (RemotePaths.isRemote(file.path) && !RemotePaths.isOnPhone(file.path))
                 context.select<FileManagerProvider, bool>((p) => p.isRemoteCached(file.path))
                     ? Tooltip(
                         message: 'Cached on this phone',

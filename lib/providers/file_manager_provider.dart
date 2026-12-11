@@ -3750,7 +3750,7 @@ class FileManagerProvider extends ChangeNotifier {
   Future<void> refreshRemoteSpaces() async {
     _remoteSpaceCache.clear();
     notifyListeners();
-    await Future.wait(NetworkConnectionsService.getConnections().where((c) => c.type != 'saf').map(remoteSpace));
+    await Future.wait(NetworkConnectionsService.getConnections().where((c) => c.isRemoteStorage).map(remoteSpace));
   }
 
   // ─── SAF folders, listed with the local storage ───────────────────────────
@@ -3819,7 +3819,8 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> _refreshFolderVolumesNow() async {
-    final conns = NetworkConnectionsService.getConnections().where((c) => c.type == 'saf').toList();
+    // (A cloud app's SAF folder is listed with the servers, not here)
+    final conns = NetworkConnectionsService.getConnections().where((c) => c.onPhone).toList();
     final list = <StorageVolume>[];
     for (final c in conns) {
       final local = await safLocalPath(c.rootPath);
@@ -5343,7 +5344,9 @@ class FileManagerProvider extends ChangeNotifier {
   static bool cacheOnFor(String path) {
     if (!PreferencesService.getRemoteCacheEnabled()) return false;
     final type = RemotePaths.connectionFor(path)?.type;
-    if (type == 'saf') return false; // (Android folders: on this phone already, never kept twice)
+    // (Folders on this phone: never kept twice. A cloud app's folder: cached
+    // like a server's)
+    if (RemotePaths.isOnPhone(path)) return false;
     return type == null || PreferencesService.getRemoteCacheTypeEnabled(type);
   }
 
@@ -5905,7 +5908,7 @@ class FileManagerProvider extends ChangeNotifier {
         await NetworkConnectionsService.init();
         final offIds = {
           for (final c in NetworkConnectionsService.getConnections())
-            if (c.type == 'saf' || !PreferencesService.getRemoteCacheTypeEnabled(c.type)) c.id
+            if (c.onPhone || !PreferencesService.getRemoteCacheTypeEnabled(c.type)) c.id
         };
         // Of a connection removed or replaced, used within a day: an
         // app may still have it open (an edit saved there later shows up in
@@ -6042,11 +6045,30 @@ class FileManagerProvider extends ChangeNotifier {
     final abort = run.aborted;
     try {
       final tempDir = (await getTemporaryDirectory()).path;
-      // Into an Android folder (SAF): a name already there is asked about, as
-      // in a local paste ([ask]: the screen to ask on). [inDest]: what's there
-      final inDest = ask != null && RemotePaths.connectionFor(destDir)?.type == 'saf'
-          ? await _listRemote(destDir, abort: abort)
-          : null;
+      // Into a folder on this phone reached through Android (Termux), or from
+      // one into a local folder: a name already there is asked about, as in a
+      // local paste ([ask]: the screen to ask on). [inDest]: what's in that
+      // folder. (A cloud app's folder keeps both, as a server does)
+      final destSaf = RemotePaths.isOnPhone(destDir);
+      final destLocal = !RemotePaths.isRemote(destDir);
+      final inDest = ask != null && destSaf ? await _listRemote(destDir, abort: abort) : null;
+      // (The same for a local folder, listed once)
+      List<({String name, String path, bool isDir, int size, DateTime modified})>? inLocal;
+      if (ask != null && destLocal) {
+        try {
+          inLocal = [
+            for (final e in Directory(destDir).listSync())
+              if (e.statSync() case final st)
+                (
+                  name: p.basename(e.path),
+                  path: e.path,
+                  isDir: st.type == FileSystemEntityType.directory,
+                  size: st.size,
+                  modified: st.modified,
+                ),
+          ];
+        } catch (_) {}
+      }
       final existing =
           inDest == null ? await _namesIn(destDir, abort: abort) : inDest.map((e) => e.name.toLowerCase()).toSet();
       final toPhone = !RemotePaths.isRemote(destDir) && FileUtils.isPhoneStorage(destDir);
@@ -6076,13 +6098,24 @@ class FileManagerProvider extends ChangeNotifier {
         String? replaces;
         // The item of that name there (its own spelling: storage that ignores
         // case). Not one this paste is only about to put there: kept both
-        final there = inDest == null || sameFolder
-            ? null
-            : inDest.where((f) => f.name == wanted).firstOrNull ??
-                inDest.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull;
+        ({String name, String path, bool isDir, int size, DateTime modified})? there;
+        // (Into a local folder: items from this phone, as in a local paste;
+        // network items keep both, as before)
+        final askThis = ask != null &&
+            !sameFolder &&
+            (destSaf || (destLocal && (!srcRemote || RemotePaths.isOnPhone(src))));
+        if (askThis && inDest != null) {
+          final f = inDest.where((f) => f.name == wanted).firstOrNull ??
+              inDest.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull;
+          if (f != null) there = (name: f.name, path: f.path, isDir: f.isDirectory, size: f.size, modified: f.modified);
+        } else if (askThis && inLocal != null) {
+          // (Other spellings only where letter case doesn't count: phone storage)
+          there = inLocal.where((f) => f.name == wanted).firstOrNull ??
+              (toPhone ? inLocal.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull : null);
+        }
         if (ask != null && there != null) {
           // (A file over a file only: folders can't be merged safely over SAF)
-          final canReplace = !isDir && !there.isDirectory;
+          final canReplace = !isDir && !there.isDir;
           final kept = forAll == ConflictResult.overwrite && !canReplace;
           var choice = kept ? forAllKept : forAll;
           String? customName;
@@ -6126,7 +6159,7 @@ class FileManagerProvider extends ChangeNotifier {
               errors.add('$name: "$customName" can\'t be used as a name');
               continue;
             }
-            destName = _uniqueName(existing, customName, isDir);
+            destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(customName) : customName, isDir);
           } else if (choice == ConflictResult.overwrite && canReplace) {
             replaces = there.path;
           }
@@ -6278,7 +6311,12 @@ class FileManagerProvider extends ChangeNotifier {
           // Replace: the copy is complete; the old file goes, the copy takes its name
           final replaced = job.replaces;
           if (replaced != null) {
-            await _replaceOnServer(job.dest, replaced, abort: abort);
+            if (RemotePaths.isRemote(replaced)) {
+              await _replaceOnServer(job.dest, replaced, abort: abort);
+            } else {
+              // (One rename: replaces the old file at once; nothing lost midway)
+              await File(job.dest).rename(replaced);
+            }
             job.dest = replaced;
           }
           if (isCut) {

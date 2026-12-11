@@ -60,7 +60,29 @@ class NetworkConnectionModel {
   }
 
   /// Host / account line under the name (drawer): a SAF folder has no host.
-  String get hostLabel => type == 'saf' ? 'Android folder (SAF)' : host;
+  String get hostLabel => type == 'saf' ? (onPhone ? 'Folder' : 'Folder from an app') : host;
+
+  /// SAF providers whose files are on this phone (phone storage, Downloads,
+  /// media, a USB camera, apps' own storage). Android doesn't tell other apps
+  /// whether a provider is local (its roots need a system permission), so
+  /// they're listed here.
+  static const _onPhoneAuthorities = {
+    'com.android.externalstorage.documents',
+    'com.android.providers.downloads.documents',
+    'com.android.providers.media.documents',
+    'com.android.mtp.documents',
+    'com.termux.documents',
+    'com.retroarch.aarch64.documents',
+    'com.retroarch.documents',
+  };
+
+  /// A SAF folder whose files are on this phone: listed and handled as local
+  /// storage. Other SAF folders (a cloud app's) are remote storage, like a
+  /// server; so is a provider not in the list.
+  bool get onPhone => type == 'saf' && _onPhoneAuthorities.contains(Uri.tryParse(rootPath)?.authority);
+
+  /// Listed under Remote Storage: servers, and SAF folders of cloud apps.
+  bool get isRemoteStorage => !onPhone;
 
   Map<String, dynamic> toJson() => {
         'id': id,

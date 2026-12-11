@@ -60,6 +60,11 @@ class RemotePaths {
     return null;
   }
 
+  /// [path] is in a SAF folder whose files are on this phone (Termux, phone
+  /// storage without all-files access): local storage to the user, reached
+  /// through Android.
+  static bool isOnPhone(String path) => connectionFor(path)?.onPhone ?? false;
+
   static String scheme(NetworkConnectionModel conn) => switch (conn.type) {
         'LAN/SMB' => 'smb',
         'FTP' => conn.protocol == 'ftpes' || conn.protocol == 'ftps' ? 'ftps' : 'ftp',

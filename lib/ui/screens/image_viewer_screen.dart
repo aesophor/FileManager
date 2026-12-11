@@ -62,8 +62,18 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     if (_inPlace.containsKey(path) || !_inPlaceLoading.add(path)) return;
     OnPhoneFiles.read(path).then((b) => b, onError: (_) => Uint8List(0)).then((bytes) {
       _inPlaceLoading.remove(path);
-      if (mounted) setState(() => _inPlace[path] = bytes);
+      // Swiped on meanwhile (reads wait for each other): not kept, or a
+      // fast swipe through large photos would hold them all
+      if (mounted && _nearCurrent(path)) setState(() => _inPlace[path] = bytes);
     });
+  }
+
+  /// [path] is the image shown or one beside it.
+  bool _nearCurrent(String path) {
+    for (var i = _currentIndex - 1; i <= _currentIndex + 1; i++) {
+      if (i >= 0 && i < _imageList.length && _imageList[i] == path) return true;
+    }
+    return false;
   }
   int _currentIndex = 0;
   bool _showUI = true;
@@ -454,13 +464,9 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                   _currentIndex = index;
                   // Images read in place: only this one and its neighbours stay
                   // in memory (swiping a folder of large photos)
-                  if (_inPlace.isNotEmpty) {
-                    final near = {
-                      for (var i = index - 1; i <= index + 1; i++)
-                        if (i >= 0 && i < _imageList.length) _imageList[i]
-                    };
-                    _inPlace.removeWhere((k, _) => !near.contains(k));
-                  }
+                  // (A failed read is dropped too when its page is shown
+                  // again: read once more)
+                  _inPlace.removeWhere((k, v) => !_nearCurrent(k) || (v.isEmpty && index < _imageList.length && k == _imageList[index]));
                 });
                 _preloadAdjacent(index);
               },

@@ -931,8 +931,9 @@ class MainActivity : FlutterFragmentActivity() {
                         try {
                             val docUri = DocumentsContract.buildDocumentUriUsingTree(
                                 Uri.parse(rootUriStr), DocumentsContract.getDocumentId(Uri.parse(uriStr)))
+                            var size = -1L
                             if (max == null) {
-                                val size = try {
+                                size = try {
                                     contentResolver.openFileDescriptor(docUri, "r")?.use { it.statSize } ?: -1L
                                 } catch (_: Exception) { -1L }
                                 if (size > limit) throw IllegalStateException("The file is too large to open here (${size / (1024 * 1024)} MB)")
@@ -947,6 +948,36 @@ class MainActivity : FlutterFragmentActivity() {
                                         n += r
                                     }
                                     buf.copyOf(n)
+                                } else if (size >= 0) {
+                                    // Size known: read into one array of that size (a
+                                    // growing buffer would hold up to 3x the file)
+                                    val buf = ByteArray(size.toInt())
+                                    var n = 0
+                                    while (n < buf.size) {
+                                        val r = input.read(buf, n, buf.size - n)
+                                        if (r < 0) break
+                                        n += r
+                                    }
+                                    if (n < buf.size) buf.copyOf(n)
+                                    else {
+                                        val next = input.read()
+                                        if (next < 0) buf
+                                        else {
+                                            // Longer than its stated size (a log being written, a
+                                            // provider that says 0): the rest too, up to the limit
+                                            val out = java.io.ByteArrayOutputStream(buf.size + 64 * 1024)
+                                            out.write(buf)
+                                            out.write(next)
+                                            val more = ByteArray(64 * 1024)
+                                            while (true) {
+                                                val r = input.read(more)
+                                                if (r < 0) break
+                                                out.write(more, 0, r)
+                                                if (out.size() > limit) throw IllegalStateException("The file is too large to open here")
+                                            }
+                                            out.toByteArray()
+                                        }
+                                    }
                                 } else {
                                     // (Size unknown to the provider: stop past the limit)
                                     val out = java.io.ByteArrayOutputStream()

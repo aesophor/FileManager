@@ -3524,8 +3524,7 @@ class FileManagerProvider extends ChangeNotifier {
       if (bytes.isEmpty) return true;
       if (bytes.contains(0)) return false;
       // Allow a multi-byte character cut off at the 4 KB boundary
-      final cut = bytes.length == 4096 ? bytes.sublist(0, bytes.length - 3) : bytes;
-      const Utf8Decoder(allowMalformed: false).convert(cut);
+      const Utf8Decoder(allowMalformed: false).convert(bytes.length == 4096 ? OnPhoneFiles.wholeChars(bytes) : bytes);
       return true;
     } catch (_) {
       return false;

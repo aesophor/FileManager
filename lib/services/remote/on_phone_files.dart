@@ -61,12 +61,37 @@ class OnPhoneFiles {
     if (bytes.isEmpty) return true;
     if (bytes.contains(0)) return false;
     try {
-      // Allow a multi-byte character cut off at the 4 KB boundary
-      final cut = bytes.length == 4096 ? bytes.sublist(0, bytes.length - 3) : bytes;
-      const Utf8Decoder(allowMalformed: false).convert(cut);
+      const Utf8Decoder(allowMalformed: false).convert(bytes.length == 4096 ? wholeChars(bytes) : bytes);
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// [bytes] (the start of a file) without a character cut off at its end:
+  /// the trailing bytes of an unfinished UTF-8 sequence are dropped.
+  static List<int> wholeChars(List<int> bytes) {
+    var start = bytes.length - 1;
+    // Back to the sequence's first byte (at most 3 continuation bytes)
+    while (start > 0 && bytes.length - start < 4 && bytes[start] & 0xC0 == 0x80) {
+      start--;
+    }
+    if (start < 0) return bytes;
+    final lead = bytes[start];
+    final need = lead & 0x80 == 0 ? 1 : lead & 0xE0 == 0xC0 ? 2 : lead & 0xF0 == 0xE0 ? 3 : lead & 0xF8 == 0xF0 ? 4 : 1;
+    return bytes.length - start < need ? bytes.sublist(0, start) : bytes;
+  }
+
+  /// Which file [path] is, whatever picked folder it's reached through
+  /// (overlapping ones: Termux "~" and "~/proj"): its app and document ID.
+  /// Null: unknown (not a file, unreadable).
+  static Future<String?> fileId(String path) async {
+    try {
+      final u = Uri.parse((await intentArgs(path))['safDocUri']!);
+      final i = u.pathSegments.indexOf('document');
+      return i < 0 || i + 1 >= u.pathSegments.length ? null : '${u.authority}|${u.pathSegments[i + 1]}';
+    } catch (_) {
+      return null;
     }
   }
 

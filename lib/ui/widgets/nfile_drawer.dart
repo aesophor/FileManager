@@ -137,6 +137,9 @@ class NFileDrawer extends StatelessWidget {
                         context,
                         icon: Icons.folder_outlined,
                         title: vol.name,
+                        // Another app's storage is titled with the app ("Termux"):
+                        // which of its folders
+                        subtitle: RemotePaths.isRemote(vol.path) ? vol.safConn!.shortName : null,
                         isSelected: !isHome && onFolder(vol),
                         trailing: IconButton(
                           icon: Icon(Icons.eject_rounded, size: 22, color: theme.colorScheme.onSurface.withOpacity(0.7)),

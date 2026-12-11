@@ -948,6 +948,15 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                 }
+                "providerLabel" -> {
+                    // Name of the app behind a picked folder's provider ("Termux"),
+                    // for its storage card; null if unknown
+                    val authority = call.argument<String>("authority") ?: ""
+                    val label = try {
+                        packageManager.resolveContentProvider(authority, 0)?.applicationInfo?.loadLabel(packageManager)?.toString()
+                    } catch (_: Exception) { null }
+                    result.success(label)
+                }
                 "releasePermission" -> {
                     // Unmounted: give back the persisted access to the picked folder
                     val rootUriStr = call.argument<String>("rootUri") ?: ""

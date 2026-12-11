@@ -405,11 +405,14 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
     // Colors: Settings > Appearance > Storage Card Colors, else the built-in look
     final folder = vol.safConn;
     // A picked folder takes the colors of the storage it's on
+    // (Another app's storage, e.g. Termux: in the internal storage)
     final home = folder == null
         ? vol
-        : provider.storageVolumes
-            .where((s) => vol.path == s.path || vol.path.startsWith('${s.path}/'))
-            .firstOrNull;
+        : RemotePaths.isRemote(vol.path)
+            ? provider.storageVolumes.where((s) => s.isInternal).firstOrNull
+            : provider.storageVolumes
+                .where((s) => vol.path == s.path || vol.path.startsWith('${s.path}/'))
+                .firstOrNull;
     final kind = home == null
         ? 'sd'
         : home.isInternal ? 'internal' : (home.isUsb ? 'usb' : 'sd');
@@ -505,7 +508,8 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                             const SizedBox(height: 2),
                             // Mount path, e.g. /storage/emulated/0 or /storage/F929-FA97
                             Text(
-                              RemotePaths.isRemote(vol.path) ? 'Android folder' : vol.path,
+                              // (Another app's storage: its address, as the address bar shows it)
+                              RemotePaths.isRemote(vol.path) ? RemotePaths.display(vol.path) : vol.path,
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.8),
                                 fontSize: compact ? 10.5 : 11.5,

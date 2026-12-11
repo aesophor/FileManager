@@ -3850,7 +3850,9 @@ class FileManagerProvider extends ChangeNotifier {
     final list = <StorageVolume>[];
     for (final c in conns) {
       final local = await safLocalPath(c.rootPath);
-      list.add(StorageVolume(name: c.shortName, path: local ?? RemotePaths.rootFor(c), isInternal: false, safConn: c));
+      // Another app's storage (Termux): named after that app
+      final name = local == null ? await _providerLabel(c.rootPath) ?? c.shortName : c.shortName;
+      list.add(StorageVolume(name: name, path: local ?? RemotePaths.rootFor(c), isInternal: false, safConn: c));
     }
     final before = _folderVolumes;
     _folderVolumes = list;
@@ -3880,10 +3882,32 @@ class FileManagerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Usage of the storage each local SAF folder is on.
+  /// App names of picked folders' providers, by authority (null: unknown).
+  final Map<String, String?> _providerLabels = {};
+
+  Future<String?> _providerLabel(String treeUri) async {
+    final authority = Uri.tryParse(treeUri)?.authority ?? '';
+    if (authority.isEmpty) return null;
+    if (_providerLabels.containsKey(authority)) return _providerLabels[authority];
+    String? label;
+    try {
+      label = await const MethodChannel('dev.aesophor.filemanager/saf').invokeMethod<String>('providerLabel', {'authority': authority});
+    } catch (_) {}
+    return _providerLabels[authority] = (label == null || label.trim().isEmpty) ? null : label;
+  }
+
+  /// Usage of the storage each local SAF folder is on. Another app's storage
+  /// (Termux) is in this phone's internal storage: its usage.
   Future<void> _refreshFolderSpace() async {
+    final internal = _storageVolumes.where((s) => s.isInternal).firstOrNull;
     for (final v in _folderVolumes) {
-      if (RemotePaths.isRemote(v.path)) continue;
+      if (RemotePaths.isRemote(v.path)) {
+        if (internal != null) {
+          v.totalBytes = internal.totalBytes;
+          v.usedBytes = internal.usedBytes;
+        }
+        continue;
+      }
       try {
         final space = await RootShizukuService.getStorageSpace(path: v.path);
         if (space != null) {

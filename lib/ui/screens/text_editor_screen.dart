@@ -557,11 +557,14 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
                     title: Text(lang['name']!),
                     trailing: isSelected ? Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary) : null,
                     onTap: () {
+                      // Sheet closed first; the editor may be gone meanwhile
+                      // (closed by a failed load while the sheet was open)
+                      Navigator.pop(context);
+                      if (!mounted) return;
                       setState(() {
                         _selectedLanguage = lang['key']!;
                         _controller.language = lang['key']!;
                       });
-                      Navigator.pop(context);
                     },
                   );
                 },

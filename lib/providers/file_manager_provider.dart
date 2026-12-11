@@ -6110,6 +6110,13 @@ class FileManagerProvider extends ChangeNotifier {
       // "Apply to all" answers: [forAll], and [forAllKept] for the items
       // Replace isn't offered for once [forAll] is Replace
       ConflictResult? forAll, forAllKept;
+      // Files there already taken by a Replace: a second item of that name
+      // (from another folder) keeps both, never replaces the first one's copy
+      final claimed = <String>{};
+      // Other spellings match only where letter case doesn't count (phone
+      // storage); an app's storage (Termux) tells "README" from "readme"
+      final destIgnoresCase =
+          Uri.tryParse(RemotePaths.connectionFor(destDir)?.rootPath ?? '')?.authority == 'com.android.externalstorage.documents';
       final jobs = <_TransferJob>[];
       var totalBytes = 0;
 
@@ -6141,13 +6148,14 @@ class FileManagerProvider extends ChangeNotifier {
             (destSaf || (destLocal && (!srcRemote || RemotePaths.isOnPhone(src))));
         if (askThis && inDest != null) {
           final f = inDest.where((f) => f.name == wanted).firstOrNull ??
-              inDest.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull;
+              (destIgnoresCase ? inDest.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull : null);
           if (f != null) there = (name: f.name, path: f.path, isDir: f.isDirectory, size: f.size, modified: f.modified);
         } else if (askThis && inLocal != null) {
           // (Other spellings only where letter case doesn't count: phone storage)
           there = inLocal.where((f) => f.name == wanted).firstOrNull ??
               (toPhone ? inLocal.where((f) => f.name.toLowerCase() == wanted.toLowerCase()).firstOrNull : null);
         }
+        if (there != null && claimed.contains(there.path)) there = null;
         if (ask != null && there != null) {
           // (A file over a file only: folders can't be merged safely over SAF)
           final canReplace = !isDir && !there.isDir;
@@ -6197,6 +6205,7 @@ class FileManagerProvider extends ChangeNotifier {
             destName = _uniqueName(existing, toPhone ? FileUtils.storageSafeName(customName) : customName, isDir);
           } else if (choice == ConflictResult.overwrite && canReplace) {
             replaces = there.path;
+            claimed.add(there.path);
           }
         }
         existing.add(destName.toLowerCase());

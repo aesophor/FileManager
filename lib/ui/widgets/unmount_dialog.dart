@@ -17,7 +17,8 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
   // Read now: the caller (e.g. the drawer) may be gone once the dialog closes
   final provider = context.read<FileManagerProvider>();
   // Changed files not uploaded yet: kept on the phone, said here
-  final unsent = conn.type == 'saf' ? 0 : await provider.unsentCountFor(conn.id);
+  // (A folder on this phone: no local cache files; a cloud app's: like a server)
+  final unsent = conn.onPhone ? 0 : await provider.unsentCountFor(conn.id);
   if (!context.mounted) return false;
   final ok = await showDialog<bool>(
     context: context,
@@ -28,7 +29,7 @@ Future<bool> confirmUnmount(BuildContext context, NetworkConnectionModel conn) a
       title: conn.type == 'saf'
           ? DialogHeader(
               title: 'Remove "${conn.displayName}"?',
-              subtitle: 'It will be removed from Local Storage. The folder and its files stay on your phone.',
+              subtitle: 'This only removes the shortcut. The folder and the data will remain.',
               subtitleMaxLines: null)
           : DialogHeader(
               title: 'Unmount "${conn.displayName}"?',

@@ -97,6 +97,21 @@ class NetworkConnectionModel {
     return m?.group(1) ?? '';
   }
 
+  /// Where a SAF folder's files really are, when its app names documents by
+  /// their path (Termux "/data/data/com.termux/files/home", RetroArch, J2ME
+  /// Loader); null otherwise.
+  String? get safRealPath {
+    if (type != 'saf') return null;
+    final m = RegExp(r'/tree/([^/]+)').firstMatch(rootPath);
+    if (m == null) return null;
+    try {
+      final id = Uri.decodeComponent(m.group(1)!);
+      return id.startsWith('/') ? id : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// A SAF folder whose files are on this phone: listed and handled as local
   /// storage. A cloud app's SAF folder is remote storage, like a server.
   bool get onPhone {

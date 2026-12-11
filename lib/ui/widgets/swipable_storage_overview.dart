@@ -508,8 +508,9 @@ class _SwipableStorageOverviewState extends State<SwipableStorageOverview> {
                             const SizedBox(height: 2),
                             // Mount path, e.g. /storage/emulated/0 or /storage/F929-FA97
                             Text(
-                              // (Another app's storage: its address, as the address bar shows it)
-                              RemotePaths.isRemote(vol.path) ? RemotePaths.display(vol.path) : vol.path,
+                              // (Another app's storage: where its files really are, when
+                              // the app says; else its address, as the address bar shows it)
+                              RemotePaths.isRemote(vol.path) ? (vol.safConn?.safRealPath ?? RemotePaths.display(vol.path)) : vol.path,
                               style: TextStyle(
                                 color: Colors.white.withOpacity(0.8),
                                 fontSize: compact ? 10.5 : 11.5,

@@ -937,18 +937,20 @@ class MainActivity : FlutterFragmentActivity() {
                             val file = File(localPath)
                             file.parentFile?.mkdirs()
                             
-                            // (No stream: an error, never "done" with nothing written)
-                            (contentResolver.openInputStream(docUri) ?: throw IllegalStateException("Could not read the file")).use { inputStream ->
+                            // One descriptor: its size (when the storage knows it) taken before
+                            // reading, then read from it. No descriptor: an error, never "done"
+                            // with nothing written. Fewer bytes than that size: cut short (the
+                            // app's storage stopped midway); more (still being written): fine
+                            val afd = contentResolver.openAssetFileDescriptor(docUri, "r")
+                                ?: throw IllegalStateException("Could not read the file")
+                            val expected = if (afd.length >= 0) afd.length else afd.parcelFileDescriptor.statSize
+                            val copied = afd.createInputStream().use { inputStream ->
                                 FileOutputStream(file).use { outputStream ->
                                     inputStream.copyTo(outputStream)
                                 }
                             }
-                            // A short copy (the app's storage stopped midway) isn't done
-                            val expected = try {
-                                contentResolver.openFileDescriptor(docUri, "r")?.use { it.statSize } ?: -1L
-                            } catch (_: Exception) { -1L }
-                            if (expected >= 0 && file.length() != expected) {
-                                throw IllegalStateException("Copied ${file.length()} of $expected bytes")
+                            if (expected > 0 && copied < expected) {
+                                throw IllegalStateException("Copied $copied of $expected bytes")
                             }
                             runOnUiThread { result.success(true) }
                         } catch (e: Exception) {

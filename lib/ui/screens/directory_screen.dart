@@ -1135,7 +1135,7 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
                       },
                     );
                   }),
-                  // Folders picked with Android's folder picker: ⏏ left of ✓
+                  // Folders picked with Android's folder picker: ✓ left of ⏏
                   ...provider.folderVolumes.map((vol) {
                     // A whole drive picked as a folder: the drive's row has the ✓
                     final isSelected = !provider.isDriveFolder(vol) &&

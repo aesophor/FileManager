@@ -343,7 +343,11 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
       _controller.addListener(_onTextChanged);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error loading file: $e')));
+        final why = e is FormatException ? 'it isn\'t UTF-8 text' : '$e';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Can\'t open "${p.basename(widget.filePath)}": $why')));
+        // Nothing loaded: an empty editor's Save would empty the file
+        Navigator.of(context).pop();
+        return;
       }
     } finally {
       if (mounted) {

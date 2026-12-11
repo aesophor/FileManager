@@ -27,7 +27,9 @@ class OnPhoneFiles {
   /// Copies file [path] to the local file [dest], streamed (any size).
   static Future<void> copyTo(String path, String dest) => _run(path, (c, rp) => c.downloadFile(rp, dest, (_) {}));
 
-  static Future<String> readString(String path) async => const Utf8Decoder(allowMalformed: true).convert(await read(path));
+  /// UTF-8 text; anything else throws (a FormatException), as a local file's
+  /// readAsString does: saved back, replaced characters would corrupt it.
+  static Future<String> readString(String path) async => const Utf8Decoder(allowMalformed: false).convert(await read(path));
 
   static Future<void> write(String path, Uint8List bytes) => _run(path, (c, rp) => c.writeBytes(rp, bytes));
 

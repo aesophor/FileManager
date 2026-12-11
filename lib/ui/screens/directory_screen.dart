@@ -26,6 +26,7 @@ import '../widgets/file_operation_progress_dialog.dart';
 import '../widgets/nfile_drawer.dart';
 import '../widgets/restricted_folder_banner.dart';
 import '../widgets/directory_tab_bar.dart';
+import '../../services/remote/on_phone_files.dart';
 import '../../services/pin_service.dart';
 import '../../services/folder_share_service.dart';
 import '../widgets/pane_browser.dart';
@@ -225,6 +226,12 @@ class _DirectoryScreenState extends State<DirectoryScreen> {
         break;
       case 'open_with':
         // Network file: download a copy first
+        // (A folder on this phone, e.g. Termux: the app gets the file itself)
+        if (OnPhoneFiles.handles(path)) {
+          await OnPhoneFiles.sniff(path, provider.currentFiles.where((f) => f.path == path).firstOrNull?.size ?? 0);
+          if (context.mounted) OpenWithService.open(context, path, ask: true);
+          break;
+        }
         final local = await provider.localPathFor(context, path);
         if (local != null && context.mounted) {
           OpenWithService.open(context, local, ask: true, infoPath: path);

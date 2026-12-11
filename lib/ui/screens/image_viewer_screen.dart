@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../providers/file_manager_provider.dart';
 import '../../providers/media_provider.dart';
 import '../../services/save_copy_service.dart';
+import '../../services/remote/on_phone_files.dart';
 import '../widgets/file_action_dialogs.dart';
 import '../widgets/info_dialog.dart';
 import '../../services/preferences_service.dart';
@@ -51,6 +52,19 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   late PageController _pageController;
   List<String> _imageList = [];
   final Map<int, File?> _fileCache = {};
+
+  /// Images of a folder on this phone (Termux), read in place (no copy), by
+  /// path. A failed read is kept as empty (shows "Failed to load image").
+  final Map<String, Uint8List> _inPlace = {};
+  final Set<String> _inPlaceLoading = {};
+
+  void _loadInPlace(String path) {
+    if (_inPlace.containsKey(path) || !_inPlaceLoading.add(path)) return;
+    OnPhoneFiles.read(path).then((b) => b, onError: (_) => Uint8List(0)).then((bytes) {
+      _inPlaceLoading.remove(path);
+      if (mounted) setState(() => _inPlace[path] = bytes);
+    });
+  }
   int _currentIndex = 0;
   bool _showUI = true;
   bool _isZoomed = false;
@@ -90,6 +104,24 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
       _imageList = widget.siblingPaths!.toList();
       _currentIndex = _imageList.indexOf(widget.imagePath);
       if (_currentIndex == -1) _currentIndex = 0;
+      return;
+    }
+
+    // A folder on this phone (Termux): its images as listed in the folder view
+    if (OnPhoneFiles.handles(widget.imagePath)) {
+      final dir = p.dirname(widget.imagePath);
+      _imageList = [
+        for (final f in _fileManager.currentFiles)
+          if (!f.isDirectory &&
+              p.dirname(f.path) == dir &&
+              ((lookupMimeType(f.path)?.startsWith('image/') ?? false) || f.path.toLowerCase().endsWith('.avif')))
+            f.path,
+      ];
+      _currentIndex = _imageList.indexOf(widget.imagePath);
+      if (_currentIndex == -1) {
+        _imageList.insert(0, widget.imagePath);
+        _currentIndex = 0;
+      }
       return;
     }
 
@@ -204,6 +236,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
   Future<void> _share() async {
     final path = _currentPath();
     if (path == null) return;
+    // A folder on this phone (Termux): shared as from the folder view (a
+    // temporary copy, deleted once File Manager is back in front)
+    if (OnPhoneFiles.handles(path)) {
+      await FolderShareService.sharePaths(context, [path]);
+      return;
+    }
     await FolderShareService.shareFiles([XFile(path)]);
   }
 
@@ -228,7 +266,12 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
     final path = _currentPath();
     if (path == null) return;
     try {
-      await _nativeChannel.invokeMethod('imageIntent', {'path': path, 'action': action});
+      await _nativeChannel.invokeMethod('imageIntent', {
+        'path': path,
+        'action': action,
+        // (A folder on this phone: the app gets the file itself, no copy)
+        if (OnPhoneFiles.handles(path)) ...await OnPhoneFiles.intentArgs(path),
+      });
     } catch (e) {
       _toast('No app available for this action');
     }
@@ -440,15 +483,23 @@ class _ImageViewerScreenState extends State<ImageViewerScreen> {
                 } else {
                   final path = _imageList[index];
                   tagKey = path;
-                  imgFile = File(path);
+                  if (OnPhoneFiles.handles(path)) {
+                    _loadInPlace(path);
+                  } else {
+                    imgFile = File(path);
+                  }
                 }
 
                 final bool isValidFile = imgFile != null && imgFile.existsSync() && imgFile.lengthSync() > 16;
-                final bool isAvif = imgFile != null && imgFile.path.toLowerCase().endsWith('.avif');
+                final bool isAvif = (imgFile?.path ?? tagKey).toLowerCase().endsWith('.avif');
+                final inPlace = _inPlace[tagKey];
 
                 final ImageProvider provider = isValidFile
                     ? (isAvif ? FileAvifImage(imgFile) : FileImage(imgFile)) as ImageProvider
-                    : (thumbData != null ? MemoryImage(thumbData) : MemoryImage(_kTransparentImage));
+                    : inPlace != null
+                        // (Unreadable: empty, so it shows "Failed to load image")
+                        ? (isAvif && inPlace.isNotEmpty ? MemoryAvifImage(inPlace) : MemoryImage(inPlace)) as ImageProvider
+                        : (thumbData != null ? MemoryImage(thumbData) : MemoryImage(_kTransparentImage));
 
                 return PhotoViewGalleryPageOptions(
                   imageProvider: provider,

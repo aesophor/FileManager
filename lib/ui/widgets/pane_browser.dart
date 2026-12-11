@@ -13,6 +13,7 @@ import '../../models/drag_payload.dart';
 import '../../models/file_filter_type.dart';
 import 'drag_drop_action_dialog.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import '../../services/remote/on_phone_files.dart';
 import '../../services/app_manager_service.dart';
 import '../../core/utils.dart';
 import 'fast_scrollbar.dart';
@@ -109,6 +110,12 @@ class _PaneBrowserState extends State<PaneBrowser> {
         break;
       case 'open_with':
         // Network file: download a copy first (as in the main folder view)
+        // (A folder on this phone, e.g. Termux: the app gets the file itself)
+        if (OnPhoneFiles.handles(path)) {
+          await OnPhoneFiles.sniff(path, provider.currentFiles.where((f) => f.path == path).firstOrNull?.size ?? 0);
+          if (context.mounted) OpenWithService.open(context, path, ask: true);
+          break;
+        }
         final local = await provider.localPathFor(context, path);
         if (local != null && context.mounted) {
           OpenWithService.open(context, local, ask: true, infoPath: path);

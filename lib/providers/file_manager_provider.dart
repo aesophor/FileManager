@@ -35,6 +35,7 @@ import '../services/pin_service.dart';
 import '../models/network_connection_model.dart';
 import '../services/remote/google_drive_client.dart';
 import '../services/remote/remote_client.dart';
+import '../services/remote/on_phone_files.dart';
 import '../services/remote/remote_paths.dart';
 import '../services/network_connections_service.dart';
 import '../services/remote/remote_sessions.dart';
@@ -3516,6 +3517,8 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Sniffs the first 4 KB: empty, or no NUL bytes and valid UTF-8 → text.
   static bool looksLikeTextFile(String path) {
+    // (A folder on this phone: sniffed before opening, see OnPhoneFiles.sniff)
+    if (OnPhoneFiles.handles(path)) return OnPhoneFiles.looksLikeText(path) ?? false;
     RandomAccessFile? raf;
     try {
       raf = File(path).openSync();
@@ -3585,6 +3588,11 @@ class FileManagerProvider extends ChangeNotifier {
 
   /// Opens [path] in the built-in text editor regardless of its type ("Edit" menu item).
   Future<void> openInTextEditor(BuildContext context, String path) async {
+    // A folder on this phone (Termux): edited in place, no copy
+    if (OnPhoneFiles.handles(path)) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => TextEditorScreen(filePath: path)));
+      return;
+    }
     // Network file: edit a downloaded copy; Save uploads it back
     final local = await localPathFor(context, path);
     if (local == null || !context.mounted) return;
@@ -3598,6 +3606,20 @@ class FileManagerProvider extends ChangeNotifier {
   void setNextImageSiblings(List<String>? paths) => _nextImageSiblings = paths;
 
   Future<void> openFileNatively(BuildContext context, String path) async {
+    // A folder on this phone (Termux): the image viewer and text editor read
+    // it in place, other apps get it directly. The archive, document,
+    // database viewers and the APK installer need a file of their own: a
+    // temporary copy, as for a network file
+    if (OnPhoneFiles.handles(path) && !shouldOpenExternally(path)) {
+      final ext = p.extension(path).toLowerCase();
+      const ownFile = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.epub', '.odt', '.db', '.sqlite', '.sqlite3', '.db3'];
+      if (FileUtils.isArchive(path) || ownFile.contains(ext) || ApkInstallerService.isApk(path)) {
+        final local = await localPathFor(context, path);
+        if (local == null || !context.mounted) return;
+        await openFileNatively(context, local);
+        return;
+      }
+    }
     if (shouldOpenExternally(path)) {
       await OpenWithService.open(context, path);
       return;
@@ -3648,7 +3670,12 @@ class FileManagerProvider extends ChangeNotifier {
   }
 
   Future<void> openFile(BuildContext context, String path, {bool showOpenWithPopup = true, bool forceOpenWith = false}) async {
-    if (RemotePaths.isRemote(path)) {
+    if (OnPhoneFiles.handles(path)) {
+      // A folder on this phone (Termux): opened in place below, no copy (the
+      // type of a file without an extension is read first)
+      await OnPhoneFiles.sniff(path, _knownRemoteSize(path));
+      if (!context.mounted) return;
+    } else if (RemotePaths.isRemote(path)) {
       // Network file: download a copy to the cache, then open that like a local file
       final local = await localPathFor(context, path);
       if (local == null || !context.mounted) return;
@@ -4429,7 +4456,7 @@ class FileManagerProvider extends ChangeNotifier {
   /// Opens [path] in another app via Android's chooser. A cached network file
   /// goes with a writable URI (its edits are uploaded back).
   Future<void> _openExternally(String path) async {
-    if (remotePathOf(path) != null && await OpenWithService.openSystem(path)) return;
+    if ((remotePathOf(path) != null || OnPhoneFiles.handles(path)) && await OpenWithService.openSystem(path)) return;
     await OpenFilex.open(path);
   }
 

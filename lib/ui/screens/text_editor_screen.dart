@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
+import '../../services/remote/on_phone_files.dart';
 import '../../providers/file_manager_provider.dart';
 import 'html_viewer_screen.dart';
 import 'markdown_viewer_screen.dart';
@@ -325,6 +326,9 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         try {
           await tempFile.delete();
         } catch (_) {}
+      } else if (OnPhoneFiles.handles(_normalizedPath)) {
+        // A folder on this phone (Termux): read in place, no copy
+        content = await OnPhoneFiles.readString(_normalizedPath);
       } else {
         final file = File(_normalizedPath);
         content = await file.readAsString();
@@ -386,6 +390,15 @@ class _TextEditorScreenState extends State<TextEditorScreen> {
         try {
           await tempFile.delete();
         } catch (_) {}
+      } else if (OnPhoneFiles.handles(_normalizedPath)) {
+        // Saved in place; the folder view shows the new size and date
+        await OnPhoneFiles.writeString(_normalizedPath, _controller.text);
+        if (mounted) {
+          final fm = context.read<FileManagerProvider>();
+          if (p.dirname(_normalizedPath) == fm.currentPath) {
+            unawaited(fm.loadDirectory(fm.currentPath, showLoading: false, clearCache: true));
+          }
+        }
       } else {
         final file = File(_normalizedPath);
         await file.writeAsString(_controller.text);

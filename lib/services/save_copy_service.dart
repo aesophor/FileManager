@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../core/utils.dart';
 import '../providers/file_manager_provider.dart';
+import 'remote/on_phone_files.dart';
 import '../ui/screens/internal_file_picker_screen.dart';
 
 /// "Copy to" / "Move to" for the viewers: pick a folder (internal storage or SD card)
@@ -29,7 +30,12 @@ class SaveCopyService {
     }
     final dest = _uniquePath(destDir, p.basename(sourcePath));
     try {
-      if (move) {
+      if (OnPhoneFiles.handles(sourcePath)) {
+        // A file of a folder on this phone (Termux): read in place, then
+        // (Move) removed there
+        await File(dest).writeAsBytes(await OnPhoneFiles.read(sourcePath), flush: true);
+        if (move && context.mounted) await context.read<FileManagerProvider>().deleteFile(sourcePath);
+      } else if (move) {
         try {
           await File(sourcePath).rename(dest);
         } on FileSystemException {
@@ -65,7 +71,13 @@ class SaveCopyService {
     final destDir = picked.first;
     try {
       for (var i = 0; i < paths.length; i++) {
-        await File(paths[i]).copy(_uniquePath(destDir, names?[i] ?? p.basename(paths[i])));
+        final dest = _uniquePath(destDir, names?[i] ?? p.basename(paths[i]));
+        if (OnPhoneFiles.handles(paths[i])) {
+          // A file of a folder on this phone (Termux): read in place
+          await File(dest).writeAsBytes(await OnPhoneFiles.read(paths[i]), flush: true);
+        } else {
+          await File(paths[i]).copy(dest);
+        }
       }
     } catch (e) {
       await toast('Save failed: $e');

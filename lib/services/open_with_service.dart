@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../providers/file_manager_provider.dart';
 import '../ui/widgets/info_dialog.dart';
 import '../ui/widgets/open_with_chooser_sheet.dart';
+import 'remote/on_phone_files.dart';
 import 'save_copy_service.dart';
 import 'preferences_service.dart';
 
@@ -97,7 +98,12 @@ class OpenWithService {
   /// Opens [path] with Android's own app chooser. False if it couldn't.
   static Future<bool> openSystem(String path) async {
     try {
-      await _channel.invokeMethod('imageIntent', {'path': path, 'mime': _mimeOverride(path), 'action': 'view'});
+      await _channel.invokeMethod('imageIntent', {
+        'path': path,
+        'mime': _mimeOverride(path),
+        'action': 'view',
+        ...await _inPlace(path),
+      });
       return true;
     } catch (_) {
       return false;
@@ -112,12 +118,18 @@ class OpenWithService {
         'action': 'view',
         'packageName': packageName,
         'activityName': activityName,
+        ...await _inPlace(path),
       });
       return true;
     } catch (_) {
       return false;
     }
   }
+
+  /// A file of a folder on this phone (Termux): the app gets its own content
+  /// URI and opens it in place, no copy. Else nothing extra.
+  static Future<Map<String, String>> _inPlace(String path) async =>
+      OnPhoneFiles.handles(path) ? await OnPhoneFiles.intentArgs(path) : const {};
 
   /// Files without an extension have no MIME type; offer text apps when the
   /// content is text instead of every app that accepts anything.

@@ -608,7 +608,17 @@ class MainActivity : FlutterFragmentActivity() {
                             result.error("INTENT_ERROR", e.message, null)
                         }
                     }
-                    if (cacheCopy.path.startsWith(remoteCache)) {
+                    // A file of a picked folder on this phone (Termux): its own content
+                    // URI, writable, so the app reads and saves it in place (no copy)
+                    val safRoot = call.argument<String>("safRootUri")
+                    val safDoc = call.argument<String>("safDocUri")
+                    if (safRoot != null && safDoc != null) {
+                        val uri = try {
+                            DocumentsContract.buildDocumentUriUsingTree(
+                                Uri.parse(safRoot), DocumentsContract.getDocumentId(Uri.parse(safDoc)))
+                        } catch (_: Exception) { null }
+                        launch(uri, true)
+                    } else if (cacheCopy.path.startsWith(remoteCache)) {
                         val uri = try {
                             androidx.core.content.FileProvider.getUriForFile(this, "$packageName.cachefiles", cacheCopy)
                         } catch (_: Exception) { null }
@@ -819,6 +829,40 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         } catch (e: Exception) {
                             runOnUiThread { result.error("DELETE_ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "readBytes" -> {
+                    // A file of a picked folder on this phone, read in place (no copy):
+                    // the built-in text editor and image viewer
+                    val rootUriStr = call.argument<String>("rootUri") ?: ""
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    executor.execute {
+                        try {
+                            val docUri = DocumentsContract.buildDocumentUriUsingTree(
+                                Uri.parse(rootUriStr), DocumentsContract.getDocumentId(Uri.parse(uriStr)))
+                            val bytes = contentResolver.openInputStream(docUri)?.use { it.readBytes() }
+                                ?: throw IllegalStateException("Could not open the file")
+                            runOnUiThread { result.success(bytes) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("READ_ERROR", e.message, null) }
+                        }
+                    }
+                }
+                "writeBytes" -> {
+                    // Saves over that file in place ("wt": truncated first)
+                    val rootUriStr = call.argument<String>("rootUri") ?: ""
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    val bytes = call.argument<ByteArray>("bytes") ?: ByteArray(0)
+                    executor.execute {
+                        try {
+                            val docUri = DocumentsContract.buildDocumentUriUsingTree(
+                                Uri.parse(rootUriStr), DocumentsContract.getDocumentId(Uri.parse(uriStr)))
+                            contentResolver.openOutputStream(docUri, "wt")?.use { it.write(bytes) }
+                                ?: throw IllegalStateException("Could not open the file for writing")
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("WRITE_ERROR", e.message, null) }
                         }
                     }
                 }

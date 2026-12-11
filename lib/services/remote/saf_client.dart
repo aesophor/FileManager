@@ -236,6 +236,27 @@ class SafRemoteClient implements RemoteClient {
     _cacheMade(to, made, isDir);
   }
 
+  /// The document URI of file [path], for the calls below and for apps it's
+  /// handed to (built on the picked folder's grant natively).
+  Future<String> documentUri(String path) async {
+    final (uri, isDir) = await _resolve(path);
+    if (isDir) throw SafPathException('Is a folder', path);
+    return uri;
+  }
+
+  /// File [path]'s contents, read in place (no copy).
+  Future<Uint8List> readBytes(String path) async {
+    final uri = await documentUri(path);
+    final bytes = await _channel.invokeMethod<Uint8List>('readBytes', {'rootUri': rootUri, 'uri': uri});
+    return bytes ?? Uint8List(0);
+  }
+
+  /// Saves [bytes] over file [path] in place.
+  Future<void> writeBytes(String path, Uint8List bytes) async {
+    final uri = await documentUri(path);
+    await _channel.invokeMethod('writeBytes', {'rootUri': rootUri, 'uri': uri, 'bytes': bytes});
+  }
+
   @override
   Future<void> downloadFile(String remotePath, String localPath, Function(double progress) onProgress) async {
     final (uri, isDir) = await _resolve(remotePath);

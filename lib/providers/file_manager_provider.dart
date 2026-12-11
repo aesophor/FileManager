@@ -78,6 +78,12 @@ class StorageVolume {
     this.totalBytes = 0,
     this.usedBytes = 0,
   });
+
+  /// Second line of its storage card and drawer row: its folder; another
+  /// app's storage (Termux): where its files really are when the app says,
+  /// else its saf:// address.
+  String get subtitle =>
+      RemotePaths.isRemote(path) ? (safConn?.safRealPath ?? RemotePaths.display(path)) : path;
 }
 
 int _calculateDirectorySizeSync(String path) {

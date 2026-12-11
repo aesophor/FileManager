@@ -6,6 +6,7 @@ import '../providers/file_manager_provider.dart';
 import '../ui/widgets/info_dialog.dart';
 import '../ui/widgets/open_with_chooser_sheet.dart';
 import 'remote/on_phone_files.dart';
+import 'remote/remote_paths.dart';
 import 'save_copy_service.dart';
 import 'preferences_service.dart';
 
@@ -18,8 +19,13 @@ class OpenWithService {
   /// [ask] always shows the chooser (the explicit "Open with" menu item).
   /// [infoPath]: the file the chooser's Info shows (a network file's remote
   /// path, when [path] is its local cache file).
+  /// [path] may be a network file: it's downloaded only once a choice needs
+  /// it (an app, the built-in viewer), after the chooser.
   static Future<void> open(BuildContext context, String path, {bool ask = false, String? infoPath}) async {
     final provider = context.read<FileManagerProvider>();
+    final network = RemotePaths.isRemote(path) && !OnPhoneFiles.handles(path);
+    // (Its local cache file, downloaded now; null: failed or cancelled)
+    Future<String?> file() async => network ? await provider.localPathFor(context, path) : path;
     final ext = p.extension(path).toLowerCase().replaceAll('.', '');
     final builtInAvailable = provider.hasNativeViewer(path) && !provider.shouldOpenExternally(path);
     // Text files' built-in viewer is the editor; other files get it as an extra
@@ -31,7 +37,8 @@ class OpenWithService {
       final saved = PreferencesService.getDefaultApp(ext);
       if (saved != null) {
         if (saved == 'builtin' && builtInAvailable) {
-          await provider.openFileNatively(context, path);
+          final local = await file();
+          if (local != null && context.mounted) await provider.openFileNatively(context, local);
           return;
         }
         if (saved == 'editor' && editorAvailable) {
@@ -39,7 +46,11 @@ class OpenWithService {
           return;
         }
         final parts = saved.split('|');
-        if (parts.length >= 2 && await _launch(path, parts[0], parts[1])) return;
+        if (parts.length >= 2 && await _installed(parts[0], parts[1])) {
+          final local = await file();
+          if (local == null || !context.mounted) return;
+          if (await _launch(local, parts[0], parts[1])) return;
+        }
         // Remembered app gone (uninstalled / built-in turned off): ask again
         await PreferencesService.clearDefaultApp(ext);
       }
@@ -47,7 +58,8 @@ class OpenWithService {
 
     List<OpenWithApp> apps = const [];
     try {
-      final res = await _channel.invokeMethod<List<dynamic>>('queryViewers', {'path': path, 'mime': _mimeOverride(path)});
+      final res = await _channel.invokeMethod<List<dynamic>>(
+          'queryViewers', {'path': path, 'mime': network ? null : _mimeOverride(path)});
       apps = (res ?? [])
           .map((e) => Map<String, String>.from(e as Map))
           .map((m) => OpenWithApp(m['packageName']!, m['activityName']!, m['label'] ?? m['packageName']!))
@@ -68,7 +80,10 @@ class OpenWithService {
       canRemember: ext.isNotEmpty,
       builtInLabel: isText ? 'Built-in Text Editor' : 'Built-in Viewer',
       includeEditor: editorAvailable,
-      onSaveAs: (ctx) => SaveCopyService.saveTo(ctx, [path]),
+      onSaveAs: (ctx) async {
+        final local = await file();
+        if (local != null && ctx.mounted) await SaveCopyService.saveTo(ctx, [local]);
+      },
       onInfo: (ctx) => InfoDialog.show(ctx, [infoPath ?? path]),
     );
     if (choice == null || !context.mounted) return;
@@ -86,11 +101,15 @@ class OpenWithService {
       );
     }
     if (!context.mounted) return;
+    if (isEditor) {
+      await provider.openInTextEditor(context, path); // (a network file: downloads it itself)
+      return;
+    }
+    final local = await file();
+    if (local == null || !context.mounted) return;
     if (app == null) {
-      await provider.openFileNatively(context, path);
-    } else if (isEditor) {
-      await provider.openInTextEditor(context, path);
-    } else if (!await _launch(path, app.packageName, app.activityName) && context.mounted) {
+      await provider.openFileNatively(context, local);
+    } else if (!await _launch(local, app.packageName, app.activityName) && context.mounted) {
       _snack(context, 'Could not open with ${app.label}');
     }
   }
@@ -146,6 +165,16 @@ class OpenWithService {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Whether a remembered app's activity is still there (checked before a
+  /// network file is downloaded for it).
+  static Future<bool> _installed(String packageName, String activityName) async {
+    try {
+      return await _channel.invokeMethod<bool>('hasActivity', {'packageName': packageName, 'activityName': activityName}) ?? false;
+    } catch (_) {
+      return true; // (unknown: try it)
     }
   }
 

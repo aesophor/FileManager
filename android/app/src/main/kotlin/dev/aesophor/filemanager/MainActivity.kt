@@ -655,6 +655,17 @@ class MainActivity : FlutterFragmentActivity() {
                         .sortedBy { it["label"]?.lowercase() }
                     result.success(out)
                 }
+                "hasActivity" -> {
+                    val pkg = call.argument<String>("packageName") ?: ""
+                    val cls = call.argument<String>("activityName") ?: ""
+                    val found = try {
+                        packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0)
+                        true
+                    } catch (e: PackageManager.NameNotFoundException) {
+                        false
+                    }
+                    result.success(found)
+                }
                 "queryUrlViewers" -> {
                     // Apps that open a web link (a Google Docs file's page): Google
                     // Drive / Docs / Sheets / Slides, browsers

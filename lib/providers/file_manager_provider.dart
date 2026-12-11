@@ -3711,6 +3711,21 @@ class FileManagerProvider extends ChangeNotifier {
       // A Google Docs file: its page, in the Google Docs / Sheets / Slides app
       // (or the browser). Open with downloads it as .docx / .xlsx / .pptx
       if (!forceOpenWith && _exportNameOf(path) != null && await _openGoogleDoc(path)) return;
+      // The chooser would come up: first, the file is downloaded once an app
+      // is picked (as for a local file below)
+      if (!forceOpenWith) {
+        final action = hasNativeViewer(path) ? PreferencesService.getDefaultOpenAction(p.extension(path).toLowerCase()) : null;
+        final chooser = shouldOpenExternally(path) ||
+            (action != 'native' &&
+                action != 'external' &&
+                showOpenWithPopup &&
+                !_skipOpenWithDialog &&
+                hasNativeViewer(path));
+        if (chooser) {
+          await OpenWithService.open(context, path);
+          return;
+        }
+      }
       // Network file: download a copy to the cache, then open that like a local file
       final local = await localPathFor(context, path);
       if (local == null || !context.mounted) return;

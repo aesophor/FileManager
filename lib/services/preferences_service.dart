@@ -310,20 +310,10 @@ class PreferencesService {
 
   static const String _keyPinnedFolderShortcuts = 'pinned_folder_shortcuts';
 
-  static List<CustomShortcutModel> getPinnedFolderShortcuts() {
-    final str = _prefs?.getString(_keyPinnedFolderShortcuts);
-    if (str == null) return [];
-    try {
-      final list = jsonDecode(str) as List;
-      return list.map((e) => CustomShortcutModel.fromJson(e as Map<String, dynamic>)).toList();
-    } catch (_) {
-      return [];
-    }
-  }
-
-  static Future<void> savePinnedFolderShortcuts(List<CustomShortcutModel> list) async {
-    final str = jsonEncode(list.map((e) => e.toJson()).toList());
-    await _prefs?.setString(_keyPinnedFolderShortcuts, str);
+  /// The storage switcher's pinned folder shortcuts are gone (they could no
+  /// longer be added): forgets any saved by an older version.
+  static Future<void> dropPinnedFolderShortcuts() async {
+    if (_prefs?.containsKey(_keyPinnedFolderShortcuts) ?? false) await _prefs?.remove(_keyPinnedFolderShortcuts);
   }
 
   static const String _keyAccentColor = 'accent_color';

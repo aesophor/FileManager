@@ -25,7 +25,6 @@ import '../services/apk_installer_service.dart';
 import '../ui/widgets/extract_archive_dialog.dart';
 import '../core/utils.dart';
 import '../services/preferences_service.dart';
-import '../models/custom_shortcut_model.dart';
 import '../services/root_shizuku_service.dart';
 import '../services/recycle_bin_service.dart';
 import '../ui/widgets/conflict_dialog.dart';
@@ -153,7 +152,7 @@ class FileManagerProvider extends ChangeNotifier {
     _fontFamilyOption = PreferencesService.getFontFamily();
     _customFontPath = PreferencesService.getCustomFontPath();
     _folderIconOption = PreferencesService.getFolderIconStyle();
-    _pinnedFolderShortcuts = PreferencesService.getPinnedFolderShortcuts();
+    unawaited(PreferencesService.dropPinnedFolderShortcuts());
     _hideNavigationBar = PreferencesService.getHideNavigationBar();
     _skipOpenWithDialog = PreferencesService.getSkipOpenWithDialog();
     _showAddressBar = PreferencesService.getShowAddressBar();
@@ -401,7 +400,6 @@ class FileManagerProvider extends ChangeNotifier {
     _fontFamilyOption = PreferencesService.getFontFamily();
     _customFontPath = PreferencesService.getCustomFontPath();
     _folderIconOption = PreferencesService.getFolderIconStyle();
-    _pinnedFolderShortcuts = PreferencesService.getPinnedFolderShortcuts();
     _hideNavigationBar = PreferencesService.getHideNavigationBar();
     _skipOpenWithDialog = PreferencesService.getSkipOpenWithDialog();
     _showAddressBar = PreferencesService.getShowAddressBar();
@@ -436,28 +434,6 @@ class FileManagerProvider extends ChangeNotifier {
     // Settings Restore: apply what only takes effect when toggled or at launch
     _applyNavigationBar();
     if (_customFontPath != null) _loadCustomFont(_customFontPath!);
-    notifyListeners();
-  }
-
-  List<CustomShortcutModel> _pinnedFolderShortcuts = [];
-  List<CustomShortcutModel> get pinnedFolderShortcuts => _pinnedFolderShortcuts;
-
-  void addPinnedFolderShortcut(String path, String label) {
-    if (_pinnedFolderShortcuts.any((e) => e.path == path)) return;
-    final shortcut = CustomShortcutModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      label: label,
-      path: path,
-      isDirectory: true,
-    );
-    _pinnedFolderShortcuts.add(shortcut);
-    PreferencesService.savePinnedFolderShortcuts(_pinnedFolderShortcuts);
-    notifyListeners();
-  }
-
-  void removePinnedFolderShortcut(String id) {
-    _pinnedFolderShortcuts.removeWhere((e) => e.id == id);
-    PreferencesService.savePinnedFolderShortcuts(_pinnedFolderShortcuts);
     notifyListeners();
   }
 
@@ -3891,8 +3867,8 @@ class FileManagerProvider extends ChangeNotifier {
     }
     for (final v in before) {
       if (RemotePaths.isRemote(v.path) || list.any((n) => n.path == v.path)) continue;
-      // Still a root for another reason (a drive, a pinned shortcut)
-      if (_storageVolumes.any((s) => s.path == v.path) || _pinnedFolderShortcuts.any((s) => s.path == v.path)) continue;
+      // Still a root for another reason (a drive)
+      if (_storageVolumes.any((s) => s.path == v.path)) continue;
       for (final t in _tabs) {
         if (t.rootPath == v.path) t.rootPath = driveRootOf(t.currentPath) ?? t.rootPath;
       }
